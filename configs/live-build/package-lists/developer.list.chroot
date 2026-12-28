@@ -10,3 +10,5 @@ make
 cmake
 openssh-client
 rustup
+build-essential
+patch

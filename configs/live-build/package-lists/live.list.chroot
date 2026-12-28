@@ -5,3 +5,7 @@ systemd-sysv
 calamares
 nex-calamares-settings
 gparted
+user-setup
+live-tools
+squashfs-tools
+rsync

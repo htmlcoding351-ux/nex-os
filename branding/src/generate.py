@@ -267,12 +267,12 @@ def do_grub(pool):
     add("background.png", svg(1920, 1080, s, g[0]), 1920, 1080)
     add("logo.png", svg(420, 100, logo_group(8, 8, 84) + f'<text x="118" y="67" font-family="{FONT}" font-size="50" font-weight="600" letter-spacing="7" fill="{TEXT}">NEX OS</text>'), 420, 100)
     # 9-slice highlight: 3x3 tiles cut from one 36px rounded box
-    def slices(prefix, fill, fo, stroke, so, r=8, c=12):
+    def slices(prefix, fill, fo, stroke, so, r=8, c=12):  # c is also GRUB's text offset in the selected row
         box = f'<rect x="1" y="1" width="{3*c-2}" height="{3*c-2}" rx="{r}" fill="{fill}" fill-opacity="{fo}" stroke="{stroke}" stroke-opacity="{so}" stroke-width="1.5"/>'
         for n, (x, y) in {"nw": (0, 0), "n": (1, 0), "ne": (2, 0), "w": (0, 1), "c": (1, 1), "e": (2, 1), "sw": (0, 2), "s": (1, 2), "se": (2, 2)}.items():
             t = f'<svg xmlns="http://www.w3.org/2000/svg" width="{c}" height="{c}" viewBox="{x*c} {y*c} {c} {c}">{box}</svg>'
             add(f"{prefix}_{n}.png", t, c, c)
-    slices("select", "#0A4A57", 1, CYAN, 1)
+    slices("select", "#0A4A57", 1, CYAN, 1, r=4, c=5)
     slices("menu", SURFACE, .92, "#2A3644", 1)
 
 

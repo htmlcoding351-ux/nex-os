@@ -93,9 +93,9 @@ class Window(Gtk.ApplicationWindow):
             page.add(w)
         self.add(page)
         self.connect("destroy", self.on_stop)
+        self.entry.grab_focus()  # before the labels exist, or GTK focuses and selects the first one
         self.welcome()
         self.show_all()
-        self.entry.grab_focus()
 
     def welcome(self):
         self.add_message("How can I help? I can explain errors, write scripts and guide you through Linux and Git.\n\n"

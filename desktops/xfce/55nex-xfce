@@ -1,7 +1,19 @@
 # Sourced by /etc/X11/Xsession: put NEX defaults ahead of the stock XFCE ones.
-case "${DESKTOP_SESSION:-}${XDG_SESSION_DESKTOP:-}" in
+# The generic session ("lightdm-xsession", used by the live system) has no
+# desktop name, so look at the session manager it will start.
+nex_session="${DESKTOP_SESSION:-}:${XDG_SESSION_DESKTOP:-}:${STARTUP:-}"
+case "$nex_session" in
+  *xfce*) ;;
+  *x-session-manager*) nex_session=$(readlink -f /usr/bin/x-session-manager) ;;
+esac
+case "$nex_session" in
   *xfce*)
     XDG_CONFIG_DIRS=/etc/xdg/nex-xfce:${XDG_CONFIG_DIRS:-/etc/xdg}
     QT_QPA_PLATFORMTHEME=qt5ct
-    export XDG_CONFIG_DIRS QT_QPA_PLATFORMTHEME ;;
+    export XDG_CONFIG_DIRS QT_QPA_PLATFORMTHEME
+    # xfconfd is started by D-Bus/systemd and must see the same directories.
+    if command -v dbus-update-activation-environment >/dev/null; then
+        dbus-update-activation-environment --systemd XDG_CONFIG_DIRS QT_QPA_PLATFORMTHEME || true
+    fi ;;
 esac
+unset nex_session

@@ -3,7 +3,7 @@ Architecture: all
 Section: admin
 Priority: optional
 Maintainer: NEX OS Project <maintainers@nexos.invalid>
-Depends: calamares, qml6-module-qtquick, sudo
+Depends: calamares, qml6-module-qtquick, qml6-module-qtquick-window, sudo, rsync, squashfs-tools
 Description: NEX OS installer configuration
  Calamares settings, NEX branding and slideshow. Present on the live system
  only and removed after installation.

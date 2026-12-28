@@ -80,6 +80,8 @@ fn apply_xfce(s: &Settings, wall: &str) -> Result<()> {
     xfconf("xsettings", "/Net/ThemeName", "string", if light { "Adwaita" } else { "NEX-Cyber" })?;
     xfconf("xsettings", "/Net/IconThemeName", "string", if light { "Papirus-Light" } else { "NEX-Cyber" })?;
     xfconf("xfwm4", "/general/theme", "string", if light { "Default" } else { "NEX-Cyber" })?;
+    // Firefox and other portal users take light or dark from here.
+    gset("org.gnome.desktop.interface", "color-scheme", if light { "prefer-light" } else { "prefer-dark" })?;
     xfconf("xsettings", "/Gdk/WindowScalingFactor", "int", &s.scale.to_string())?;
     let mut props: Vec<String> = run("xfconf-query", &["-c", "xfce4-desktop", "-l"])
         .unwrap_or_default()

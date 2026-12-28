@@ -46,7 +46,7 @@ try:
     time.sleep(25)
     vm.shot("desktop")
     if not a.quick:
-        guest("identity", ". /etc/os-release; echo $PRETTY_NAME; test $ID = nexos -a $ID_LIKE = debian", True)
+        guest("identity", ". /etc/os-release; echo $PRETTY_NAME; [[ $ID == nexos && $ID_LIKE == debian ]]", True)
         guest("kernel is Debian's", "uname -r; uname -v | grep -q Debian", True)
         guest("Plymouth theme is in the initramfs", "test \"$(plymouth-set-default-theme)\" = nex-boot; lsinitramfs /boot/initrd.img-$(uname -r) > /tmp/i; grep -q nex-boot/nex-boot.script /tmp/i && grep -q plymouth/script.so /tmp/i")
         guest("Plymouth ran during boot", "journalctl -b -u plymouth-start --no-pager | grep -qi 'Show Plymouth Boot Screen'")
@@ -64,7 +64,7 @@ try:
             c, o = vm.user(tool)
             check(f"runs: {tool.split(' |')[0]}", c == 0, o if c else "")
         c, o = vm.user("nex doctor", timeout=150)
-        check("nex doctor reports no failures", c in (0, 1), o)
+        check("nex doctor reports no failures", c in (0, 1) and "firewall" in o.lower(), o)
         guest("assistant refuses root", "! nex-agent status")
         guest("developer tools", "for x in git curl wget python3 gcc g++ make cmake ssh rustup; do command -v $x >/dev/null || { echo missing $x; exit 1; }; done; printf '#include <stdio.h>\\nint main(void){puts(\"ok\");}' > /tmp/a.c; gcc /tmp/a.c -o /tmp/a && /tmp/a", True)
         guest("installer launcher is on the desktop", "test -x /home/nex/Desktop/nex-installer.desktop")

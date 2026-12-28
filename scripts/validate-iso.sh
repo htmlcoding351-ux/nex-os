@@ -15,7 +15,8 @@ no() { ! "$@"; }
 xorriso -indev "$iso" -report_el_torito plain > "$work/boot" 2>/dev/null
 t "BIOS boot image" q "BIOS" "$work/boot"
 t "UEFI boot image" q "UEFI" "$work/boot"
-t "bootable from USB (hybrid MBR)" bash -c "[[ \$(dd if='$iso' bs=1 skip=510 count=2 status=none | xxd -p) == 55aa ]]"
+[[ $(od -An -tx1 -j510 -N2 "$iso" | tr -d ' ') == 55aa ]] && mbr=0 || mbr=1
+t "bootable from USB (hybrid MBR)" test "$mbr" = 0
 xorriso -osirrox on -indev "$iso" -extract /boot/grub "$work/grub" -extract /sha256sum.txt "$work/sums" >/dev/null 2>&1 || true
 t "NEX boot menu" q "Start NEX OS" "$work/grub/grub.cfg"
 t "NEX boot theme and fonts" test -s "$work/grub/nex/theme.txt" -a -s "$work/grub/nex/nex-sans-18.pf2"
@@ -29,9 +30,9 @@ t "boot splash in the live initramfs" q "themes/nex-boot/nex-boot.script" "$work
 t "splash script plugin in the initramfs" q "plymouth/script.so" "$work/initrd"
 for f in usr/bin/nex-fetch usr/bin/nex-doctor usr/bin/nex-update usr/bin/nex-agent usr/bin/nex-settings usr/bin/nex-hwinfo usr/bin/nex-assistant \
   usr/bin/calamares etc/calamares/branding/nexos/show.qml usr/share/grub/themes/nex/theme.txt etc/nex/firewall.nft usr/bin/firefox-esr usr/bin/gcc; do
-  t "contains /$f" q "squashfs-root/$f\$" "$work/files"
+  t "contains /$f" q "squashfs-root/$f\( ->.*\)\?\$" "$work/files"
 done
-n=$(grep -cE 'backgrounds/nex/nex-[a-z-]+/nex-[a-z-]+-(dark|light)-[0-9]+x[0-9]+\.png$' "$work/files")
+n=$(grep -cE 'root/usr/share/backgrounds/nex/nex-[a-z-]+/nex-[a-z-]+-(dark|light)-[0-9]+x[0-9]+\.png$' "$work/files")
 t "40 wallpapers (5 designs, 4 sizes, dark and light)" test "$n" = 40
 t "GRUB packages for BIOS and UEFI on the medium" bash -c "grep -q bootloader/bios/grub-pc_ '$work/files' && grep -q bootloader/efi/shim-signed_ '$work/files'"
 t "no SSH server" no q "squashfs-root/usr/sbin/sshd\$" "$work/files"
@@ -41,6 +42,7 @@ unsquashfs -q -n -d "$work/root" "$fs" etc/shadow etc/machine-id etc/apt usr/lib
 t "root password is locked" grep -Eq '^root:[!*]' "$work/root/etc/shadow"
 t "machine ID is empty" bash -c "[[ ! -s '$work/root/etc/machine-id' ]] || grep -qx uninitialized '$work/root/etc/machine-id'"
 t "identity" q '^ID=nexos' "$work/root/usr/lib/os-release"
+t "/etc/os-release is the standard link" q 'squashfs-root/etc/os-release -> ../usr/lib/os-release' "$work/files"
 t "official Debian repositories only" bash -c "grep -rhoE 'https?://[^ /]+' '$work/root/etc/apt' --include='*.list' --include='*.sources' | sort -u | grep -vxE 'https?://(deb|security)\.debian\.org' && exit 1 || true"
 t "security updates enabled" grep -rq "trixie-security" "$work/root/etc/apt"
 for s in 1366x768 1920x1080 2560x1440 3840x2160; do

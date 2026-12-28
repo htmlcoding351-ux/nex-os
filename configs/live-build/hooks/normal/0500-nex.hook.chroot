@@ -8,6 +8,16 @@ locale-gen
 printf 'NEX OS 0.1 Alpha \\n \\l\n\n' > /etc/issue
 echo 'NEX OS 0.1 Alpha' > /etc/issue.net
 
+# live-build replaces the /etc/os-release link with a copy of Debian's file.
+# Restore the link, so that the identity comes from nex-base.
+for d in $(dpkg-divert --list /etc/os-release | sed -n 's/^local diversion of .* to //p'); do
+    rm -f "$d"
+    rm -f /etc/os-release
+    dpkg-divert --local --no-rename --remove /etc/os-release
+done
+ln -sfn ../usr/lib/os-release /etc/os-release
+grep -qx 'ID=nexos' /etc/os-release
+
 # GRUB packages for both firmware types, installed offline by the installer.
 fetch() {
     dir=/usr/share/nex/bootloader/$1; shift

@@ -11,3 +11,10 @@ QLineEdit:focus, QComboBox:focus { border-color: #00E5FF; }
 QProgressBar { background: #0B0F14; border: 1px solid #2F3E4F; border-radius: 7px; min-height: 14px; text-align: center; }
 QProgressBar::chunk { border-radius: 6px; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #00B8CF, stop:1 #00C885); }
 QToolTip { background: #05080C; color: #E5E7EB; border: 1px solid #00E5FF; }
+QRadioButton::indicator, QCheckBox::indicator { width: 14px; height: 14px; border: 2px solid #93A0AF; background: #0B0F14; }
+QRadioButton::indicator { border-radius: 9px; }
+QCheckBox::indicator { border-radius: 4px; }
+QRadioButton::indicator:checked, QCheckBox::indicator:checked { background: #00E5FF; border-color: #00E5FF; }
+/* Calamares paints these legends in black, whatever the palette says. */
+PartitionLabelsView { background: #C9D1DB; border: none; border-radius: 4px; padding: 0; }
+PartitionBarsView { padding: 0; border: none; }

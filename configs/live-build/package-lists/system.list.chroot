@@ -42,6 +42,7 @@ firmware-atheros
 firmware-brcm80211
 firmware-mediatek
 firmware-misc-nonfree
+firmware-nvidia-graphics
 firmware-amd-graphics
 firmware-intel-graphics
 firmware-intel-sound
@@ -55,3 +56,23 @@ iw
 rfkill
 bluez
 upower
+apparmor
+systemd-cryptsetup
+libnss-systemd
+libpam-cap
+uuid-runtime
+eject
+unzip
+zip
+xz-utils
+manpages
+# Sound profiles and low-latency audio
+alsa-ucm-conf
+alsa-topology-conf
+rtkit
+firmware-ath9k-htc
+firmware-intel-misc
+modemmanager
+mobile-broadband-provider-info
+network-manager-l10n
+dnsmasq-base
