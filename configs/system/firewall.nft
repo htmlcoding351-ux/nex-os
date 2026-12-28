@@ -1,0 +1,27 @@
+#!/usr/sbin/nft -f
+# NEX OS firewall: nothing may connect in unless you started the conversation.
+# It only touches its own table, so Docker, libvirt and hotspots keep their rules.
+# To open a port, add a rule such as "tcp dport 8080 accept" to
+# /etc/nex/firewall.d/local.nft, then run: sudo systemctl reload nex-firewall
+table inet nex_firewall
+delete table inet nex_firewall
+
+table inet nex_firewall {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iif "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+        # Needed for IPv6 and for path MTU discovery
+        meta l4proto ipv6-icmp accept
+        ip protocol icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } accept
+        udp sport 547 udp dport 546 ip6 saddr fe80::/10 accept
+        # NetworkManager hotspot clients: DHCP and DNS only
+        udp sport 68 udp dport 67 accept
+        ip daddr 10.42.0.0/16 meta l4proto { tcp, udp } th dport 53 accept
+        jump local
+    }
+    chain local {
+        include "/etc/nex/firewall.d/*.nft"
+    }
+}

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Final touches inside the image.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+
+sed -i -E 's/^# *((en_US|en_GB|id_ID)\.UTF-8 UTF-8)/\1/' /etc/locale.gen
+locale-gen
+printf 'NEX OS 0.1 Alpha \\n \\l\n\n' > /etc/issue
+echo 'NEX OS 0.1 Alpha' > /etc/issue.net
+
+# GRUB packages for both firmware types, installed offline by the installer.
+fetch() {
+    dir=/usr/share/nex/bootloader/$1; shift
+    mkdir -p "$dir"
+    (cd "$dir" && apt-get download "$@")
+}
+fetch bios grub-pc
+fetch efi grub-efi-amd64 grub-efi-amd64-signed shim-signed shim-signed-common shim-unsigned shim-helpers-amd64-signed mokutil
+# Prove now that both sets will install without a network later.
+for s in bios efi; do dpkg --dry-run --install /usr/share/nex/bootloader/$s/*.deb >/dev/null; done
+
+plymouth-set-default-theme nex-boot
+update-initramfs -u -k all
+systemctl enable nex-firewall.service NetworkManager.service
+systemctl set-default graphical.target
+
+# No server may listen by default.
+if dpkg-query -W openssh-server 2>/dev/null; then echo "openssh-server must not be installed" >&2; exit 1; fi

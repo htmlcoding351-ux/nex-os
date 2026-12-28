@@ -1,0 +1,58 @@
+# NEX OS GRUB theme. Positions are relative, so it adapts to any resolution.
+title-text: ""
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+desktop-color: "#080C12"
+terminal-font: "NEX Mono Regular 16"
+terminal-left: "8%"
+terminal-top: "12%"
+terminal-width: "84%"
+terminal-height: "76%"
+
++ image {
+    left = 50%-210
+    top = 9%
+    file = "logo.png"
+}
++ boot_menu {
+    left = 50%-300
+    top = 30%
+    width = 600
+    height = 46%
+    item_font = "NEX Sans Regular 18"
+    selected_item_font = "NEX Sans Regular 18"
+    item_color = "#C9D1DB"
+    selected_item_color = "#FFFFFF"
+    item_height = 40
+    item_padding = 14
+    item_spacing = 6
+    item_icon_space = 0
+    icon_width = 0
+    icon_height = 0
+    scrollbar = false
+    menu_pixmap_style = "menu_*.png"
+    selected_item_pixmap_style = "select_*.png"
+}
++ progress_bar {
+    id = "__timeout__"
+    left = 50%-200
+    top = 82%
+    width = 400
+    height = 22
+    show_text = true
+    font = "NEX Sans Regular 14"
+    text = "@TIMEOUT_NOTIFICATION_SHORT@"
+    text_color = "#E5E7EB"
+    fg_color = "#0A5C69"
+    bg_color = "#121922"
+    border_color = "#2A3644"
+}
++ label {
+    left = 0
+    top = 90%
+    width = 100%
+    align = "center"
+    font = "NEX Sans Regular 14"
+    color = "#93A0AF"
+    text = "Arrows: select    Enter: start    E: edit    C: command line"
+}

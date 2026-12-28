@@ -3,7 +3,7 @@ VERSION ?= 0.1.0
 CFLAGS  ?= -O2 -g0
 HARDEN   = -std=gnu17 -Wall -Wextra -Wpedantic -Wformat=2 -Wconversion -Wshadow -Werror \
            -fstack-protector-strong -fstack-clash-protection -fcf-protection -fPIE
-LDHARDEN = -pie -Wl,-z,relro,-z,now,-z,noexecstack
+LDHARDEN = -s -pie -Wl,-z,relro,-z,now,-z,noexecstack
 
 nex-hwinfo: nex-hwinfo.c
 	$(CC) $(CFLAGS) $(HARDEN) -D_FORTIFY_SOURCE=3 -DNEX_VERSION='"$(VERSION)"' $< -o $@ $(LDHARDEN)

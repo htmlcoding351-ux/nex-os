@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NEX Boot
+Description=NEX OS boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nex-boot
+ScriptFile=/usr/share/plymouth/themes/nex-boot/nex-boot.script

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Performance Mode
+Comment=Turn visual effects on or off
+Exec=nex-settings toggle-performance
+Icon=nex-performance
+Terminal=false
+Categories=Settings;

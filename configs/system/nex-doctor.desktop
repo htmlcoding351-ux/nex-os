@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NEX Doctor
+Comment=Check system health
+Exec=sh -c "nex-doctor; printf \"\\\\nPress Enter to close \"; read -r _"
+Icon=nex-doctor
+Terminal=true
+Categories=System;Monitor;

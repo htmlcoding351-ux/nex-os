@@ -1,0 +1,8 @@
+#!/bin/sh
+# Install the GRUB variant for this firmware from packages on the ISO, so
+# installation works offline and later GRUB security updates arrive through APT.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+d=/usr/share/nex/bootloader
+if [ -d /sys/firmware/efi ]; then set=efi; else set=bios; fi
+dpkg --install "$d/$set"/*.deb

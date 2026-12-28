@@ -1,0 +1,20 @@
+configs/calamares/settings.conf /etc/calamares/settings.conf
+configs/calamares/modules /etc/calamares/modules
+configs/calamares/branding/nexos /etc/calamares/branding/nexos
+branding/installer/logo.png /etc/calamares/branding/nexos/logo.png
+branding/logo/nex-wordmark.png /etc/calamares/branding/nexos/welcome.png
+branding/installer/slide-bg.png /etc/calamares/branding/nexos/slide-bg.png
+branding/installer/icon-welcome.png /etc/calamares/branding/nexos/icon-welcome.png
+branding/installer/icon-desktop.png /etc/calamares/branding/nexos/icon-desktop.png
+branding/installer/icon-developer.png /etc/calamares/branding/nexos/icon-developer.png
+branding/installer/icon-tools.png /etc/calamares/branding/nexos/icon-tools.png
+branding/installer/icon-assistant.png /etc/calamares/branding/nexos/icon-assistant.png
+branding/installer/icon-privacy.png /etc/calamares/branding/nexos/icon-privacy.png
+branding/installer/icon-everyday.png /etc/calamares/branding/nexos/icon-everyday.png
+configs/calamares/scripts/before /usr/lib/nex/installer/before 755
+configs/calamares/scripts/bootpackages /usr/lib/nex/installer/bootpackages 755
+configs/calamares/scripts/final /usr/lib/nex/installer/final 755
+configs/calamares/scripts/nex-installer /usr/bin/nex-installer 755
+configs/calamares/nex-installer.desktop /usr/share/applications/nex-installer.desktop
+configs/calamares/scripts/nex-live-session /usr/lib/nex/installer/live-session 755
+configs/calamares/nex-live-session.desktop /etc/xdg/autostart/nex-live-session.desktop

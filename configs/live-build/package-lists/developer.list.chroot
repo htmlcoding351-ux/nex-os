@@ -1,0 +1,12 @@
+git
+curl
+wget
+python3
+python3-venv
+python3-pip
+gcc
+g++
+make
+cmake
+openssh-client
+rustup

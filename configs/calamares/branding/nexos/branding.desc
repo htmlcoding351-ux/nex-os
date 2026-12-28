@@ -1,0 +1,28 @@
+---
+componentName: nexos
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 1000px,640px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+strings:
+  productName: "NEX OS"
+  shortProductName: "NEX OS"
+  version: "0.1 Alpha"
+  shortVersion: "0.1"
+  versionedName: "NEX OS 0.1 Alpha"
+  shortVersionedName: "NEX OS 0.1"
+  bootloaderEntryName: "NEX OS"
+images:
+  productLogo: "logo.png"
+  productIcon: "logo.png"
+  productWelcome: "welcome.png"
+style:
+  SidebarBackground: "#0B0F14"
+  SidebarText: "#C9D1DB"
+  SidebarTextCurrent: "#00E5FF"
+  SidebarBackgroundCurrent: "#121922"
+slideshow: "show.qml"
+slideshowAPI: 2

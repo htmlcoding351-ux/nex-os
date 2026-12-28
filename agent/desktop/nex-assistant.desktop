@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NEX Assistant
+Comment=Ask for help with code, Git and Linux
+Exec=nex-assistant
+Icon=nex-assistant
+Terminal=false
+Categories=Utility;Development;
+StartupWMClass=nex-assistant

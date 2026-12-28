@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NEX Update
+Comment=Review and install updates
+Exec=sh -c "nex-update; printf \"\\\\nPress Enter to close \"; read -r _"
+Icon=nex-update
+Terminal=true
+Categories=System;

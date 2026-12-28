@@ -1,0 +1,10 @@
+Package: nex-desktop-gnome
+Architecture: all
+Section: metapackages
+Priority: optional
+Maintainer: NEX OS Project <maintainers@nexos.invalid>
+Depends: nex-base, nex-assistant, gnome-core, gdm3
+Description: NEX OS desktop based on GNOME
+ Optional NEX OS desktop, modern, for newer computers, with NEX wallpaper,
+ colours, fonts and icons. Install it after NEX OS and choose the session on
+ the login screen.

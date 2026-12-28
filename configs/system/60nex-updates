@@ -1,0 +1,5 @@
+// Refresh package lists daily and install Debian security updates automatically.
+// Other updates wait for you: run "nex update".
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "14";

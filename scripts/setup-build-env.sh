@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Prepare a Debian trixie chroot with live-build. Works on Debian and Ubuntu hosts.
+# Everything stays inside build/; no disk or partition of this computer is touched.
+. "$(dirname "$0")/common.sh"
+need_root
+
+free_gb=$(df --output=avail -BG "$NEX_ROOT" | tail -1 | tr -dc 0-9)
+mem_gb=$(awk '/MemTotal/ {printf "%d", $2/1048576}' /proc/meminfo)
+say "Host: $(. /etc/os-release; echo "$PRETTY_NAME"), $(nproc) CPUs, ${mem_gb} GiB RAM, ${free_gb} GiB free"
+[[ $(uname -m) == x86_64 ]] || die "an x86_64 computer is required"
+((free_gb >= 20)) || die "20 GiB of free disk space is required"
+((mem_gb >= 3)) || die "4 GiB of RAM is required"
+
+missing=()
+for c in debootstrap:debootstrap rsvg-convert:librsvg2-bin python3:python3 gcc:gcc make:make grub-mkfont:grub-common fc-match:fontconfig; do
+  command -v "${c%%:*}" >/dev/null || missing+=("${c##*:}")
+done
+[[ -r /usr/share/keyrings/debian-archive-keyring.gpg ]] || missing+=(debian-archive-keyring)
+[[ $(fc-match -f '%{family}' Inter 2>/dev/null) == *Inter* ]] || missing+=(fonts-inter)
+if ((${#missing[@]})); then
+  say "Installing host packages: ${missing[*]}"
+  apt-get update -q
+  apt-get install -y -q --no-install-recommends "${missing[@]}"
+fi
+command -v cargo >/dev/null || say "Rust is not installed. build-packages.sh needs it: https://rustup.rs"
+
+if [[ -e $NEX_CHROOT/.nex-ready ]]; then
+  say "Build chroot is ready: $NEX_CHROOT"
+  exit 0
+fi
+say "Creating a Debian $NEX_SUITE build chroot from $NEX_MIRROR"
+unmount_below "$NEX_CHROOT"
+[[ ! -e $NEX_CHROOT ]] || die "an unfinished chroot exists; run scripts/clean-build.sh --all first"
+mkdir -p "$NEX_CHROOT"
+debootstrap --variant=minbase --arch=amd64 --keyring=/usr/share/keyrings/debian-archive-keyring.gpg \
+  --include=ca-certificates "$NEX_SUITE" "$NEX_CHROOT" "$NEX_MIRROR"
+printf '#!/bin/sh\nexit 101\n' > "$NEX_CHROOT/usr/sbin/policy-rc.d"; chmod 755 "$NEX_CHROOT/usr/sbin/policy-rc.d"
+cp /etc/resolv.conf /etc/hosts "$NEX_CHROOT/etc/"
+DEBIAN_FRONTEND=noninteractive chroot "$NEX_CHROOT" apt-get install -y -q --no-install-recommends \
+  live-build debootstrap squashfs-tools xorriso mtools dosfstools cpio rsync file grub-common grub-pc-bin grub-efi-amd64-bin \
+  apt-utils dpkg-dev isolinux syslinux-common librsvg2-bin
+touch "$NEX_CHROOT/.nex-ready"
+say "Done: live-build $(chroot "$NEX_CHROOT" dpkg-query -W -f '${Version}' live-build)"

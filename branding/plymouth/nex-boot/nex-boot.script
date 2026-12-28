@@ -1,0 +1,114 @@
+// NEX OS boot splash. Order: background, logo fade, cyan glow, orbiting dots.
+// If no graphics device is available, Plymouth itself falls back to text mode.
+Window.SetBackgroundTopColor(0.043, 0.059, 0.078);
+Window.SetBackgroundBottomColor(0.043, 0.059, 0.078);
+
+sw = Window.GetWidth();
+sh = Window.GetHeight();
+cx = Window.GetX() + sw / 2;
+cy = Window.GetY() + sh / 2;
+
+// Cover the screen without distorting the circuit lines.
+bg_image = Image("background.png");
+scale = sw / bg_image.GetWidth();
+if (sh / bg_image.GetHeight() > scale) scale = sh / bg_image.GetHeight();
+bg_image = bg_image.Scale(bg_image.GetWidth() * scale, bg_image.GetHeight() * scale);
+bg = Sprite(bg_image);
+bg.SetPosition(cx - bg_image.GetWidth() / 2, cy - bg_image.GetHeight() / 2, -100);
+bg.SetOpacity(0);
+
+// Artwork is drawn for 1080 lines; shrink it on small screens only.
+k = Math.Min(1, sh / 900);
+fun load(name) {
+    local.i = Image(name);
+    return i.Scale(i.GetWidth() * k, i.GetHeight() * k);
+}
+fun place(image, y, z) {
+    local.s = Sprite(image);
+    s.SetPosition(cx - image.GetWidth() / 2, y - image.GetHeight() / 2, z);
+    s.SetOpacity(0);
+    return s;
+}
+
+glow = place(load("glow.png"), cy - 60 * k, 1);
+logo = place(load("logo.png"), cy - 60 * k, 2);
+word = place(load("wordmark.png"), cy + 105 * k, 2);
+
+for (i = 0; i < 24; i++) {
+    n = i;
+    if (i < 10) n = "0" + i;
+    frames[i] = load("animation/spinner-" + n + ".png");
+}
+spinner = place(frames[0], cy + 185 * k, 3);
+
+tick = 0;
+fun ramp(from, length) {
+    return Math.Min(1, Math.Max(0, (tick - from) / length));
+}
+prompting = 0;
+fun refresh() {
+    tick++;
+    if (tick < 160) {
+        bg.SetOpacity(ramp(0, 25));
+        logo.SetOpacity(ramp(8, 30));
+        word.SetOpacity(ramp(28, 25));
+    }
+    glow.SetOpacity(ramp(35, 40) * (0.72 + 0.2 * Math.Sin(tick / 22)));
+    if (!prompting) {
+        spinner.SetImage(frames[Math.Int(tick / 2) % 24]);
+        spinner.SetOpacity(ramp(45, 15));
+    }
+}
+Plymouth.SetRefreshFunction(refresh);
+
+// Disk encryption password.
+entry_image = load("entry.png");
+bullet_image = load("bullet.png");
+entry = place(entry_image, cy + 200 * k, 5);
+label = Sprite();
+bullets = [];
+
+fun hide_prompt() {
+    prompting = 0;
+    entry.SetOpacity(0);
+    label.SetOpacity(0);
+    for (i = 0; bullets[i]; i++) bullets[i].SetOpacity(0);
+}
+fun show_password(text, count) {
+    prompting = 1;
+    spinner.SetOpacity(0);
+    logo.SetOpacity(1);
+    word.SetOpacity(1);
+    bg.SetOpacity(1);
+    local.t = Image.Text(text, 0.90, 0.91, 0.92);
+    if (t) {
+        label.SetImage(t);
+        label.SetPosition(cx - t.GetWidth() / 2, cy + 145 * k, 5);
+        label.SetOpacity(1);
+    }
+    entry.SetOpacity(1);
+    local.step = bullet_image.GetWidth() * 1.4;
+    local.max = Math.Int(entry_image.GetWidth() * 0.9 / step);
+    if (count > max) count = max;
+    for (i = 0; i < count || bullets[i]; i++) {
+        if (!bullets[i]) bullets[i] = Sprite(bullet_image);
+        bullets[i].SetPosition(cx - count * step / 2 + i * step, cy + 200 * k - bullet_image.GetHeight() / 2, 6);
+        bullets[i].SetOpacity(i < count);
+    }
+}
+Plymouth.SetDisplayPasswordFunction(show_password);
+Plymouth.SetDisplayNormalFunction(hide_prompt);
+
+// Messages such as disk checks.
+note = Sprite();
+fun show_message(text) {
+    local.t = Image.Text(text, 0.58, 0.63, 0.69);
+    if (t) {
+        note.SetImage(t);
+        note.SetPosition(cx - t.GetWidth() / 2, Window.GetY() + sh * 0.93, 5);
+        note.SetOpacity(1);
+    }
+}
+fun hide_message(text) { note.SetOpacity(0); }
+Plymouth.SetMessageFunction(show_message);
+Plymouth.SetHideMessageFunction(hide_message);

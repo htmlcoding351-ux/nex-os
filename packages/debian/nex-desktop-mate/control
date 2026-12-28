@@ -1,0 +1,10 @@
+Package: nex-desktop-mate
+Architecture: all
+Section: metapackages
+Priority: optional
+Maintainer: NEX OS Project <maintainers@nexos.invalid>
+Depends: nex-base, nex-assistant, mate-desktop-environment-core, mate-terminal, mate-power-manager, mate-applets, network-manager-gnome, lightdm, slick-greeter
+Description: NEX OS desktop based on MATE
+ Optional NEX OS desktop, classic and light, with NEX wallpaper, colours,
+ fonts and icons. Install it after NEX OS and choose the session on the
+ login screen.

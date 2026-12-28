@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=NEX-Cyber
+Comment=Dark cyan and emerald theme for NEX OS
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=NEX-Cyber
+IconTheme=NEX-Cyber
+MetacityTheme=NEX-Cyber

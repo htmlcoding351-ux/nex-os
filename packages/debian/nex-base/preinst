@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    # base-files keeps updating its own copy under the diverted name.
+    dpkg-divert --package nex-base --add --rename --divert /usr/lib/os-release.debian /usr/lib/os-release
+fi

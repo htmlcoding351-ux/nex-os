@@ -1,0 +1,9 @@
+Package: nex-branding
+Architecture: all
+Section: x11
+Priority: optional
+Maintainer: NEX OS Project <maintainers@nexos.invalid>
+Depends: papirus-icon-theme, fonts-inter, fonts-jetbrains-mono, plymouth, plymouth-label
+Recommends: qt5ct, qt6ct
+Description: NEX OS artwork and themes
+ Wallpapers, logo, GTK, Qt, icon, window, Plymouth and GRUB themes.

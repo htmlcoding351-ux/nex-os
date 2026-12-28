@@ -1,0 +1,7 @@
+# Sourced by /etc/X11/Xsession: put NEX defaults ahead of the stock XFCE ones.
+case "${DESKTOP_SESSION:-}${XDG_SESSION_DESKTOP:-}" in
+  *xfce*)
+    XDG_CONFIG_DIRS=/etc/xdg/nex-xfce:${XDG_CONFIG_DIRS:-/etc/xdg}
+    QT_QPA_PLATFORMTHEME=qt5ct
+    export XDG_CONFIG_DIRS QT_QPA_PLATFORMTHEME ;;
+esac

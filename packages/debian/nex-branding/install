@@ -1,0 +1,15 @@
+branding/wallpapers/nex-cyber-core /usr/share/backgrounds/nex/nex-cyber-core
+branding/wallpapers/nex-neon-grid /usr/share/backgrounds/nex/nex-neon-grid
+branding/wallpapers/nex-midnight /usr/share/backgrounds/nex/nex-midnight
+branding/wallpapers/nex-emerald /usr/share/backgrounds/nex/nex-emerald
+branding/wallpapers/nex-minimal /usr/share/backgrounds/nex/nex-minimal
+branding/logo /usr/share/nex/branding
+branding/logo/nex-logo-badge.svg /usr/share/icons/hicolor/scalable/apps/nex-logo.svg
+branding/icons/NEX-Cyber /usr/share/icons/NEX-Cyber
+branding/gtk/NEX-Cyber /usr/share/themes/NEX-Cyber
+branding/qt/nex-cyber.conf /usr/share/nex/qt/nex-cyber.conf
+branding/plymouth/nex-boot /usr/share/plymouth/themes/nex-boot
+branding/grub/theme.txt /usr/share/grub/themes/nex/theme.txt
+branding/grub/background.png /usr/share/grub/themes/nex/background.png
+branding/grub/logo.png /usr/share/grub/themes/nex/logo.png
+build/grub-slices /usr/share/grub/themes/nex

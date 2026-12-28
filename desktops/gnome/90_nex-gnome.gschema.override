@@ -1,0 +1,16 @@
+[org.gnome.desktop.background:GNOME]
+picture-uri='file:///usr/share/backgrounds/nex/nex-cyber-core/nex-cyber-core-dark-1920x1080.png'
+picture-uri-dark='file:///usr/share/backgrounds/nex/nex-cyber-core/nex-cyber-core-dark-1920x1080.png'
+picture-options='zoom'
+primary-color='#0B0F14'
+
+[org.gnome.desktop.screensaver:GNOME]
+picture-uri='file:///usr/share/backgrounds/nex/nex-cyber-core/nex-cyber-core-dark-1920x1080.png'
+primary-color='#0B0F14'
+
+[org.gnome.desktop.interface:GNOME]
+color-scheme='prefer-dark'
+accent-color='teal'
+icon-theme='NEX-Cyber'
+font-name='Inter 11'
+monospace-font-name='JetBrains Mono 11'

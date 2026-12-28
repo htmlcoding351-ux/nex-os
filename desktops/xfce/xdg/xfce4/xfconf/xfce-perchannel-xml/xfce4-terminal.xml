@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-terminal" version="1.0">
+  <property name="font-name" type="string" value="JetBrains Mono 11"/>
+  <property name="font-use-system" type="bool" value="false"/>
+  <property name="color-foreground" type="string" value="#E5E7EB"/>
+  <property name="color-background" type="string" value="#0B0F14"/>
+  <property name="color-cursor" type="string" value="#00E5FF"/>
+  <property name="color-cursor-use-default" type="bool" value="false"/>
+  <property name="color-selection-background" type="string" value="#0E5F6D"/>
+  <property name="color-selection-use-default" type="bool" value="false"/>
+  <property name="color-palette" type="string" value="#121922;#FF5C7A;#00FFAA;#FFD166;#4C8DFF;#8B5CF6;#00E5FF;#C9D1DB;#4A5A6B;#FF8299;#6BFFCB;#FFE09A;#82B1FF;#B197FC;#7DF2FF;#FFFFFF"/>
+  <property name="misc-menubar-default" type="bool" value="false"/>
+  <property name="misc-default-geometry" type="string" value="104x28"/>
+  <property name="scrolling-lines" type="uint" value="10000"/>
+  <property name="scrolling-bar" type="string" value="TERMINAL_SCROLLBAR_NONE"/>
+</channel>

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Last steps inside the new system.
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+# Debian's signed GRUB always looks for its configuration in EFI/debian. A copy
+# there lets Secure Boot work while the firmware menu still says "nex".
+if [ -f /boot/efi/EFI/nex/grub.cfg ]; then
+    mkdir -p /boot/efi/EFI/debian
+    cp /boot/efi/EFI/nex/grub.cfg /boot/efi/EFI/debian/grub.cfg
+fi
+systemctl enable lightdm.service >/dev/null 2>&1 || true
+rm -rf /usr/share/nex/bootloader
+# Removing the installer also removes this script, so it comes last.
+apt-get -y purge calamares nex-calamares-settings >/dev/null
+apt-get -y autoremove --purge >/dev/null

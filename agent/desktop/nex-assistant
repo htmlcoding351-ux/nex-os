@@ -1,0 +1,244 @@
+#!/usr/bin/python3 -I
+"""NEX Assistant desktop window.
+
+This is only a front end for `nex-agent`, which holds every safety rule. The
+window never runs a suggested command itself: "Review and run" opens a terminal
+where nex-agent shows the command again and asks for approval.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+AGENT = "/usr/bin/nex-agent"
+CSS = b"""
+.nex-user { background: #0C3D47; border-radius: 12px; padding: 10px 14px; }
+.nex-bot { background: #1A2430; border-radius: 12px; padding: 10px 14px; }
+.nex-error { background: #3A1722; border-radius: 12px; padding: 10px 14px; }
+.nex-code { background: #0B0F14; border: 1px solid #263241; border-radius: 8px; padding: 8px 10px; font-family: "JetBrains Mono", monospace; }
+.nex-dim { color: #93A0AF; font-size: 90%; }
+"""
+
+
+def label(text, *classes, mono=False):
+    w = Gtk.Label(label=text, xalign=0, wrap=True, selectable=True)
+    w.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+    for c in classes:
+        w.get_style_context().add_class(c)
+    return w
+
+
+def open_terminal(*argv):
+    term = "xfce4-terminal" if GLib.find_program_in_path("xfce4-terminal") else "x-terminal-emulator"
+    flag = ["--hold", "-x"] if term == "xfce4-terminal" else ["-e"]
+    subprocess.Popen([term, *flag, *argv], start_new_session=True)
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="NEX Assistant", icon_name="nex-assistant")
+        self.proc, self.session, self.files, self.stopped = None, None, [], False
+        self.set_default_size(440, 680)
+
+        bar = Gtk.HeaderBar(show_close_button=True, title="NEX Assistant", subtitle="Powered by Hermes Agent")
+        self.set_titlebar(bar)
+        new = Gtk.Button.new_from_icon_name("document-new-symbolic", Gtk.IconSize.BUTTON)
+        new.set_tooltip_text("New conversation")
+        new.connect("clicked", self.on_new)
+        bar.pack_start(new)
+        self.menu = Gio.Menu()
+        for text, action in (("Dock to the right", "win.dock"), ("Choose provider and model", "win.setup"),
+                             ("Earlier conversations", "win.history"), ("Approved commands", "win.audit")):
+            self.menu.append(text, action)
+        for name, fn in (("dock", self.on_dock), ("setup", lambda *_: open_terminal(AGENT, "setup")),
+                         ("history", lambda *_: open_terminal(AGENT, "history")), ("audit", lambda *_: open_terminal(AGENT, "audit"))):
+            a = Gio.SimpleAction.new(name, None)
+            a.connect("activate", fn)
+            self.add_action(a)
+        more = Gtk.MenuButton(menu_model=self.menu, tooltip_text="Menu")
+        more.add(Gtk.Image.new_from_icon_name("open-menu-symbolic", Gtk.IconSize.BUTTON))
+        bar.pack_end(more)
+
+        self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
+        self.scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.scroll.add(self.list)
+        self.list.connect("size-allocate", lambda *_: self.to_end())
+
+        self.chips = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=2, margin_start=12, margin_end=12)
+        self.entry = Gtk.Entry(hexpand=True, placeholder_text="Ask about code, Git or Linux", max_length=20000)
+        self.entry.connect("activate", self.on_send)
+        attach = Gtk.Button.new_from_icon_name("mail-attachment-symbolic", Gtk.IconSize.BUTTON)
+        attach.set_tooltip_text("Attach a text file. Only files you choose are sent")
+        attach.connect("clicked", self.on_attach)
+        self.send = Gtk.Button(label="Send")
+        self.send.get_style_context().add_class("suggested-action")
+        self.send.connect("clicked", self.on_send)
+        self.stop = Gtk.Button(label="Stop", no_show_all=True)
+        self.stop.get_style_context().add_class("destructive-action")
+        self.stop.connect("clicked", self.on_stop)
+        row = Gtk.Box(spacing=6, margin=12, margin_top=6)
+        for w in (attach, self.entry, self.send, self.stop):
+            row.add(w)
+
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        for w in (self.scroll, self.chips, row):
+            page.add(w)
+        self.add(page)
+        self.connect("destroy", self.on_stop)
+        self.welcome()
+        self.show_all()
+        self.entry.grab_focus()
+
+    def welcome(self):
+        self.add_message("How can I help? I can explain errors, write scripts and guide you through Linux and Git.\n\n"
+                         "I cannot run commands or open files myself. You choose what to attach and approve every command.", "nex-bot")
+        if not self.installed():
+            box = self.add_message("Hermes Agent is not installed yet. It is downloaded from pypi.org.", "nex-bot")
+            b = Gtk.Button(label="Install Hermes Agent", halign=Gtk.Align.START)
+            b.connect("clicked", lambda *_: open_terminal(AGENT, "install"))
+            box.add(b)
+            box.show_all()
+
+    @staticmethod
+    def installed():
+        data = GLib.get_user_data_dir()
+        return any(os.path.isfile(p) for p in (f"{data}/nex/hermes/bin/hermes", os.path.expanduser("~/.local/bin/hermes"))) or bool(
+            GLib.find_program_in_path("hermes"))
+
+    def to_end(self):
+        a = self.scroll.get_vadjustment()
+        a.set_value(a.get_upper() - a.get_page_size())
+
+    def add_message(self, text, style, commands=()):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.get_style_context().add_class(style)
+        box.set_margin_start(48 if style == "nex-user" else 0)
+        box.add(label(text))
+        for c in commands:
+            box.add(label(c, "nex-code"))
+            b = Gtk.Button(label="Review and run", halign=Gtk.Align.START)
+            b.connect("clicked", lambda _b, c=c: open_terminal(AGENT, "execute", "--", c))
+            box.add(b)
+        self.list.add(box)
+        box.show_all()
+        return box
+
+    def on_new(self, *_):
+        self.on_stop()
+        self.session = None
+        for w in self.list.get_children():
+            w.destroy()
+        self.welcome()
+
+    def on_dock(self, *_):
+        mon = self.get_display().get_monitor_at_window(self.get_window())
+        area = mon.get_workarea()
+        self.unmaximize()
+        self.resize(400, area.height - 40)
+        self.move(area.x + area.width - 400, area.y)
+
+    def on_attach(self, *_):
+        d = Gtk.FileChooserNative.new("Attach a text file", self, Gtk.FileChooserAction.OPEN, "Attach", "Cancel")
+        if d.run() == Gtk.ResponseType.ACCEPT and d.get_filename() and d.get_filename() not in self.files:
+            path = d.get_filename()
+            self.files.append(path)
+            b = Gtk.Button(label=f"{os.path.basename(path)[:28]}  ✕", tooltip_text=f"Remove {path}")
+            b.connect("clicked", lambda w: (self.files.remove(path), w.get_parent().destroy()))
+            self.chips.add(b)
+            self.chips.show_all()
+        d.destroy()
+
+    def busy(self, on):
+        self.entry.set_sensitive(not on)
+        self.send.set_visible(not on)
+        self.stop.set_visible(on)
+        if not on:
+            self.entry.grab_focus()
+
+    def on_send(self, *_):
+        text = self.entry.get_text().strip()
+        if not text or self.proc:
+            return
+        argv = [AGENT, "ask", "--json"]
+        for f in self.files:
+            argv.append(f"--file={f}")
+        if self.session:
+            argv.append(f"--session={self.session}")
+        names = ", ".join(os.path.basename(f) for f in self.files)
+        self.add_message(text + (f"\n\nAttached: {names}" if names else ""), "nex-user")
+        self.entry.set_text("")
+        self.files.clear()
+        for c in self.chips.get_children():
+            c.destroy()
+        self.stopped = False
+        self.busy(True)
+        self.waiting = label("Thinking…", "nex-dim")
+        self.list.add(self.waiting)
+        self.waiting.show()
+        try:
+            # Own process group, so Stop also ends Hermes and anything it started.
+            self.proc = subprocess.Popen(argv + ["--", text], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                         stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
+        except OSError as e:
+            self.finish("", str(e), 1)
+            return
+        threading.Thread(target=self.wait, args=(self.proc,), daemon=True).start()
+
+    def wait(self, proc):
+        out, err = proc.communicate()
+        GLib.idle_add(self.finish, out, err, proc.returncode)
+
+    def finish(self, out, err, code):
+        self.proc = None
+        if not self.get_realized():
+            return
+        self.waiting.destroy()
+        self.busy(False)
+        if self.stopped:
+            self.add_message("Stopped.", "nex-bot")
+        elif code:
+            self.add_message(err.strip() or "The assistant did not answer.", "nex-error")
+        else:
+            try:
+                d = json.loads(out)
+                self.session = d.get("session") or self.session
+                self.add_message(d["answer"], "nex-bot", d.get("commands", []))
+            except (ValueError, KeyError):
+                self.add_message("The answer could not be read.", "nex-error")
+
+    def on_stop(self, *_):
+        if self.proc:
+            self.stopped = True
+            try:
+                os.killpg(self.proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="id.nexos.Assistant")
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        p = Gtk.CssProvider()
+        p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    def do_activate(self):
+        (self.get_active_window() or Window(self)).present()
+
+
+if __name__ == "__main__":
+    if os.geteuid() == 0:
+        sys.exit("NEX Assistant must not run as root")
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    sys.exit(App().run(sys.argv))

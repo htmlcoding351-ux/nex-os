@@ -147,10 +147,10 @@ fn services() -> Vec<Check> {
         return vec![failed];
     }
     let mut v = vec![failed];
-    for (unit, name) in [("NetworkManager.service", "Network service"), ("nftables.service", "Firewall")] {
+    for (unit, name) in [("NetworkManager.service", "Network service"), ("nex-firewall.service", "Firewall")] {
         let state = exec::capture("systemctl", &["is-active", unit], t).map(|o| o.stdout.trim().to_string()).unwrap_or_default();
         v.push(check(name, if state == "active" { Level::Ok } else { Level::Warning }, format!("{unit} is {state}"),
-            Some(if name == "Firewall" { "sudo systemctl enable --now nftables" } else { "sudo systemctl enable --now NetworkManager" })));
+            Some(if name == "Firewall" { "sudo systemctl enable --now nex-firewall" } else { "sudo systemctl enable --now NetworkManager" })));
     }
     v
 }

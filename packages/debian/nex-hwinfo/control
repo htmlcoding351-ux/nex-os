@@ -1,0 +1,9 @@
+Package: nex-hwinfo
+Architecture: amd64
+Section: utils
+Priority: optional
+Maintainer: NEX OS Project <maintainers@nexos.invalid>
+Depends: libc6 (>= 2.38)
+Description: low-level hardware report for NEX OS
+ Reads CPUID, sysfs and network driver ioctls to describe the computer.
+ Read-only and works without administrator rights.

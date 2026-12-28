@@ -1,0 +1,8 @@
+packages/rust/target/release/nex /usr/bin/nex 755
+packages/rust/target/release/nex-fetch /usr/bin/nex-fetch 755
+packages/rust/target/release/nex-doctor /usr/bin/nex-doctor 755
+packages/rust/target/release/nex-update /usr/bin/nex-update 755
+packages/rust/target/release/nex-settings /usr/bin/nex-settings 755
+packages/rust/target/release/nex-agent /usr/bin/nex-agent 755
+scripts/install-hermes.sh /usr/lib/nex/install-hermes.sh 755
+agent/hermes-requirements.txt /usr/share/nex/hermes-requirements.txt

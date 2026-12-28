@@ -1,0 +1,10 @@
+Package: nex-base
+Architecture: all
+Section: admin
+Priority: optional
+Maintainer: NEX OS Project <maintainers@nexos.invalid>
+Depends: nex-tools, nex-branding, nftables, systemd-zram-generator, unattended-upgrades, sudo
+Recommends: nex-hwinfo, nex-assistant
+Description: NEX OS system identity and defaults
+ System identification, firewall, compressed swap, update policy and privacy
+ defaults.

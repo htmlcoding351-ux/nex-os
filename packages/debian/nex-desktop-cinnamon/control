@@ -1,0 +1,10 @@
+Package: nex-desktop-cinnamon
+Architecture: all
+Section: metapackages
+Priority: optional
+Maintainer: NEX OS Project <maintainers@nexos.invalid>
+Depends: nex-base, nex-assistant, cinnamon-core, gnome-terminal, lightdm, slick-greeter
+Description: NEX OS desktop based on Cinnamon
+ Optional NEX OS desktop, modern and familiar, with NEX wallpaper, colours,
+ fonts and icons. Install it after NEX OS and choose the session on the
+ login screen.

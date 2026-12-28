@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    # Debian desktops take their first wallpaper from this alternative.
+    update-alternatives --install /usr/share/images/desktop-base/desktop-background desktop-background \
+        /usr/share/backgrounds/nex/nex-cyber-core/nex-cyber-core-dark-1920x1080.png 200
+    if command -v plymouth-set-default-theme >/dev/null; then
+        plymouth-set-default-theme nex-boot
+        if command -v update-initramfs >/dev/null; then update-initramfs -u || true; fi
+    fi
+fi

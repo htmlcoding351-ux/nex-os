@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    update-alternatives --remove desktop-background /usr/share/backgrounds/nex/nex-cyber-core/nex-cyber-core-dark-1920x1080.png
+    if command -v plymouth-set-default-theme >/dev/null; then
+        plymouth-set-default-theme --reset || true
+        if command -v update-initramfs >/dev/null; then update-initramfs -u || true; fi
+    fi
+fi

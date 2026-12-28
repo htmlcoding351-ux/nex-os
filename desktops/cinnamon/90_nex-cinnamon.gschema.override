@@ -1,0 +1,10 @@
+[org.cinnamon.desktop.background]
+picture-uri='file:///usr/share/backgrounds/nex/nex-cyber-core/nex-cyber-core-dark-1920x1080.png'
+picture-options='zoom'
+primary-color='#0B0F14'
+
+[org.cinnamon.desktop.interface]
+gtk-theme='NEX-Cyber'
+icon-theme='NEX-Cyber'
+font-name='Inter 10'
+cursor-theme='Adwaita'

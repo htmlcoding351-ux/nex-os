@@ -1,0 +1,14 @@
+configs/system/os-release /usr/lib/os-release
+configs/system/firewall.nft /etc/nex/firewall.nft
+configs/system/firewall-local.nft /etc/nex/firewall.d/local.nft
+configs/system/nex-firewall.service /usr/lib/systemd/system/nex-firewall.service
+configs/system/60-nex.conf /usr/lib/sysctl.d/60-nex.conf
+configs/system/zram-generator.conf /usr/lib/systemd/zram-generator.conf
+configs/system/60nex-updates /etc/apt/apt.conf.d/60nex-updates
+configs/system/grub-nex.cfg /etc/default/grub.d/nex.cfg
+configs/system/80-nex-privacy.conf /usr/lib/NetworkManager/conf.d/80-nex-privacy.conf
+configs/system/nex-apply.desktop /etc/xdg/autostart/nex-apply.desktop
+configs/system/nex-update.desktop /usr/share/applications/nex-update.desktop
+configs/system/nex-doctor.desktop /usr/share/applications/nex-doctor.desktop
+configs/system/nex-performance.desktop /usr/share/applications/nex-performance.desktop
+README.md /usr/share/doc/nex-base/README.md

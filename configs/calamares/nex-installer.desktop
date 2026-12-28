@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install NEX OS
+Comment=Install NEX OS on this computer
+Exec=nex-installer
+Icon=nex-install
+Terminal=false
+Categories=System;

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Apply NEX OS settings
+Exec=nex-settings apply
+OnlyShowIn=XFCE;MATE;X-Cinnamon;GNOME;KDE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

@@ -1,0 +1,2 @@
+agent/desktop/nex-assistant /usr/bin/nex-assistant 755
+agent/desktop/nex-assistant.desktop /usr/share/applications/nex-assistant.desktop

@@ -209,6 +209,13 @@ def do_wallpapers(pool):
                 pool.submit(job).add_done_callback(lambda f: f.result())
 
 
+    # The login screen has its own logo and form, so its background carries neither.
+    d = ROOT / "wallpapers" / "nex-cyber-core"
+    p = write(d / ".login.svg", cyber_core(1920, 1080, False, brand=False))
+    raster(p, d / "nex-cyber-core-login.png")
+    p.unlink()
+
+
 def do_logo(pool):
     d = ROOT / "logo"
     write(d / "nex-logo.svg", svg(512, 512, logo_group(56, 56, 400)))
@@ -267,8 +274,6 @@ def do_grub(pool):
             add(f"{prefix}_{n}.png", t, c, c)
     slices("select", "#0A4A57", 1, CYAN, 1)
     slices("menu", SURFACE, .92, "#2A3644", 1)
-    icon = lambda b: svg(32, 32, b)
-    add("progress_hl.png", svg(4, 8, f'<rect width="4" height="8" fill="{CYAN}"/>'), 4, 8)
 
 
 def do_installer(pool):
