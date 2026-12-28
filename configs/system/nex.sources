@@ -1,0 +1,8 @@
+# Updates for the packages made by NEX OS. Debian packages come from Debian.
+# To switch this off: Enabled: no
+Enabled: yes
+Types: deb
+URIs: https://github.com/htmlcoding351-ux/nex-os/releases/latest/download
+Suites: /
+Architectures: amd64
+Signed-By: /usr/share/keyrings/nex-archive-keyring.asc

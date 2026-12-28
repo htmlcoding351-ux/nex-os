@@ -43,7 +43,7 @@ t "root password is locked" grep -Eq '^root:[!*]' "$work/root/etc/shadow"
 t "machine ID is empty" bash -c "[[ ! -s '$work/root/etc/machine-id' ]] || grep -qx uninitialized '$work/root/etc/machine-id'"
 t "identity" q '^ID=nexos' "$work/root/usr/lib/os-release"
 t "/etc/os-release is the standard link" q 'squashfs-root/etc/os-release -> ../usr/lib/os-release' "$work/files"
-t "official Debian repositories only" bash -c "grep -rhoE 'https?://[^ /]+' '$work/root/etc/apt' --include='*.list' --include='*.sources' | sort -u | grep -vxE 'https?://(deb|security)\.debian\.org' && exit 1 || true"
+t "only Debian and NEX OS repositories" bash -c "grep -rhoE 'https?://[^ ]+' '$work/root/etc/apt' --include='*.list' --include='*.sources' | sort -u | grep -vxE 'https?://(deb\.debian\.org|security\.debian\.org|github\.com/htmlcoding351-ux/nex-os/.*)' && exit 1 || true"
 t "security updates enabled" grep -rq "trixie-security" "$work/root/etc/apt"
 for s in 1366x768 1920x1080 2560x1440 3840x2160; do
   t "default wallpaper is exactly $s" test "$(identify -format '%wx%h' "$work/root/usr/share/backgrounds/nex/nex-cyber-core/nex-cyber-core-dark-$s.png")" = "$s"

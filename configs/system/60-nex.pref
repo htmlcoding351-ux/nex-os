@@ -1,0 +1,8 @@
+Explanation: The NEX OS repository may only deliver its own packages, never replace Debian's.
+Package: nex-*
+Pin: release o=NEX OS
+Pin-Priority: 500
+
+Package: *
+Pin: release o=NEX OS
+Pin-Priority: -1

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=NEX Update notification
+Exec=/usr/lib/nex/update-notify
+OnlyShowIn=XFCE;MATE;X-Cinnamon;GNOME;KDE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

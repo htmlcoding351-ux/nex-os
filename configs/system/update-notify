@@ -1,0 +1,11 @@
+#!/bin/sh
+# After login: tell the user when updates are waiting. Nothing is installed here.
+# The package lists are refreshed daily by Debian's apt-daily.timer.
+grep -qw boot=live /proc/cmdline && exit 0
+sleep "${1:-90}"
+n=$(LC_ALL=C apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null | grep -c '^Inst ')
+[ "$n" -gt 0 ] || exit 0
+choice=$(notify-send --app-name="NEX Update" --icon=nex-update --expire-time=0 --action=open="Review and install" \
+    "Updates are available" "$n packages can be updated.") || exit 0
+[ "$choice" = open ] && exec gtk-launch nex-update
+exit 0

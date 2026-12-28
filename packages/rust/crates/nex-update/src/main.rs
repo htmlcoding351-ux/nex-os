@@ -157,7 +157,10 @@ fn run(cli: &Cli) -> Result<ExitCode> {
     let mut log = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&log_path)?;
     if !cli.no_refresh && !cli.check {
         println!("Refreshing package lists");
-        apt(&["update"], &mut log)?;
+        // One unreachable repository must not hold back updates from the others.
+        if let Err(e) = apt(&["update"], &mut log) {
+            eprintln!("{} some package lists could not be refreshed:\n{e:#}\n", style::paint(style::YELLOW, "warning:"));
+        }
     }
     let sim = exec::capture("apt-get", &["-s", "-o", "Debug::NoLocking=1", "dist-upgrade"], Duration::from_secs(120))?;
     if !sim.ok() {

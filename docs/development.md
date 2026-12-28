@@ -39,3 +39,12 @@ Warna dan gambar dibuat oleh `branding/src/generate.py`, `xfwm4.py`, dan `icons.
 ## Reproducibility
 
 Paket `.deb` identik byte demi byte untuk `SOURCE_DATE_EPOCH` dan compiler yang sama. ISO **belum** dibuktikan identik, karena isi mirror Debian berubah. `output/packages.manifest` mencatat versi setiap paket.
+
+## Merilis versi baru
+
+1. `scripts/set-version.sh 0.3.1`, lalu commit dan push.
+2. Di GitHub: **Actions > Build NEX OS > Run workflow**.
+
+Workflow membangun ISO, memvalidasi, mencobanya di QEMU, lalu menerbitkan ISO dan repository APT bertanda tangan di **Releases**. NEX OS yang sudah terpasang menerimanya lewat NEX Update.
+
+Repository itu dibatasi untuk paket `nex-*` (`configs/system/60-nex.pref`) dan harus bertanda tangan kunci di `configs/system/nex-archive-keyring.asc`. Kunci privatnya hanya ada di secret GitHub `NEX_SIGNING_KEY`. Repository GitHub harus public supaya update bisa diunduh.

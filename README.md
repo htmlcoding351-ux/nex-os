@@ -2,7 +2,7 @@
 
 NEX OS adalah sistem operasi berbasis Debian stable (13 "trixie") untuk pemakaian harian dan coding: ringan, aman secara default, dengan tampilan cyber gelap yang konsisten dari layar boot sampai desktop.
 
-> **Status: 0.2 Alpha.** Untuk diuji di mesin virtual atau USB live. Belum untuk komputer utama.
+> **Status: 0.3 Alpha.** Untuk diuji di mesin virtual atau USB live. Belum untuk komputer utama.
 
 ![Desktop NEX OS setelah instalasi](docs/images/desktop.png)
 
@@ -45,7 +45,7 @@ ISO `nex-os-0.1.0-alpha-xfce-amd64.iso` (1,6 GB, 1137 paket, SHA-256 `bc5b062aâ€
 
 **Masalah yang diketahui**
 
-- Paket `nex-*` belum punya repository APT, jadi tidak ikut diperbarui otomatis. Paket Debian ikut.
+- Pembaruan paket `nex-*` baru jalan setelah repo GitHub ini public dan ada rilis bertanda tangan. Pembaruan dari Debian selalu jalan.
 - Desktop selain XFCE tidak bisa dipilih di installer; pasang setelahnya.
 - Sistem terenkripsi memakai LUKS1 karena GRUB harus bisa membukanya.
 - QEMU tanpa KVM kadang crash saat boot UEFI. `test-qemu.sh` mendeteksinya dan mengulang tes.

@@ -16,15 +16,27 @@ jobs:
       - run: cd packages/rust && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
       - run: make -C packages/c/nex-hwinfo check
   iso:
+    concurrency: publish   # one at a time, also after a double click
     # Large and slow: start it by hand from the Actions tab.
     if: github.event_name == 'workflow_dispatch'
     needs: tools
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
-      contents: write   # only this job, to publish the ISO under Releases
+      contents: write   # only this job, to publish under Releases
     steps:
       - uses: actions/checkout@v4
+      - name: Check the version and the signing key
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEX_SIGNING_KEY: ${{ secrets.NEX_SIGNING_KEY }}
+        run: |
+          [ -n "$NEX_SIGNING_KEY" ] || { echo "::error::Add the secret NEX_SIGNING_KEY under Settings > Secrets and variables > Actions"; exit 1; }
+          tag=v$(sed -n 's/^NEX_VERSION=//p' scripts/common.sh)
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::$tag is already published. Run scripts/set-version.sh first"; exit 1
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
       - uses: actions/setup-python@v5
@@ -36,13 +48,16 @@ jobs:
       - run: sudo scripts/build-iso.sh
       - run: sudo chown -R "$USER" output && sudo apt-get install -y -q xorriso squashfs-tools initramfs-tools-core imagemagick qemu-system-x86 qemu-utils ovmf python3-pil
       - run: scripts/validate-iso.sh
-      - name: Publish the ISO under Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=v$(sed -n 's/^NEX_VERSION=//p' scripts/common.sh)-alpha-$GITHUB_RUN_NUMBER
-          gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "NEX OS $tag" \
-            --notes "ISO dibangun otomatis dari commit $GITHUB_SHA. Isi ISO sudah divalidasi." \
-            output/*.iso output/*.iso.sha256
       - name: Start the ISO in QEMU
         run: sudo chmod 666 /dev/kvm && /usr/bin/python3 -c 'import PIL' && PATH=/usr/bin:$PATH scripts/test-qemu.sh live uefi --quick
+      - name: Sign the update repository
+        env:
+          NEX_SIGNING_KEY: ${{ secrets.NEX_SIGNING_KEY }}
+        run: scripts/build-apt-repo.sh
+      - name: Publish the ISO and the updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Installed systems follow the release marked "latest" (configs/system/nex.sources).
+        run: |
+          gh release create "$TAG" --latest --target "$GITHUB_SHA" --title "NEX OS ${TAG#v} Alpha" --generate-notes \
+            output/*.iso output/*.iso.sha256 output/apt/*

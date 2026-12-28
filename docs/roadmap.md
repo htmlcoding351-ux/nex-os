@@ -3,7 +3,8 @@
 | Tahap | Isi | Status |
 | --- | --- | --- |
 | Alpha 0.1 | ISO XFCE, branding, installer, utilitas, NEX Assistant | selesai, lihat hasil uji di README |
-| Alpha 0.2 | Repository APT NEX OS bertanda tangan, uji di laptop fisik | belum |
+| Alpha 0.3 | Repository APT NEX OS bertanda tangan | dibuat, menunggu rilis pertama |
+| Berikutnya | Uji di laptop fisik | belum |
 | Beta | Pilihan desktop di Calamares, uji penuh MATE, Cinnamon, KDE, GNOME | belum |
 | RC | Audit keamanan, terjemahan, uji upgrade | belum |
 | Stable | Dukungan mengikuti Debian 13 | belum |
