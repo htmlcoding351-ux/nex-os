@@ -77,7 +77,7 @@ try:
         check("Hermes Agent is ready without a download", c == 0 and "/usr/lib/nex/hermes/bin/hermes" in o, o)
         c, o = vm.user("/usr/lib/nex/hermes/bin/hermes --version", timeout=120)
         check("Hermes Agent starts", c == 0 and "Hermes Agent v" in o, o.splitlines()[0] if o else "")
-        guest("NEX OS update source is set up", "apt-get indextargets | grep -q 'Origin: NEX OS\\|nex-os/releases' && test -L /etc/apt/sources.list.d/nex.sources")
+        guest("NEX OS update source is set up", "apt-get update --print-uris | grep -q 'nex-os/releases/latest/download/InRelease'")
         guest("assistant refuses root", "! nex-agent status")
         guest("developer tools", "for x in git curl wget python3 gcc g++ make cmake ssh rustup; do command -v $x >/dev/null || { echo missing $x; exit 1; }; done; printf '#include <stdio.h>\\nint main(void){puts(\"ok\");}' > /tmp/a.c; gcc /tmp/a.c -o /tmp/a && /tmp/a", True)
         guest("installer launcher is on the desktop", "test -x /home/nex/Desktop/nex-installer.desktop")
