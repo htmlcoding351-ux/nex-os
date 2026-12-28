@@ -1,0 +1,40 @@
+name: Build NEX OS
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tools:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd packages/rust && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
+      - run: make -C packages/c/nex-hwinfo check
+  iso:
+    needs: tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - run: sudo scripts/setup-build-env.sh
+      - run: scripts/build-packages.sh
+      - run: sudo scripts/build-iso.sh
+      - run: sudo chown -R "$USER" output && sudo apt-get install -y -q xorriso squashfs-tools initramfs-tools-core imagemagick qemu-system-x86 qemu-utils ovmf
+      - run: scripts/validate-iso.sh
+      - run: sudo chmod 666 /dev/kvm && scripts/test-qemu.sh live uefi --quick
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nex-os-iso
+          path: |
+            output/*.iso
+            output/*.sha256
+            output/packages.manifest
+          compression-level: 0
+          retention-days: 7

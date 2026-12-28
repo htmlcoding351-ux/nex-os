@@ -25,4 +25,7 @@ systemctl enable nex-firewall.service NetworkManager.service
 systemctl set-default graphical.target
 
 # No server may listen by default.
-if dpkg-query -W openssh-server 2>/dev/null; then echo "openssh-server must not be installed" >&2; exit 1; fi
+if [ -e /usr/sbin/sshd ] || dpkg-query -W -f '${db:Status-Status}\n' openssh-server 2>/dev/null | grep -qx installed; then
+    echo "openssh-server must not be installed" >&2
+    exit 1
+fi

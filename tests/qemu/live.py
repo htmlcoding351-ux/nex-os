@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Boot the live ISO and check it: live.py ISO {bios|uefi|secure} [--ram MIB]"""
+import argparse
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from vm import VM  # noqa: E402
+
+ap = argparse.ArgumentParser()
+ap.add_argument("iso")
+ap.add_argument("firmware", choices=["bios", "uefi", "secure"])
+ap.add_argument("--ram", type=int, default=4096)
+ap.add_argument("--quick", action="store_true", help="only check that the desktop starts")
+a = ap.parse_args()
+vm = VM(f"live-{a.firmware}" + (f"-{a.ram}" if a.ram != 4096 else ""), a.firmware, iso=a.iso, ram=a.ram)
+fails = 0
+
+
+def check(name, ok, detail=""):
+    global fails
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} {name}{': ' + str(detail).strip()[:300] if detail else ''}", flush=True)
+
+
+def guest(name, script, show=False):
+    code, out = vm.sh(script)
+    check(name, code == 0, out if show or code else "")
+
+
+try:
+    # Boot screens: GRUB, then the splash, sampled until the shell answers.
+    shots = []
+    for i in range(14):
+        time.sleep(2.5)
+        shots.append(vm.shot(f"boot-{i:02d}"))
+    t = vm.wait_shell()
+    check("system starts from the unmodified ISO", True, f"{t} s")
+    ok = vm.wait_for("pgrep -u nex -x xfdesktop && pgrep -u nex -x xfce4-panel && pgrep -u nex -x xfwm4", 420)
+    check("desktop session starts automatically", ok, f"{vm.elapsed()} s")
+    guest("firmware type", "test -d /sys/firmware/efi" if a.firmware != "bios" else "test ! -d /sys/firmware/efi")
+    if a.firmware == "secure":
+        guest("Secure Boot is enforced", "mokutil --sb-state | grep -q 'SecureBoot enabled'")
+    time.sleep(25)
+    vm.shot("desktop")
+    if not a.quick:
+        guest("identity", ". /etc/os-release; echo $PRETTY_NAME; test $ID = nexos -a $ID_LIKE = debian", True)
+        guest("kernel is Debian's", "uname -r; uname -v | grep -q Debian", True)
+        guest("Plymouth theme is in the initramfs", "test \"$(plymouth-set-default-theme)\" = nex-boot; lsinitramfs /boot/initrd.img-$(uname -r) > /tmp/i; grep -q nex-boot/nex-boot.script /tmp/i && grep -q plymouth/script.so /tmp/i")
+        guest("Plymouth ran during boot", "journalctl -b -u plymouth-start --no-pager | grep -qi 'Show Plymouth Boot Screen'")
+        guest("no failed services", "test -z \"$(systemctl --failed --plain --no-legend)\" || { systemctl --failed --plain --no-legend; false; }")
+        guest("firewall drops incoming connections", "nft list chain inet nex_firewall input | grep -q 'policy drop'")
+        guest("nothing listens on the network", "x=$(ss -Hltnu | awk '{print $1,$5}' | grep -Ev '127\\.|\\[::1\\]|%lo|:(68|546|5353)$'); test -z \"$x\" || { echo \"$x\"; false; }")
+        guest("no SSH server", "! command -v sshd")
+        guest("compressed swap", "swapon --show=NAME --noheadings | grep -q zram0")
+        guest("network connection", "ip route | grep -q default && nmcli -t -f STATE general", True)
+        c, o = vm.user("xfconf-query -c xsettings -p /Net/ThemeName; xfconf-query -c xfwm4 -p /general/theme; xfconf-query -c xfce4-desktop -lv | grep last-image")
+        check("NEX theme and wallpaper", o.count("NEX-Cyber") == 2 and "nex-cyber-core-dark" in o, o)
+        c, o = vm.user("wpctl status | sed -n '/Audio/,/Video/p' | grep -i -m3 'audio\\|analog'")
+        check("sound device", c == 0 and "nalog" in o, o)
+        for tool in ("nex-fetch", "nex-hwinfo --json | python3 -m json.tool >/dev/null", "nex settings list", "nex agent status"):
+            c, o = vm.user(tool)
+            check(f"runs: {tool.split(' |')[0]}", c == 0, o if c else "")
+        c, o = vm.user("nex doctor", timeout=150)
+        check("nex doctor reports no failures", c in (0, 1), o)
+        guest("assistant refuses root", "! nex-agent status")
+        guest("developer tools", "for x in git curl wget python3 gcc g++ make cmake ssh rustup; do command -v $x >/dev/null || { echo missing $x; exit 1; }; done; printf '#include <stdio.h>\\nint main(void){puts(\"ok\");}' > /tmp/a.c; gcc /tmp/a.c -o /tmp/a && /tmp/a", True)
+        guest("installer launcher is on the desktop", "test -x /home/nex/Desktop/nex-installer.desktop")
+        guest("memory in use", "free -m | awk '/Mem/ {print $3 \" MiB used of \" $2}'", True)
+        vm.user("nex-settings set performance_mode on")
+        c, o = vm.user("xfconf-query -c xfwm4 -p /general/use_compositing")
+        check("performance mode turns off compositing", o.strip() == "false", o)
+        vm.user("nex-settings set performance_mode off")
+        vm.user("setsid xfce4-terminal --command 'bash -c \"nex fetch; exec bash\"' >/dev/null 2>&1 & setsid nex-assistant >/dev/null 2>&1 & sleep 25")
+        check("assistant window opens", vm.user("pgrep -f /usr/bin/nex-assistant")[0] == 0)
+        vm.shot("apps")
+    vm.sh("systemctl --no-block poweroff")
+    check("shutdown", vm.wait_exit(150))
+finally:
+    vm.close()
+print(f"\n{vm.name}: {'all tests passed' if not fails else f'{fails} failed'}")
+sys.exit(bool(fails))

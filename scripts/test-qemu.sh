@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Test the ISO in QEMU. Uses KVM when available, emulation otherwise.
+#   test-qemu.sh run [bios|uefi]     open a window and use the ISO by hand
+#   test-qemu.sh live [bios|uefi|secure] [--quick] [--ram MIB]   automated checks
+#   test-qemu.sh install [bios|uefi|secure] [--encrypt]          automated installation to a virtual disk
+# Virtual disks are files in build/qemu. No real disk is ever used.
+. "$(dirname "$0")/common.sh"
+iso=${NEX_ISO:-$NEX_ROOT/output/nex-os-$NEX_VERSION-alpha-xfce-amd64.iso}
+[[ -r $iso ]] || die "no ISO at $iso; run scripts/build-iso.sh"
+command -v qemu-system-x86_64 >/dev/null || die "install qemu-system-x86, qemu-utils and ovmf"
+mode=${1:-live}; firmware=${2:-bios}; shift $(($# > 2 ? 2 : $#))
+cd "$NEX_ROOT" || exit 1
+mkdir -p build/qemu output/tests
+case $mode in
+  run)
+    disk=build/qemu/manual.qcow2
+    [[ -e $disk ]] || qemu-img create -q -f qcow2 "$disk" 25G
+    # shellcheck disable=SC2054
+    args=(-m 4096 -smp 4 -machine q35 -vga virtio -device intel-hda -device hda-duplex -nic user,model=virtio-net-pci
+      -drive "file=$disk,if=virtio,format=qcow2" -cdrom "$iso" -boot menu=on,order=dc)
+    [[ -w /dev/kvm ]] && args+=(-enable-kvm -cpu host)
+    if [[ $firmware == uefi ]]; then
+      cp -n /usr/share/OVMF/OVMF_VARS_4M.fd build/qemu/manual-vars.fd
+      # shellcheck disable=SC2054
+      args+=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=build/qemu/manual-vars.fd)
+    fi
+    exec qemu-system-x86_64 "${args[@]}" ;;
+  live) exec python3 tests/qemu/live.py "$iso" "$firmware" "$@" ;;
+  install) exec python3 tests/qemu/install.py "$iso" "$firmware" "$@" ;;
+  *) die "usage: test-qemu.sh {run|live|install} [bios|uefi|secure]" ;;
+esac

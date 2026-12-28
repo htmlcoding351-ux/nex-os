@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Inspect an ISO without booting it: checksums, boot records, contents, licences.
+# Usage: validate-iso.sh [ISO]
+. "$(dirname "$0")/common.sh"
+iso=${1:-$NEX_ROOT/output/nex-os-$NEX_VERSION-alpha-xfce-amd64.iso}
+[[ -r $iso ]] || die "cannot read $iso"
+for c in xorriso unsquashfs lsinitramfs identify; do command -v $c >/dev/null || die "missing tool: $c (xorriso, squashfs-tools, initramfs-tools-core, imagemagick)"; done
+work=$(mktemp -d); trap 'rm -rf "${work:?}"' EXIT
+fails=0
+t() { local n=$1; shift; if "$@" >"$work/out" 2>&1; then echo "ok   $n"; else echo "FAIL $n"; sed 's/^/     /' "$work/out" | head -8; fails=$((fails + 1)); fi; }
+q() { grep -q -- "$1" "$2"; }
+no() { ! "$@"; }
+
+[[ ! -r $iso.sha256 ]] || t "SHA-256 checksum" bash -c "cd '$(dirname "$iso")' && sha256sum -c '$(basename "$iso").sha256'"
+xorriso -indev "$iso" -report_el_torito plain > "$work/boot" 2>/dev/null
+t "BIOS boot image" q "BIOS" "$work/boot"
+t "UEFI boot image" q "UEFI" "$work/boot"
+t "bootable from USB (hybrid MBR)" bash -c "[[ \$(dd if='$iso' bs=1 skip=510 count=2 status=none | xxd -p) == 55aa ]]"
+xorriso -osirrox on -indev "$iso" -extract /boot/grub "$work/grub" -extract /sha256sum.txt "$work/sums" >/dev/null 2>&1 || true
+t "NEX boot menu" q "Start NEX OS" "$work/grub/grub.cfg"
+t "NEX boot theme and fonts" test -s "$work/grub/nex/theme.txt" -a -s "$work/grub/nex/nex-sans-18.pf2"
+t "no unreplaced placeholders" no grep -E '@[A-Z_]+@' "$work/grub/grub.cfg"
+xorriso -osirrox on -indev "$iso" -extract /live "$work/live" >/dev/null 2>&1
+fs=$work/live/filesystem.squashfs
+unsquashfs -lls "$fs" > "$work/files" 2>/dev/null
+initrd=$(find "$work/live" -name 'initrd*' | head -1)
+lsinitramfs "$initrd" > "$work/initrd" 2>/dev/null
+t "boot splash in the live initramfs" q "themes/nex-boot/nex-boot.script" "$work/initrd"
+t "splash script plugin in the initramfs" q "plymouth/script.so" "$work/initrd"
+for f in usr/bin/nex-fetch usr/bin/nex-doctor usr/bin/nex-update usr/bin/nex-agent usr/bin/nex-settings usr/bin/nex-hwinfo usr/bin/nex-assistant \
+  usr/bin/calamares etc/calamares/branding/nexos/show.qml usr/share/grub/themes/nex/theme.txt etc/nex/firewall.nft usr/bin/firefox-esr usr/bin/gcc; do
+  t "contains /$f" q "squashfs-root/$f\$" "$work/files"
+done
+n=$(grep -cE 'backgrounds/nex/nex-[a-z-]+/nex-[a-z-]+-(dark|light)-[0-9]+x[0-9]+\.png$' "$work/files")
+t "40 wallpapers (5 designs, 4 sizes, dark and light)" test "$n" = 40
+t "GRUB packages for BIOS and UEFI on the medium" bash -c "grep -q bootloader/bios/grub-pc_ '$work/files' && grep -q bootloader/efi/shim-signed_ '$work/files'"
+t "no SSH server" no q "squashfs-root/usr/sbin/sshd\$" "$work/files"
+t "no SSH host keys" no q "etc/ssh/ssh_host_" "$work/files"
+t "no private home directories" no grep -E 'squashfs-root/(home|root)/.+\.(bash_history|ssh)' "$work/files"
+unsquashfs -q -n -d "$work/root" "$fs" etc/shadow etc/machine-id etc/apt usr/lib/os-release usr/share/backgrounds/nex/nex-cyber-core var/lib/dpkg/status > /dev/null 2>&1 || true
+t "root password is locked" grep -Eq '^root:[!*]' "$work/root/etc/shadow"
+t "machine ID is empty" bash -c "[[ ! -s '$work/root/etc/machine-id' ]] || grep -qx uninitialized '$work/root/etc/machine-id'"
+t "identity" q '^ID=nexos' "$work/root/usr/lib/os-release"
+t "official Debian repositories only" bash -c "grep -rhoE 'https?://[^ /]+' '$work/root/etc/apt' --include='*.list' --include='*.sources' | sort -u | grep -vxE 'https?://(deb|security)\.debian\.org' && exit 1 || true"
+t "security updates enabled" grep -rq "trixie-security" "$work/root/etc/apt"
+for s in 1366x768 1920x1080 2560x1440 3840x2160; do
+  t "default wallpaper is exactly $s" test "$(identify -format '%wx%h' "$work/root/usr/share/backgrounds/nex/nex-cyber-core/nex-cyber-core-dark-$s.png")" = "$s"
+done
+echo; echo "$(basename "$iso"): $(du -h "$iso" | cut -f1), $(grep -c '^Package:' "$work/root/var/lib/dpkg/status") packages"
+((fails == 0)) && echo "validation passed" || { echo "$fails checks failed"; exit 1; }

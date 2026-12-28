@@ -1,5 +1,6 @@
 linux-image-amd64
 initramfs-tools
+zstd
 nex-base
 nex-hwinfo
 locales
