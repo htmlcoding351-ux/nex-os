@@ -41,7 +41,8 @@ Diuji 28 Desember 2026 di QEMU. ISO di Releases (0.3.0, SHA-256 `b829ecff…5c27
 | Instalasi UEFI dan instalasi BIOS: boot dari disk, login, dock, Hermes | 0.3 | lulus |
 | Repository update: tanda tangan, daftar paket, dan penolakan daftar yang diubah | 0.3 | lulus |
 | Instalasi BIOS dengan enkripsi disk | 0.2 | lulus |
-| Live BIOS dan UEFI, safe graphics, RAM 2 GB, Secure Boot | 0.2 | lulus |
+| Live BIOS, dan live UEFI dengan safe graphics | 0.3 | lulus |
+| Live dengan RAM 2 GB, dan live dengan Secure Boot | 0.2 | lulus |
 | Pengaman NEX Assistant dengan Hermes bawaan dan model palsu | 0.2 | lulus |
 
 **Belum diuji:** laptop fisik (Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, monitor eksternal), VirtualBox, boot dari USB fisik, dual boot, partisi manual, instalasi dengan Secure Boot, naik versi lewat NEX Update di dalam NEX OS, serta tampilan MATE, Cinnamon, KDE, dan GNOME.
