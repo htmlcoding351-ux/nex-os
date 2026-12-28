@@ -40,7 +40,8 @@ class VM:
         cred = lambda n, v: ["-smbios", f"type=11,value=io.systemd.credential.binary:{n}={base64.b64encode(v.encode()).decode()}"]
         a = ["qemu-system-x86_64", "-name", name, "-m", str(ram), "-smp", str(min(4, os.cpu_count() or 1)),
              "-accel", "kvm" if kvm else "tcg,thread=multi,tb-size=1024", "-cpu", "host" if kvm else "max",
-             "-machine", "q35,smm=on" if firmware == "secure" else "q35", "-display", "none", "-vga", "none", "-device", f"virtio-vga,xres={w},yres={h},edid=on",
+             "-machine", "q35,smm=on" if firmware == "secure" else "q35", "-display", "none", # NEX_VGA=std or vmware tests another card; VirtualBox uses a VMware one.
+             *(["-vga", os.environ["NEX_VGA"]] if "NEX_VGA" in os.environ else ["-vga", "none", "-device", f"virtio-vga,xres={w},yres={h},edid=on"]),
              "-device", "qemu-xhci", "-device", "usb-tablet", "-device", "intel-hda", "-device", "hda-duplex,audiodev=a", "-audiodev", "none,id=a",
              "-netdev", "user,id=n", "-device", "virtio-net-pci,netdev=n", "-device", "virtio-rng-pci",
              "-device", "virtio-serial-pci", "-chardev", f"socket,id=t,path={self.dir}/shell,server=on,wait=off", "-device", "virtserialport,chardev=t,name=nex.test",

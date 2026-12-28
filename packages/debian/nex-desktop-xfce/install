@@ -3,5 +3,6 @@ branding/qt/qt5ct.conf /etc/xdg/nex-xfce/qt5ct/qt5ct.conf
 branding/qt/qt6ct.conf /etc/xdg/nex-xfce/qt6ct/qt6ct.conf
 desktops/xfce/55nex-xfce /etc/X11/Xsession.d/55nex-xfce
 desktops/xfce/lightdm/50-nex.conf /etc/lightdm/lightdm.conf.d/50-nex.conf
+desktops/xfce/lightdm/lightdm-wait-gpu.conf /usr/lib/systemd/system/lightdm.service.d/nex-wait-gpu.conf
 desktops/xfce/lightdm/slick-greeter.conf /etc/lightdm/slick-greeter.conf
 configs/system/60-nex-touchpad.conf /usr/share/X11/xorg.conf.d/60-nex-touchpad.conf

@@ -14,8 +14,9 @@ ap.add_argument("iso")
 ap.add_argument("firmware", choices=["bios", "uefi", "secure"])
 ap.add_argument("--ram", type=int, default=4096)
 ap.add_argument("--quick", action="store_true", help="only check that the desktop starts")
+ap.add_argument("--safe", action="store_true", help="start the safe graphics entry")
 a = ap.parse_args()
-vm = VM(f"live-{a.firmware}" + (f"-{a.ram}" if a.ram != 4096 else ""), a.firmware, iso=a.iso, ram=a.ram)
+vm = VM(f"live-{a.firmware}" + (f"-{a.ram}" if a.ram != 4096 else "") + ("-safe" if a.safe else ""), a.firmware, iso=a.iso, ram=a.ram)
 fails = 0
 
 
@@ -35,12 +36,16 @@ try:
     shots = []
     for i in range(14):
         time.sleep(2.5)
+        if a.safe:
+            vm.keys("g")
         shots.append(vm.shot(f"boot-{i:02d}"))
     t = vm.wait_shell()
     check("system starts from the unmodified ISO", True, f"{t} s")
     ok = vm.wait_for("pgrep -u nex -x xfdesktop && pgrep -u nex -x xfce4-panel && pgrep -u nex -x xfwm4", 420)
     check("desktop session starts automatically", ok, f"{vm.elapsed()} s")
     guest("firmware type", "test -d /sys/firmware/efi" if a.firmware != "bios" else "test ! -d /sys/firmware/efi")
+    if a.safe:
+        guest("safe graphics entry is used", "grep -qw nomodeset /proc/cmdline")
     if a.firmware == "secure":
         guest("Secure Boot is enforced", "test $(od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c) = 1 && dmesg | grep -i 'secure boot'", True)
     check("wallpaper is drawn", vm.wait_painted())
