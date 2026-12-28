@@ -4,8 +4,7 @@ Section: utils
 Priority: optional
 Maintainer: NEX OS Project <maintainers@nexos.invalid>
 Depends: libc6 (>= 2.39), libgcc-s1 (>= 4.2)
-Recommends: nex-hwinfo, x11-xserver-utils
+Recommends: nex-hermes, nex-hwinfo, x11-xserver-utils
 Description: NEX OS command line tools
  Provides nex, nex-fetch, nex-doctor, nex-update, nex-settings and
- nex-agent. Hermes Agent itself is installed separately, per user, with: nex
- agent install
+ nex-agent, the command line of NEX Assistant.

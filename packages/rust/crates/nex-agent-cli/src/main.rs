@@ -51,7 +51,7 @@ enum Cmd {
     },
     /// Review one command, and run it only if approved
     Execute { command: String },
-    /// Install Hermes Agent for this user
+    /// Install or repair a separate copy of Hermes Agent for this user
     Install,
     /// Choose the AI provider and model
     Setup {

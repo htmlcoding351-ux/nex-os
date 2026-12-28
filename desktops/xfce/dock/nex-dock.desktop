@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Dock
+Comment=Dock with favorite and running applications
+Icon=plank
+Exec=plank
+OnlyShowIn=XFCE;

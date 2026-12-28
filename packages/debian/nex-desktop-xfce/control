@@ -3,8 +3,8 @@ Architecture: all
 Section: metapackages
 Priority: optional
 Maintainer: NEX OS Project <maintainers@nexos.invalid>
-Depends: nex-base, nex-assistant, libglib2.0-bin, gsettings-desktop-schemas, xfce4-session, xfwm4, xfdesktop4, xfce4-panel, xfce4-settings, xfce4-terminal, xfce4-whiskermenu-plugin, xfce4-pulseaudio-plugin, xfce4-power-manager, xfce4-power-manager-plugins, xfce4-notifyd, xfce4-screenshooter, xfce4-taskmanager, xfce4-appfinder, thunar, thunar-volman, mousepad, lightdm, slick-greeter, qt5ct, qt6ct, light-locker, network-manager-gnome
+Depends: nex-base, nex-assistant, libglib2.0-bin, gsettings-desktop-schemas, xfce4-session, xfwm4, xfdesktop4, xfce4-panel, xfce4-settings, xfce4-terminal, xfce4-whiskermenu-plugin, plank, xfce4-pulseaudio-plugin, xfce4-power-manager, xfce4-power-manager-plugins, xfce4-notifyd, xfce4-screenshooter, xfce4-taskmanager, xfce4-appfinder, thunar, thunar-volman, mousepad, lightdm, slick-greeter, qt5ct, qt6ct, light-locker, network-manager-gnome
 Recommends: blueman, thunar-archive-plugin, pipewire-pulse, pavucontrol
 Description: NEX OS desktop based on XFCE
- The default NEX OS desktop: XFCE with NEX themes, panel, shortcuts and
+ The default NEX OS desktop: XFCE with NEX themes, a top bar, a dock, shortcuts and
  login screen.

@@ -9,10 +9,15 @@ use std::{path::PathBuf, process::{Command, Stdio}};
 
 pub const CHAT_TOOLSET: &str = "clarify";
 
+/// The copy that comes with NEX OS (package nex-hermes).
+const BUNDLED: &str = "/usr/lib/nex/hermes/bin/hermes";
+
+/// A copy the user installed comes first: it may be newer.
 pub fn find() -> Result<PathBuf> {
-    let own = paths::data_dir().join("hermes/bin/hermes");
-    if own.is_file() {
-        return Ok(own);
+    for p in [paths::data_dir().join("hermes/bin/hermes"), BUNDLED.into()] {
+        if p.is_file() {
+            return Ok(p);
+        }
     }
     exec::which("hermes")
         .or_else(|| Some(paths::home().join(".local/bin/hermes")).filter(|p| p.is_file()))

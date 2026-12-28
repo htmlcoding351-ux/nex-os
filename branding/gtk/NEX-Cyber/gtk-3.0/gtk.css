@@ -83,7 +83,7 @@ separator { background: @nex_line; }
 link, button.link { color: @nex_cyan; }
 infobar.warning > revealer > box { background: #4A3A10; }
 /* XFCE panel, whisker menu, notifications and the desktop */
-.xfce4-panel.background { background-color: alpha(#0B0F14, .86); border-top: 1px solid alpha(@nex_cyan, .22); color: @nex_text; }
+.xfce4-panel.background { background-color: alpha(#0B0F14, .86); border-bottom: 1px solid alpha(@nex_cyan, .22); color: @nex_text; }
 .xfce4-panel button { background: transparent; border: none; border-radius: 6px; }
 .xfce4-panel button:hover { background: alpha(@nex_cyan, .14); }
 .xfce4-panel button:checked, .xfce4-panel .tasklist button:checked { background: alpha(@nex_cyan, .16); box-shadow: inset 0 -2px @nex_cyan; }
@@ -92,6 +92,7 @@ infobar.warning > revealer > box { background: #4A3A10; }
 XfdesktopIconView.view { background: transparent; color: #FFFFFF; text-shadow: 0 1px 3px #000000; border-radius: 6px; }
 XfdesktopIconView.view .label { background: transparent; text-shadow: 0 1px 2px #000000, 0 0 5px #000000; }
 XfdesktopIconView.view:active, XfdesktopIconView.view .rubberband { background: alpha(@nex_cyan, .22); }
+#clock-button { padding-right: 8px; }
 
 /* Unfocused windows (generated) */
 window:backdrop, dialog:backdrop, .background:backdrop { background-color: @nex_surface; color: @nex_text; }
@@ -130,7 +131,7 @@ scrollbar slider:backdrop { background: #3A4959; border-radius: 99px; }
 separator:backdrop { background: @nex_line; }
 link:backdrop, button.link:backdrop { color: @nex_cyan; }
 infobar.warning > revealer > box:backdrop { background: #4A3A10; }
-.xfce4-panel.background:backdrop { background-color: alpha(#0B0F14, .86); border-top: 1px solid alpha(@nex_cyan, .22); color: @nex_text; }
+.xfce4-panel.background:backdrop { background-color: alpha(#0B0F14, .86); border-bottom: 1px solid alpha(@nex_cyan, .22); color: @nex_text; }
 .xfce4-panel button:backdrop { background: transparent; border: none; border-radius: 6px; }
 .xfce4-panel button:checked:backdrop, .xfce4-panel .tasklist button:checked:backdrop { background: alpha(@nex_cyan, .16); box-shadow: inset 0 -2px @nex_cyan; }
 #whiskermenu-window:backdrop { background-color: @nex_surface; border: 1px solid alpha(@nex_cyan, .35); }
@@ -138,3 +139,4 @@ infobar.warning > revealer > box:backdrop { background: #4A3A10; }
 XfdesktopIconView.view:backdrop { background: transparent; color: #FFFFFF; text-shadow: 0 1px 3px #000000; border-radius: 6px; }
 XfdesktopIconView.view .label:backdrop { background: transparent; text-shadow: 0 1px 2px #000000, 0 0 5px #000000; }
 XfdesktopIconView.view:active:backdrop, XfdesktopIconView.view .rubberband:backdrop { background: alpha(@nex_cyan, .22); }
+#clock-button:backdrop { padding-right: 8px; }

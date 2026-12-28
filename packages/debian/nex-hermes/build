@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Put Hermes Agent in a private Python environment below $1/usr/lib/nex/hermes.
+set -euo pipefail
+env=$1/usr/lib/nex/hermes
+python3 -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))' || { echo "nex-hermes needs Python 3.13, as in Debian 13" >&2; exit 1; }
+mkdir -p "$env/bin"
+python3 -m pip install --quiet --disable-pip-version-check --root-user-action ignore --no-deps --ignore-installed --no-compile \
+  --no-warn-script-location --only-binary=:all: --require-hashes --prefix "$env" -r agent/hermes-requirements.txt
+# The files of a virtual environment that uses the system's Python.
+printf 'home = /usr/bin\ninclude-system-site-packages = false\nversion = 3.13\n' > "$env/pyvenv.cfg"
+ln -s /usr/bin/python3 "$env/bin/python3"
+# Only the main command; it must name the interpreter of the installed system.
+find "$env/bin" -type f -delete
+cat > "$env/bin/hermes" <<'P'
+#!/usr/lib/nex/hermes/bin/python3
+import sys
+from hermes_cli.main import main
+sys.exit(main())
+P
+chmod 755 "$env/bin/hermes"
+install -d "$1/usr/share/doc/nex-hermes"
+{
+  cat <<'C'
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: hermes-agent
+Source: https://pypi.org/project/hermes-agent/
+Comment: /usr/lib/nex/hermes holds unmodified packages from pypi.org. The full
+ license texts are in the *.dist-info directories there. Declared licenses:
+C
+  python3 -I - "$env/lib/python3.13/site-packages" <<'P'
+import sys
+from importlib.metadata import distributions
+for d in sorted(distributions(path=[sys.argv[1]]), key=lambda d: d.metadata["Name"].lower()):
+    m = d.metadata
+    text = m["License-Expression"] or "; ".join(c.split(" :: ")[-1] for c in m.get_all("Classifier") or [] if c.startswith("License")) or (m["License"] or "see package").splitlines()[0]
+    print(f"  {m['Name']} {d.version}: {text}")
+P
+} > "$1/usr/share/doc/nex-hermes/copyright"

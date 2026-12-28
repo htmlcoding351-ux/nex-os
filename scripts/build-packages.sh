@@ -37,7 +37,8 @@ for dir in packages/debian/*/; do
       [[ -z ${mode:-} ]] || chmod "$mode" "$root$dst"
     fi
   done < "$dir/install"
-  install -Dm644 /dev/stdin "$root/usr/share/doc/$name/copyright" <<C
+  [[ ! -x $dir/build ]] || "$dir/build" "$root"
+  [[ -e $root/usr/share/doc/$name/copyright ]] || install -Dm644 /dev/stdin "$root/usr/share/doc/$name/copyright" <<C
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: NEX OS
 

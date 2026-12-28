@@ -2,16 +2,16 @@
 
 NEX OS adalah sistem operasi berbasis Debian stable (13 "trixie") untuk pemakaian harian dan coding: ringan, aman secara default, dengan tampilan cyber gelap yang konsisten dari layar boot sampai desktop.
 
-> **Status: 0.1 Alpha.** Untuk diuji di mesin virtual atau USB live. Belum untuk komputer utama.
+> **Status: 0.2 Alpha.** Untuk diuji di mesin virtual atau USB live. Belum untuk komputer utama.
 
 ![Desktop NEX OS setelah instalasi](docs/images/desktop.png)
 
 ## Isi
 
 - **Dasar:** Debian 13, kernel dan paket resmi Debian, UEFI dan Legacy BIOS, live USB, installer Calamares dengan opsi enkripsi disk.
-- **Desktop:** XFCE dengan tema NEX-Cyber. MATE, Cinnamon, KDE, dan GNOME tersedia sebagai paket terpisah.
+- **Desktop:** XFCE dengan tema NEX-Cyber, bar tipis di atas, dan dock dengan ikon membesar di bawah. MATE, Cinnamon, KDE, dan GNOME tersedia sebagai paket terpisah.
 - **Utilitas:** `nex fetch`, `nex doctor`, `nex update`, `nex settings` (Rust) dan `nex-hwinfo` (C).
-- **NEX Assistant:** antarmuka chat dan `nex agent` untuk [Hermes Agent](docs/hermes-agent.md). Hermes tidak ada di ISO; dipasang per pengguna dengan `nex agent install`.
+- **NEX Assistant:** antarmuka chat dan `nex agent` untuk [Hermes Agent](docs/hermes-agent.md). Hermes sudah ada di ISO; Anda tinggal memilih model AI.
 - **Coding:** Git, GCC, CMake, Python, OpenSSH client, rustup.
 - **Keamanan:** firewall aktif, tanpa server SSH, tanpa telemetry, root terkunci, pembaruan keamanan otomatis.
 

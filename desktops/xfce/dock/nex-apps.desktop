@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Applications
+Name[id]=Aplikasi
+Comment=Show and search all applications
+Icon=nex-start
+Exec=xfce4-popup-whiskermenu
+NoDisplay=true
+OnlyShowIn=XFCE;

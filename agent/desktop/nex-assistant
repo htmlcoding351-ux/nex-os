@@ -7,6 +7,7 @@ where nex-agent shows the command again and asks for approval.
 """
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -101,16 +102,33 @@ class Window(Gtk.ApplicationWindow):
         self.add_message("How can I help? I can explain errors, write scripts and guide you through Linux and Git.\n\n"
                          "I cannot run commands or open files myself. You choose what to attach and approve every command.", "nex-bot")
         if not self.installed():
-            box = self.add_message("Hermes Agent is not installed yet. It is downloaded from pypi.org.", "nex-bot")
-            b = Gtk.Button(label="Install Hermes Agent", halign=Gtk.Align.START)
-            b.connect("clicked", lambda *_: open_terminal(AGENT, "install"))
-            box.add(b)
-            box.show_all()
+            self.offer("Hermes Agent is missing. It can be downloaded from pypi.org.", "Install Hermes Agent", "install")
+        elif not self.has_model():
+            self.offer("One step left: choose the AI model that answers. Sign in to a provider, enter an API key, "
+                       "or use a model on your own computer.", "Choose AI model", "setup")
+
+    def offer(self, text, button, command):
+        box = self.add_message(text, "nex-bot")
+        b = Gtk.Button(label=button, halign=Gtk.Align.START)
+        b.connect("clicked", lambda *_: open_terminal(AGENT, command))
+        box.add(b)
+        box.show_all()
+
+    @staticmethod
+    def has_model():
+        """Whether the "model:" section of Hermes' settings names a model."""
+        home = os.environ.get("HERMES_HOME") or os.path.expanduser("~/.hermes")
+        try:
+            with open(os.path.join(home, "config.yaml"), encoding="utf-8") as f:
+                text = f.read()
+        except (OSError, UnicodeDecodeError):
+            return False
+        return bool(re.search(r"""^model:[ ]*(?:['"]?[\w]|\n(?:[ ]+.*\n)*?[ ]+default:[ ]*['"]?\w)""", text, re.M))
 
     @staticmethod
     def installed():
         data = GLib.get_user_data_dir()
-        return any(os.path.isfile(p) for p in (f"{data}/nex/hermes/bin/hermes", os.path.expanduser("~/.local/bin/hermes"))) or bool(
+        return any(os.path.isfile(p) for p in (f"{data}/nex/hermes/bin/hermes", "/usr/lib/nex/hermes/bin/hermes", os.path.expanduser("~/.local/bin/hermes"))) or bool(
             GLib.find_program_in_path("hermes"))
 
     def to_end(self):
@@ -139,10 +157,10 @@ class Window(Gtk.ApplicationWindow):
         self.welcome()
 
     def free_height(self):
-        """Height left by the panel, without the window borders."""
+        """Height left by the panel and the dock, without the window borders."""
         display = self.get_display()
         mon = display.get_primary_monitor() or display.get_monitor(0)
-        return max(360, mon.get_workarea().height - 48) if mon else 680
+        return max(360, mon.get_workarea().height - 112) if mon else 680
 
     def on_dock(self, *_):
         mon = self.get_display().get_monitor_at_window(self.get_window())

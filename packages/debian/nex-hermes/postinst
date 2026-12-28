@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+# The program directory is read-only for users, so compile once for fast starts.
+if [ "$1" = configure ]; then python3 -m compileall -q -j 0 /usr/lib/nex/hermes/lib >/dev/null || true; fi

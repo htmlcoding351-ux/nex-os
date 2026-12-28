@@ -2,20 +2,17 @@
 
 NEX Assistant memakai [Hermes Agent](https://hermes-agent.nousresearch.com/docs) dari Nous Research (MIT), versi terkunci **0.19.0** dari PyPI. Perilaku di bawah ini diperiksa pada paket tersebut, bukan diasumsikan.
 
-## Mengapa tidak dibundel di ISO
+## Sudah ada di ISO
 
-Lisensinya mengizinkan, tetapi NEX OS memakai instalasi opsional per pengguna karena:
+Sejak 0.2, paket `nex-hermes` memasang Hermes di `/usr/lib/nex/hermes`, jadi tersedia di mode live dan setelah instalasi tanpa mengunduh apa pun. Isinya paket asli dari PyPI; setiap file dicocokkan dengan hash SHA-256 di `agent/hermes-requirements.txt` saat paket dibangun. Folder itu milik root dan hanya bisa dibaca pengguna. Prosesnya tetap berjalan sebagai pengguna yang login, tidak pernah sebagai root.
 
-- Hermes sering dirilis dan tidak menerima pembaruan keamanan dari Debian.
-- Ukurannya sekitar 160 MB dan tidak berguna sebelum provider AI dikonfigurasi.
-- Program ini harus dimiliki pengguna, bukan root.
+Yang tidak ikut adalah **model AI**. Klik **Choose AI model** di NEX Assistant atau jalankan `nex agent setup`, lalu masuk ke provider, isi API key, atau pakai model lokal. NEX OS tidak menyertakan akun atau API key.
 
-`nex agent install` mengunduh ke `~/.local/share/nex/hermes`. Setiap file dicocokkan dengan hash SHA-256 di `agent/hermes-requirements.txt`.
+Hermes tidak menerima pembaruan keamanan dari Debian. Versi barunya datang bersama rilis NEX OS. `nex agent install` memasang salinan terpisah di `~/.local/share/nex/hermes` dan salinan itu didahulukan.
 
 ## Pemakaian
 
 ```bash
-nex agent install
 nex agent setup                              # provider dan model lewat menu Hermes
 nex agent setup --local http://127.0.0.1:11434/v1 --model NAMA   # server lokal, misalnya Ollama
 nex agent                                    # percakapan

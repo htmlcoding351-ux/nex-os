@@ -1,0 +1,10 @@
+Package: nex-hermes
+Architecture: amd64
+Section: utils
+Priority: optional
+Maintainer: NEX OS Project <maintainers@nexos.invalid>
+Depends: python3 (>= 3.13), python3 (<< 3.14), libc6 (>= 2.28)
+Description: Hermes Agent for NEX Assistant
+ Hermes Agent from Nous Research with its Python libraries, unmodified from
+ pypi.org and checked against pinned SHA-256 hashes. NEX Assistant starts it
+ as the logged-in user, without tools that can act on the computer.

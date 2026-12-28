@@ -6,3 +6,8 @@ desktops/xfce/lightdm/50-nex.conf /etc/lightdm/lightdm.conf.d/50-nex.conf
 desktops/xfce/lightdm/lightdm-wait-gpu.conf /usr/lib/systemd/system/lightdm.service.d/nex-wait-gpu.conf
 desktops/xfce/lightdm/slick-greeter.conf /etc/lightdm/slick-greeter.conf
 configs/system/60-nex-touchpad.conf /usr/share/X11/xorg.conf.d/60-nex-touchpad.conf
+desktops/xfce/dock/launchers /etc/skel/.config/plank/dock1/launchers
+desktops/xfce/dock/dock.theme /usr/share/plank/themes/NEX/dock.theme
+desktops/xfce/dock/60_nex-dock.gschema.override /usr/share/glib-2.0/schemas/60_nex-dock.gschema.override
+desktops/xfce/dock/nex-dock.desktop /etc/xdg/autostart/nex-dock.desktop
+desktops/xfce/dock/nex-apps.desktop /usr/share/applications/nex-apps.desktop
