@@ -17,7 +17,8 @@ from PIL import Image  # noqa: E402
 from vm import VM  # noqa: E402
 
 LOG = "/root/.cache/calamares/session.log"
-NEXT, INSTALL_NOW = (1060, 694), (862, 393)
+# Positions on a 1366x768 screen, with the installer window centered below the top bar.
+NEXT, INSTALL_NOW = (1060, 730), (862, 429)
 PASSWORD, PASSPHRASE = "nextest2026", "luks2026nex"
 
 ap = argparse.ArgumentParser()
@@ -60,7 +61,7 @@ def settle(limit=60):
     while same < 3 and time.time() < end:
         time.sleep(1.5)
         with Image.open(vm.shot("now")) as im:
-            data = im.convert("L").crop((172, 44, 1196, 716)).tobytes()
+            data = im.convert("L").crop((172, 80, 1196, 704)).tobytes()
         # A blinking text cursor changes a few pixels only.
         diff = 10**6 if last is None else sum(a != b for a, b in zip(data, last))
         same, last = (same + 1 if diff < 60 else 0), data
@@ -68,7 +69,7 @@ def settle(limit=60):
 
 def page(number, label, click=True):
     """Go to an installer page; the active one is cyan in the sidebar."""
-    y = 182 + 39 * number
+    y = 218 + 39 * number
     for attempt in range(4):
         if click:
             vm.click(*NEXT)
@@ -102,19 +103,19 @@ try:
     page(1, "2-location")
     page(2, "3-keyboard")
     page(3, "4-partitions")
-    vm.click(418, 152)  # Erase disk
+    vm.click(418, 188)  # Erase disk
     settle()
     if a.encrypt:
-        vm.click(379, 477)
+        vm.click(379, 513)
         settle()
-        field(600, 477, PASSPHRASE)
-        field(825, 477, PASSPHRASE)
+        field(600, 513, PASSPHRASE)
+        field(825, 513, PASSPHRASE)
         settle()
     vm.shot("4-partitions")
     page(4, "5-users")
-    field(475, 126, "Nex Tester")
-    field(475, 312, PASSWORD)
-    field(680, 312, PASSWORD)
+    field(475, 162, "Nex Tester")
+    field(475, 348, PASSWORD)
+    field(680, 348, PASSWORD)
     settle()
     vm.shot("5-users")
     page(5, "6-summary")

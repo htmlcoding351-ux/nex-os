@@ -13,7 +13,7 @@ strings:
   version: "0.2 Alpha"
   shortVersion: "0.2"
   versionedName: "NEX OS 0.2 Alpha"
-  shortVersionedName: "NEX OS 0.1"
+  shortVersionedName: "NEX OS 0.2"
   bootloaderEntryName: "NEX OS"
 images:
   productLogo: "logo.png"
