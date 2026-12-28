@@ -25,7 +25,13 @@ case $mode in
       args+=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=build/qemu/manual-vars.fd)
     fi
     exec qemu-system-x86_64 "${args[@]}" ;;
-  live) exec python3 tests/qemu/live.py "$iso" "$firmware" "$@" ;;
-  install) exec python3 tests/qemu/install.py "$iso" "$firmware" "$@" ;;
+  live | install)
+    for _ in 1 2 3; do
+      code=0
+      python3 "tests/qemu/$mode.py" "$iso" "$firmware" "$@" || code=$?
+      ((code == 75)) || exit "$code"   # 75: QEMU itself crashed
+      say "Starting the test again"
+    done
+    exit 75 ;;
   *) die "usage: test-qemu.sh {run|live|install} [bios|uefi|secure]" ;;
 esac

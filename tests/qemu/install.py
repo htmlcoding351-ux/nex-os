@@ -137,10 +137,12 @@ try:
         if shots < 8:
             vm.shot(f"7-install-{shots}")
             shots += 1
-        c, o = vm.sh(f"pgrep -x calamares >/dev/null || echo gone; grep -m1 -A6 -E 'Installation failed|FAILED|JobResult.*[Ee]rror' {LOG}; tail -400 {LOG} | grep -q 'umount' && ! findmnt -rn -o TARGET | grep -q calamares-root && echo finished")
-        if "Installation failed" in o or "gone" in o:
+        # Calamares releases its sleep lock once, after the last job or a failure.
+        c, o = vm.sh(f"pgrep -x calamares >/dev/null || echo gone; grep -q onInstallationFailed {LOG} && echo failed; "
+                     f"grep -q uninhibitSleep {LOG} && grep -Eq 'Starting job .*\\( ([0-9]+) / \\1 \\)' {LOG} && echo finished")
+        if "gone" in o or "failed" in o:
             break
-        done = o.endswith("finished")
+        done = "finished" in o
     time.sleep(6)
     vm.shot("8-finished")
     code, tail = vm.sh(f"grep -i -B2 -A8 'fail' {LOG} | tail -30")

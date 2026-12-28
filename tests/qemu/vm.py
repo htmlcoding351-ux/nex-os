@@ -67,6 +67,19 @@ class VM:
         self.s = self._connect("shell")
         self.n = 0
 
+    def crashed(self):
+        """Exit with status 75 if the emulator itself was killed by a signal.
+
+        That says nothing about the guest, so test-qemu.sh starts the test again.
+        """
+        try:
+            code = self.p.wait(3)
+        except subprocess.TimeoutExpired:
+            return
+        if code < 0:
+            print(f"QEMU crashed on the host (signal {-code}); the test is void", flush=True)
+            os._exit(75)
+
     def _connect(self, name):
         for _ in range(100):
             try:
@@ -83,6 +96,13 @@ class VM:
         return int(time.time() - self.start)
 
     def qmp(self, cmd, **args):
+        try:
+            return self._qmp(cmd, **args)
+        except (OSError, ValueError):
+            self.crashed()
+            raise
+
+    def _qmp(self, cmd, **args):
         self.qf.write(json.dumps({"execute": cmd, "arguments": args}) + "\n")
         self.qf.flush()
         while True:
@@ -158,6 +178,7 @@ class VM:
         end = time.time() + timeout
         while time.time() < end:
             if self.p.poll() is not None:
+                self.crashed()
                 raise RuntimeError("QEMU stopped")
             try:
                 self.s.setblocking(False)
