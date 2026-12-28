@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from PIL import Image  # noqa: E402
 from vm import VM  # noqa: E402
 
 LOG = "/root/.cache/calamares/session.log"
@@ -53,6 +54,36 @@ def field(x, y, text):
     time.sleep(2.5)
 
 
+def settle(limit=60):
+    """Wait until the installer window stops changing."""
+    last, same, end = None, 0, time.time() + limit
+    while same < 3 and time.time() < end:
+        time.sleep(1.5)
+        with Image.open(vm.shot("now")) as im:
+            data = im.convert("L").crop((172, 44, 1196, 716)).tobytes()
+        # A blinking text cursor changes a few pixels only.
+        diff = 10**6 if last is None else sum(a != b for a, b in zip(data, last))
+        same, last = (same + 1 if diff < 60 else 0), data
+
+
+def page(number, label, click=True):
+    """Go to an installer page; the active one is cyan in the sidebar."""
+    y = 182 + 39 * number
+    for attempt in range(4):
+        if click:
+            vm.click(*NEXT)
+        end = time.time() + 40
+        while time.time() < end:
+            time.sleep(1.5)
+            with Image.open(vm.shot("now")) as im:
+                rgb = im.convert("RGB").crop((200, y - 12, 340, y + 12)).tobytes()
+            if any(r < 90 and g > 190 and b > 200 for r, g, b in zip(rgb[::3], rgb[1::3], rgb[2::3])):
+                settle()
+                vm.shot(label)
+                return
+    raise AssertionError(f"page {label} did not open")
+
+
 def unlock():
     """Type the disk passphrase in GRUB, then wait for the system."""
     time.sleep(12)
@@ -67,33 +98,38 @@ try:
     assert vm.wait_for("pgrep -u nex -x xfdesktop && pgrep -u nex -x xfce4-panel", 420), "no live desktop"
     vm.user("setsid gtk-launch nex-installer >/dev/null 2>&1 & sleep 1")
     assert vm.wait_for(f"grep -q 'All requirements have been checked' {LOG}", 240), "the installer did not start"
-    time.sleep(8)
-    vm.shot("1-welcome")
-    for page in ("2-location", "3-keyboard", "4-partitions"):
-        vm.click(*NEXT)
-        time.sleep(10)
-        vm.shot(page)
+    page(0, "1-welcome", click=False)
+    page(1, "2-location")
+    page(2, "3-keyboard")
+    page(3, "4-partitions")
     vm.click(418, 152)  # Erase disk
-    time.sleep(7)
+    settle()
     if a.encrypt:
         vm.click(379, 477)
-        time.sleep(3)
+        settle()
         field(600, 477, PASSPHRASE)
         field(825, 477, PASSPHRASE)
+        settle()
     vm.shot("4-partitions")
-    vm.click(*NEXT)
-    time.sleep(8)
+    page(4, "5-users")
     field(475, 126, "Nex Tester")
     field(475, 312, PASSWORD)
     field(680, 312, PASSWORD)
+    settle()
     vm.shot("5-users")
+    page(5, "6-summary")
     vm.click(*NEXT)
-    time.sleep(8)
-    vm.shot("6-summary")
-    vm.click(*NEXT)
-    time.sleep(6)
-    vm.click(*INSTALL_NOW)
-    assert vm.wait_for(f"grep -q 'Starting job' {LOG}", 60), "the installation did not start"
+    time.sleep(3)
+    settle()
+    vm.shot("6-confirm")
+    for attempt in range(4):
+        vm.click(*INSTALL_NOW)
+        if started := vm.wait_for(f"grep -q 'Starting job' {LOG}", 25):
+            break
+        vm.shot(f"6-confirm-retry-{attempt}")
+    if not started:
+        (vm.out / f"{name}-calamares.log").write_text(vm.sh(f"cat {LOG}")[1])
+        raise AssertionError("the installation did not start")
     start, shots = time.time(), 0
     done = False
     while time.time() - start < 2400 and not done:
@@ -150,7 +186,7 @@ try:
     guest("machine ID is unique", "test $(stat -c %s /etc/machine-id) = 33")
     vm.type(PASSWORD + "\n")
     check("password login opens the desktop", vm.wait_for("pgrep -u next -x xfdesktop && pgrep -u next -x xfce4-panel", 240))
-    time.sleep(45)
+    check("wallpaper is drawn", vm.wait_painted())
     vm.shot("desktop")
     c, o = vm.user("nex doctor", name="next", timeout=150)
     check("nex doctor reports no failures", c in (0, 1) and "firewall" in o.lower(), o)

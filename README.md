@@ -4,3 +4,44 @@ NEX OS adalah sistem operasi berbasis Debian stable (13 "trixie") untuk pemakaia
 
 > **Status: 0.1 Alpha.** Untuk diuji di mesin virtual atau USB live. Belum untuk komputer utama.
 
+![Desktop NEX OS setelah instalasi](docs/images/desktop.png)
+
+## Isi
+
+- **Dasar:** Debian 13, kernel dan paket resmi Debian, UEFI dan Legacy BIOS, live USB, installer Calamares dengan opsi enkripsi disk.
+- **Desktop:** XFCE dengan tema NEX-Cyber. MATE, Cinnamon, KDE, dan GNOME tersedia sebagai paket terpisah.
+- **Utilitas:** `nex fetch`, `nex doctor`, `nex update`, `nex settings` (Rust) dan `nex-hwinfo` (C).
+- **NEX Assistant:** antarmuka chat dan `nex agent` untuk [Hermes Agent](docs/hermes-agent.md). Hermes tidak ada di ISO; dipasang per pengguna dengan `nex agent install`.
+- **Coding:** Git, GCC, CMake, Python, OpenSSH client, rustup.
+- **Keamanan:** firewall aktif, tanpa server SSH, tanpa telemetry, root terkunci, pembaruan keamanan otomatis.
+
+## Membangun dan menguji
+
+```bash
+sudo scripts/setup-build-env.sh
+scripts/build-packages.sh
+sudo scripts/build-iso.sh
+scripts/validate-iso.sh
+scripts/test-qemu.sh run uefi      # coba sendiri di jendela QEMU
+```
+
+Butuh Debian 13 atau Ubuntu 24.04, 20 GB disk kosong, dan Rust. Rincian ada di [docs/development.md](docs/development.md); cara memasang di [docs/installation.md](docs/installation.md).
+
+@RESULTS@
+
+## Struktur
+
+| Folder | Isi |
+| --- | --- |
+| `packages/rust`, `packages/c` | Kode utilitas |
+| `packages/debian` | Metadata paket `.deb` |
+| `agent` | Aplikasi desktop NEX Assistant |
+| `branding` | Logo, wallpaper, tema, ikon, dan skrip pembuatnya |
+| `configs` | live-build, Calamares, GRUB, Plymouth, sistem |
+| `desktops` | Setelan tiap desktop |
+| `scripts`, `tests` | Build dan pengujian |
+| `docs` | [Arsitektur](docs/architecture.md), [roadmap](docs/roadmap.md), panduan |
+
+## Lisensi
+
+Kode dan aset NEX OS: GPL-3.0-or-later. Seluruh gambar dibuat oleh `branding/src`. Paket Debian mengikuti lisensinya masing-masing; firmware non-free disertakan dari `non-free-firmware` Debian agar Wi-Fi dan grafis berfungsi. NEX OS tidak berafiliasi dengan Debian atau Nous Research.

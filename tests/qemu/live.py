@@ -43,7 +43,7 @@ try:
     guest("firmware type", "test -d /sys/firmware/efi" if a.firmware != "bios" else "test ! -d /sys/firmware/efi")
     if a.firmware == "secure":
         guest("Secure Boot is enforced", "mokutil --sb-state | grep -q 'SecureBoot enabled'")
-    time.sleep(25)
+    check("wallpaper is drawn", vm.wait_painted())
     vm.shot("desktop")
     if not a.quick:
         guest("identity", ". /etc/os-release; echo $PRETTY_NAME; [[ $ID == nexos && $ID_LIKE == debian ]]", True)

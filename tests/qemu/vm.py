@@ -101,6 +101,20 @@ class VM:
             time.sleep(0.1)
         return f
 
+    def wait_painted(self, timeout=240):
+        """Wait until the wallpaper is drawn; slow emulation shows black first."""
+        from PIL import Image
+        end = time.time() + timeout
+        while time.time() < end:
+            with Image.open(self.shot("paint")) as im:
+                w, h = im.size
+                box = im.convert("L").crop((w // 4, h // 5, w * 3 // 4, h * 4 // 5))
+                if box.getextrema()[1] > 60:
+                    time.sleep(4)
+                    return True
+            time.sleep(4)
+        return False
+
     def keys(self, *combos, pause=0.12):
         """Press key combinations such as 'ctrl-alt-t' or 'ret'."""
         for c in combos:

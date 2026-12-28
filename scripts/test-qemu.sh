@@ -7,7 +7,7 @@
 . "$(dirname "$0")/common.sh"
 iso=${NEX_ISO:-$NEX_ROOT/output/nex-os-$NEX_VERSION-alpha-xfce-amd64.iso}
 [[ -r $iso ]] || die "no ISO at $iso; run scripts/build-iso.sh"
-command -v qemu-system-x86_64 >/dev/null || die "install qemu-system-x86, qemu-utils and ovmf"
+command -v qemu-system-x86_64 >/dev/null || die "install qemu-system-x86, qemu-utils, ovmf and python3-pil"
 mode=${1:-live}; firmware=${2:-bios}; shift $(($# > 2 ? 2 : $#))
 cd "$NEX_ROOT" || exit 1
 mkdir -p build/qemu output/tests
