@@ -27,25 +27,27 @@ scripts/test-qemu.sh run uefi      # coba sendiri di jendela QEMU
 
 Butuh Debian 13 atau Ubuntu 24.04, 20 GB disk kosong, dan Rust. Rincian ada di [docs/development.md](docs/development.md); cara memasang di [docs/installation.md](docs/installation.md).
 
+## Unduh
+
+[ISO terbaru ada di Releases](https://github.com/htmlcoding351-ux/nex-os/releases/latest): pilih berkas `.iso`. Berkas lain di sana dipakai oleh NEX Update.
+
 ## Hasil uji
 
-ISO `nex-os-0.1.0-alpha-xfce-amd64.iso` (1,6 GB, 1137 paket, SHA-256 `bc5b062a…f950b`), diuji 28 Desember 2026 di QEMU tanpa KVM.
+Diuji 28 Desember 2026 di QEMU. ISO di Releases (0.3.0, SHA-256 `b829ecff…5c272`) dibuat oleh GitHub, divalidasi, dan dicoba menyala dengan UEFI. Tes lengkap di bawah memakai ISO yang dibangun lokal dari kode yang sama.
 
-| Uji | Hasil |
-| --- | --- |
-| Validasi isi ISO | lulus |
-| Live, BIOS dan UEFI: boot, Plymouth, desktop, wallpaper, jaringan, suara, firewall, utilitas, jendela NEX Assistant, shutdown | lulus |
-| Instalasi UEFI (GPT): boot dari disk, login, reboot, shutdown | lulus |
-| Instalasi BIOS (MBR) dengan enkripsi disk: idem, ditambah passphrase di GRUB | lulus |
-| Live dengan Secure Boot aktif | lulus |
-| Live dengan RAM 2 GB | lulus |
-| Hermes Agent dengan model palsu, di luar ISO | lulus |
+| Uji | Versi | Hasil |
+| --- | --- | --- |
+| Validasi isi ISO | 0.3 | lulus |
+| Instalasi UEFI dan instalasi BIOS: boot dari disk, login, dock, Hermes | 0.3 | lulus |
+| Repository update: tanda tangan, daftar paket, dan penolakan daftar yang diubah | 0.3 | lulus |
+| Instalasi BIOS dengan enkripsi disk | 0.2 | lulus |
+| Live BIOS dan UEFI, safe graphics, RAM 2 GB, Secure Boot | 0.2 | lulus |
+| Pengaman NEX Assistant dengan Hermes bawaan dan model palsu | 0.2 | lulus |
 
-**Belum diuji:** laptop fisik (Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, monitor eksternal), VirtualBox, boot dari USB fisik, dual boot, partisi manual, instalasi dengan Secure Boot, `nex update` dan pemasangan Hermes dari dalam NEX OS (mesin uji tidak punya DNS), serta tampilan MATE, Cinnamon, KDE, dan GNOME.
+**Belum diuji:** laptop fisik (Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, monitor eksternal), VirtualBox, boot dari USB fisik, dual boot, partisi manual, instalasi dengan Secure Boot, naik versi lewat NEX Update di dalam NEX OS, serta tampilan MATE, Cinnamon, KDE, dan GNOME.
 
 **Masalah yang diketahui**
 
-- Pembaruan paket `nex-*` baru jalan setelah repo GitHub ini public dan ada rilis bertanda tangan. Pembaruan dari Debian selalu jalan.
 - Desktop selain XFCE tidak bisa dipilih di installer; pasang setelahnya.
 - Sistem terenkripsi memakai LUKS1 karena GRUB harus bisa membukanya.
 - QEMU tanpa KVM kadang crash saat boot UEFI. `test-qemu.sh` mendeteksinya dan mengulang tes.
