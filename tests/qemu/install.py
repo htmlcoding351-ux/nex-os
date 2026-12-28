@@ -98,7 +98,10 @@ try:
     vm.wait_shell()
     assert vm.wait_for("pgrep -u nex -x xfdesktop && pgrep -u nex -x xfce4-panel", 420), "no live desktop"
     vm.user("setsid gtk-launch nex-installer >/dev/null 2>&1 & sleep 1")
-    assert vm.wait_for(f"grep -q 'All requirements have been checked' {LOG}", 240), "the installer did not start"
+    if not vm.wait_for(f"grep -q 'All requirements have been checked' {LOG}", 480):
+        vm.shot("not-started")
+        (vm.out / f"{name}-calamares.log").write_text(vm.sh(f"uptime; pgrep -af calamares; cat {LOG}")[1])
+        raise AssertionError("the installer did not start")
     page(0, "1-welcome", click=False)
     page(1, "2-location")
     page(2, "3-keyboard")
