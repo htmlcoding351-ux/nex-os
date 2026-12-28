@@ -29,7 +29,7 @@ Butuh Debian 13 atau Ubuntu 24.04, 20 GB disk kosong, dan Rust. Rincian ada di [
 
 ## Hasil uji
 
-ISO `nex-os-0.1.0-alpha-xfce-amd64.iso` (1,6 GB, 1137 paket), diuji 28 Desember 2026 di QEMU tanpa KVM.
+ISO `nex-os-0.1.0-alpha-xfce-amd64.iso` (1,6 GB, 1137 paket, SHA-256 `bc5b062a…f950b`), diuji 28 Desember 2026 di QEMU tanpa KVM.
 
 | Uji | Hasil |
 | --- | --- |
@@ -37,7 +37,7 @@ ISO `nex-os-0.1.0-alpha-xfce-amd64.iso` (1,6 GB, 1137 paket), diuji 28 Desember 
 | Live, BIOS dan UEFI: boot, Plymouth, desktop, wallpaper, jaringan, suara, firewall, utilitas, jendela NEX Assistant, shutdown | lulus |
 | Instalasi UEFI (GPT): boot dari disk, login, reboot, shutdown | lulus |
 | Instalasi BIOS (MBR) dengan enkripsi disk: idem, ditambah passphrase di GRUB | lulus |
-| Live dengan Secure Boot aktif | tes ulang berjalan; desktop sudah jalan, status Secure Boot belum terkonfirmasi |
+| Live dengan Secure Boot aktif | lulus |
 | Live dengan RAM 2 GB | lulus |
 | Hermes Agent dengan model palsu, di luar ISO | lulus |
 
