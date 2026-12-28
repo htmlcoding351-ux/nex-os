@@ -176,7 +176,7 @@ try:
     if a.firmware != "bios":
         guest("UEFI boot entry", "efibootmgr | grep -i ' nex'", True)
     if a.firmware == "secure":
-        guest("Secure Boot is enforced", "mokutil --sb-state | grep 'SecureBoot enabled'")
+        guest("Secure Boot is enforced", "test $(od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c) = 1 && dmesg | grep -i 'secure boot'", True)
     guest("GRUB theme and splash are configured", "grep -q themes/nex /boot/grub/grub.cfg && grep -q 'quiet splash' /boot/grub/grub.cfg && grep -q 'NEX OS' /boot/grub/grub.cfg")
     guest("recovery entry", "grep -qi 'recovery mode' /boot/grub/grub.cfg")
     if a.encrypt:

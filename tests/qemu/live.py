@@ -42,7 +42,7 @@ try:
     check("desktop session starts automatically", ok, f"{vm.elapsed()} s")
     guest("firmware type", "test -d /sys/firmware/efi" if a.firmware != "bios" else "test ! -d /sys/firmware/efi")
     if a.firmware == "secure":
-        guest("Secure Boot is enforced", "mokutil --sb-state | grep -q 'SecureBoot enabled'")
+        guest("Secure Boot is enforced", "test $(od -An -tu1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c) = 1 && dmesg | grep -i 'secure boot'", True)
     check("wallpaper is drawn", vm.wait_painted())
     vm.shot("desktop")
     if not a.quick:

@@ -27,7 +27,28 @@ scripts/test-qemu.sh run uefi      # coba sendiri di jendela QEMU
 
 Butuh Debian 13 atau Ubuntu 24.04, 20 GB disk kosong, dan Rust. Rincian ada di [docs/development.md](docs/development.md); cara memasang di [docs/installation.md](docs/installation.md).
 
-@RESULTS@
+## Hasil uji
+
+ISO `nex-os-0.1.0-alpha-xfce-amd64.iso` (1,6 GB, 1137 paket), diuji 28 Desember 2026 di QEMU tanpa KVM.
+
+| Uji | Hasil |
+| --- | --- |
+| Validasi isi ISO | lulus |
+| Live, BIOS dan UEFI: boot, Plymouth, desktop, wallpaper, jaringan, suara, firewall, utilitas, jendela NEX Assistant, shutdown | lulus |
+| Instalasi UEFI (GPT): boot dari disk, login, reboot, shutdown | lulus |
+| Instalasi BIOS (MBR) dengan enkripsi disk: idem, ditambah passphrase di GRUB | lulus |
+| Live dengan Secure Boot aktif | tes ulang berjalan; desktop sudah jalan, status Secure Boot belum terkonfirmasi |
+| Live dengan RAM 2 GB | lulus |
+| Hermes Agent dengan model palsu, di luar ISO | lulus |
+
+**Belum diuji:** laptop fisik (Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, monitor eksternal), VirtualBox, boot dari USB fisik, dual boot, partisi manual, instalasi dengan Secure Boot, `nex update` dan pemasangan Hermes dari dalam NEX OS (mesin uji tidak punya DNS), serta tampilan MATE, Cinnamon, KDE, dan GNOME.
+
+**Masalah yang diketahui**
+
+- Paket `nex-*` belum punya repository APT, jadi tidak ikut diperbarui otomatis. Paket Debian ikut.
+- Desktop selain XFCE tidak bisa dipilih di installer; pasang setelahnya.
+- Sistem terenkripsi memakai LUKS1 karena GRUB harus bisa membukanya.
+- QEMU tanpa KVM kadang crash saat boot UEFI. `test-qemu.sh` mendeteksinya dan mengulang tes.
 
 ## Struktur
 
