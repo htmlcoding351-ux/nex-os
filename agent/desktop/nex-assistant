@@ -46,7 +46,7 @@ class Window(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="NEX Assistant", icon_name="nex-assistant")
         self.proc, self.session, self.files, self.stopped = None, None, [], False
-        self.set_default_size(440, 680)
+        self.set_default_size(440, min(680, self.free_height()))
 
         bar = Gtk.HeaderBar(show_close_button=True, title="NEX Assistant", subtitle="Powered by Hermes Agent")
         self.set_titlebar(bar)
@@ -137,6 +137,12 @@ class Window(Gtk.ApplicationWindow):
         for w in self.list.get_children():
             w.destroy()
         self.welcome()
+
+    def free_height(self):
+        """Height left by the panel, without the window borders."""
+        display = self.get_display()
+        mon = display.get_primary_monitor() or display.get_monitor(0)
+        return max(360, mon.get_workarea().height - 48) if mon else 680
 
     def on_dock(self, *_):
         mon = self.get_display().get_monitor_at_window(self.get_window())
