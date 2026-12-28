@@ -1,0 +1,9 @@
+/build/*
+!/build/.gitkeep
+/output/*
+!/output/.gitkeep
+target/
+*.o
+__pycache__/
+packages/c/nex-hwinfo/nex-hwinfo
+packages/c/nex-hwinfo/nex-hwinfo-asan

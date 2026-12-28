@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 3840 2160"><defs></defs><rect width="100%" height="100%" fill="#0B0F14"/><defs><linearGradient id="lgg" gradientUnits="userSpaceOnUse" x1="14" y1="8" x2="86" y2="92">
+<stop offset="0" stop-color="#00E5FF"/><stop offset="1" stop-color="#00FFAA"/></linearGradient></defs>
+<g transform="translate(1839.00 999.00) scale(1.6200)" opacity="0.85">
+<polygon points="14,10 32,10 32,78 14,92" fill="url(#lgg)"/><polygon points="86,90 68,90 68,22 86,8" fill="url(#lgg)"/>
+<polygon points="36,10 50,10 64,46 64,90 50,90 36,54" fill="url(#lgg)" opacity="0.72"/></g></svg>

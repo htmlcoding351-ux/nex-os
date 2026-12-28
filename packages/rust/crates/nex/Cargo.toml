@@ -1,0 +1,12 @@
+[package]
+name = "nex"
+description = "NEX OS command dispatcher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

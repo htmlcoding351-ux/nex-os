@@ -1,0 +1,210 @@
+//! Read-only health checks. Never changes the system and never needs root.
+use clap::Parser;
+use nex_common::{disk_usage, exec, human_bytes, meminfo, style};
+use serde::Serialize;
+use std::{fs, net::ToSocketAddrs, path::Path, process::ExitCode, sync::mpsc, time::Duration};
+
+#[derive(Parser)]
+#[command(version, about = "Check disk, memory, network, packages and services",
+          after_help = "Exit status: 0 healthy, 1 warnings, 2 failures.")]
+struct Cli {
+    /// Machine readable output
+    #[arg(long)]
+    json: bool,
+    /// Skip checks that use the network
+    #[arg(long)]
+    offline: bool,
+}
+
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[serde(rename_all = "lowercase")]
+enum Level {
+    Ok,
+    Skipped,
+    Warning,
+    Failure,
+}
+
+#[derive(Serialize, Debug)]
+struct Check {
+    name: &'static str,
+    level: Level,
+    detail: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fix: Option<&'static str>,
+}
+
+fn check(name: &'static str, level: Level, detail: impl Into<String>, fix: Option<&'static str>) -> Check {
+    Check { name, level, detail: detail.into(), fix: if level >= Level::Warning { fix } else { None } }
+}
+
+/// Level for a resource given the percentage still free.
+fn free_level(free: u64, total: u64, warn: u64, fail: u64) -> Level {
+    match (free as u128 * 100).checked_div(total as u128) {
+        None => Level::Skipped,
+        Some(p) if p < fail as u128 => Level::Failure,
+        Some(p) if p < warn as u128 => Level::Warning,
+        Some(_) => Level::Ok,
+    }
+}
+
+fn disks() -> Vec<Check> {
+    let mounts = fs::read_to_string("/proc/mounts").unwrap_or_default();
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for line in mounts.lines() {
+        let f: Vec<&str> = line.split(' ').collect();
+        let [dev, dir, _, opts, ..] = f[..] else { continue };
+        // Read-only media such as an ISO is always full by design.
+        if opts.split(',').any(|o| o == "ro") {
+            continue;
+        }
+        let root = dir == "/";
+        if !(root || dev.starts_with("/dev/") && !dev.starts_with("/dev/loop")) || dir.starts_with("/run/live") || !seen.insert(dev) {
+            continue;
+        }
+        if let Ok((total, free)) = disk_usage(Path::new(dir)) {
+            out.push(check("Disk space", free_level(free, total, 15, 5), format!("{dir}: {} free of {}", human_bytes(free), human_bytes(total)),
+                Some("Remove unused files, or run: sudo apt clean")));
+        }
+    }
+    out
+}
+
+fn memory() -> Check {
+    let t = fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let (total, avail) = (meminfo(&t, "MemTotal").unwrap_or(0), meminfo(&t, "MemAvailable").unwrap_or(0));
+    check("Memory", free_level(avail, total, 15, 5), format!("{} available of {}", human_bytes(avail), human_bytes(total)),
+        Some("Close unused programs, or turn on performance mode: nex settings set performance_mode on"))
+}
+
+fn smart() -> Check {
+    // SMART access needs root. Report it instead of silently asking for a password.
+    check("Disk health", Level::Skipped, "SMART needs administrator rights; run: sudo smartctl -H /dev/sdX", None)
+}
+
+fn packages() -> Vec<Check> {
+    let t = Duration::from_secs(90);
+    let audit = match exec::capture("dpkg", &["--audit"], t) {
+        Ok(o) if o.ok() && o.stdout.trim().is_empty() => check("Packages", Level::Ok, "no half-installed packages", None),
+        Ok(o) => check("Packages", Level::Failure, o.stdout.lines().next().unwrap_or("dpkg reported a problem"), Some("sudo dpkg --configure -a")),
+        Err(e) => check("Packages", Level::Skipped, e.to_string(), None),
+    };
+    let deps = match exec::capture("apt-get", &["-o", "Debug::NoLocking=1", "check"], t) {
+        Ok(o) if o.ok() => check("Dependencies", Level::Ok, "all dependencies satisfied", None),
+        Ok(o) => check("Dependencies", Level::Failure, o.stderr.lines().next().unwrap_or("unmet dependencies"), Some("sudo apt --fix-broken install")),
+        Err(e) => check("Dependencies", Level::Skipped, e.to_string(), None),
+    };
+    let updates = match exec::capture("apt-get", &["-s", "-o", "Debug::NoLocking=1", "dist-upgrade"], t) {
+        Ok(o) if o.ok() => {
+            let all = o.stdout.lines().filter(|l| l.starts_with("Inst ")).count();
+            let sec = o.stdout.lines().filter(|l| l.starts_with("Inst ") && l.contains("-security")).count();
+            let lvl = if sec > 0 { Level::Warning } else { Level::Ok };
+            check("Updates", lvl, format!("{all} available, {sec} security (from the last package list refresh)"), Some("nex update"))
+        }
+        Ok(o) => check("Updates", Level::Warning, o.stderr.lines().next().unwrap_or("apt failed"), Some("nex update")),
+        Err(e) => check("Updates", Level::Skipped, e.to_string(), None),
+    };
+    vec![audit, deps, updates]
+}
+
+fn has_default_route(table: &str) -> bool {
+    table.lines().skip(1).any(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        f.get(1) == Some(&"00000000") && f.get(7) == Some(&"00000000")
+    })
+}
+
+fn network(offline: bool) -> Vec<Check> {
+    let route = has_default_route(&fs::read_to_string("/proc/net/route").unwrap_or_default());
+    let mut v = vec![check("Network", if route { Level::Ok } else { Level::Warning },
+        if route { "default route present" } else { "no default route" }, Some("Connect using the network icon, or run: nmtui"))];
+    if offline || !route {
+        v.push(check("DNS", Level::Skipped, "not tested", None));
+        return v;
+    }
+    // The resolver has no timeout argument, so wait on a channel instead.
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || tx.send(("deb.debian.org", 443).to_socket_addrs().is_ok_and(|mut a| a.next().is_some())));
+    let ok = rx.recv_timeout(Duration::from_secs(6)).unwrap_or(false);
+    v.push(check("DNS", if ok { Level::Ok } else { Level::Warning },
+        if ok { "deb.debian.org resolves" } else { "deb.debian.org does not resolve" }, Some("Check the DNS settings of the active connection")));
+    v
+}
+
+fn services() -> Vec<Check> {
+    let t = Duration::from_secs(20);
+    let failed = match exec::capture("systemctl", &["list-units", "--failed", "--plain", "--no-legend"], t) {
+        Ok(o) if o.ok() => {
+            let units: Vec<&str> = o.stdout.lines().filter_map(|l| l.split_whitespace().next()).collect();
+            if units.is_empty() { check("Services", Level::Ok, "no failed services", None) }
+            else { check("Services", Level::Failure, format!("failed: {}", units.join(", ")), Some("systemctl status <service>")) }
+        }
+        Ok(_) => check("Services", Level::Skipped, "systemd is not running", None),
+        Err(e) => check("Services", Level::Skipped, e.to_string(), None),
+    };
+    if failed.level == Level::Skipped {
+        return vec![failed];
+    }
+    let mut v = vec![failed];
+    for (unit, name) in [("NetworkManager.service", "Network service"), ("nftables.service", "Firewall")] {
+        let state = exec::capture("systemctl", &["is-active", unit], t).map(|o| o.stdout.trim().to_string()).unwrap_or_default();
+        v.push(check(name, if state == "active" { Level::Ok } else { Level::Warning }, format!("{unit} is {state}"),
+            Some(if name == "Firewall" { "sudo systemctl enable --now nftables" } else { "sudo systemctl enable --now NetworkManager" })));
+    }
+    v
+}
+
+fn main() -> anyhow::Result<ExitCode> {
+    let cli = Cli::parse();
+    let mut all = disks();
+    all.push(smart());
+    all.push(memory());
+    let (net, pkg, svc) = std::thread::scope(|s| {
+        let (n, p, v) = (s.spawn(|| network(cli.offline)), s.spawn(packages), s.spawn(services));
+        (n.join().unwrap_or_default(), p.join().unwrap_or_default(), v.join().unwrap_or_default())
+    });
+    all.extend(net.into_iter().chain(pkg).chain(svc));
+    let worst = all.iter().map(|c| c.level).max().unwrap_or(Level::Ok);
+    if cli.json {
+        println!("{}", serde_json::to_string_pretty(&all)?);
+    } else {
+        for c in &all {
+            let (mark, color) = match c.level {
+                Level::Ok => ("  ok  ", style::EMERALD), Level::Skipped => (" skip ", style::DIM),
+                Level::Warning => (" warn ", style::YELLOW), Level::Failure => (" FAIL ", style::RED),
+            };
+            println!("[{}] {:<15} {}", style::paint(color, mark), c.name, nex_common::validate::printable(&c.detail));
+            if let Some(f) = c.fix {
+                println!("{:25}Fix: {f}", "");
+            }
+        }
+    }
+    Ok(ExitCode::from(match worst { Level::Ok | Level::Skipped => 0, Level::Warning => 1, Level::Failure => 2 }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thresholds() {
+        assert_eq!(free_level(50, 100, 15, 5), Level::Ok);
+        assert_eq!(free_level(10, 100, 15, 5), Level::Warning);
+        assert_eq!(free_level(1, 100, 15, 5), Level::Failure);
+        assert_eq!(free_level(0, 0, 15, 5), Level::Skipped);
+        assert_eq!(free_level(u64::MAX, u64::MAX, 15, 5), Level::Ok);
+    }
+    #[test]
+    fn default_route() {
+        let h = "Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT\n";
+        assert!(has_default_route(&format!("{h}eth0 00000000 0202000A 0003 0 0 100 00000000 0 0 0\n")));
+        assert!(!has_default_route(&format!("{h}eth0 0002000A 00000000 0001 0 0 100 00FFFFFF 0 0 0\n")));
+        assert!(!has_default_route(""));
+    }
+    #[test]
+    fn fixes_only_accompany_problems() {
+        assert!(check("x", Level::Ok, "", Some("do")).fix.is_none());
+        assert!(check("x", Level::Failure, "", Some("do")).fix.is_some());
+    }
+}
