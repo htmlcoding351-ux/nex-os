@@ -16,6 +16,8 @@ jobs:
       - run: cd packages/rust && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
       - run: make -C packages/c/nex-hwinfo check
   iso:
+    # Large and slow: start it by hand from the Actions tab.
+    if: github.event_name == 'workflow_dispatch'
     needs: tools
     runs-on: ubuntu-24.04
     timeout-minutes: 120
