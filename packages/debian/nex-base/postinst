@@ -4,6 +4,7 @@ if [ "$1" = configure ]; then
     systemctl enable nex-firewall.service >/dev/null 2>&1 || true
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload || true
+        systemd-tmpfiles --create nex-base.conf || true
         systemctl restart nex-firewall.service || true
     fi
 fi

@@ -1,5 +1,6 @@
 # Updates for the packages made by NEX OS. Debian packages come from Debian.
-# To switch this off: Enabled: no
+# To switch this off, replace the link /etc/apt/sources.list.d/nex.sources with
+# a copy of this file that says "Enabled: no".
 Enabled: yes
 Types: deb
 URIs: https://github.com/htmlcoding351-ux/nex-os/releases/latest/download

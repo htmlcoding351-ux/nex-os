@@ -12,7 +12,8 @@ configs/system/nex-update.desktop /usr/share/applications/nex-update.desktop
 configs/system/nex-doctor.desktop /usr/share/applications/nex-doctor.desktop
 configs/system/nex-performance.desktop /usr/share/applications/nex-performance.desktop
 README.md /usr/share/doc/nex-base/README.md
-configs/system/nex.sources /etc/apt/sources.list.d/nex.sources
+configs/system/nex.sources /usr/share/nex/nex.sources
+configs/system/tmpfiles-nex.conf /usr/lib/tmpfiles.d/nex-base.conf
 configs/system/60-nex.pref /etc/apt/preferences.d/60-nex.pref
 configs/system/nex-archive-keyring.asc /usr/share/keyrings/nex-archive-keyring.asc
 configs/system/update-notify /usr/lib/nex/update-notify 755

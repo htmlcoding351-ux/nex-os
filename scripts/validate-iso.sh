@@ -29,7 +29,7 @@ initrd=$(find "$work/live" -name 'initrd*' | head -1)
 lsinitramfs "$initrd" > "$work/initrd" 2>/dev/null
 t "boot splash in the live initramfs" q "themes/nex-boot/nex-boot.script" "$work/initrd"
 t "splash script plugin in the initramfs" q "plymouth/script.so" "$work/initrd"
-for f in usr/bin/nex-fetch usr/bin/nex-doctor usr/bin/nex-update usr/bin/nex-agent usr/bin/nex-settings usr/bin/nex-hwinfo usr/bin/nex-assistant usr/bin/plank usr/lib/nex/hermes/bin/hermes \
+for f in usr/bin/nex-fetch usr/bin/nex-doctor usr/bin/nex-update usr/bin/nex-agent usr/bin/nex-settings usr/bin/nex-hwinfo usr/bin/nex-assistant usr/bin/plank usr/share/nex/nex.sources usr/lib/tmpfiles.d/nex-base.conf usr/lib/nex/hermes/bin/hermes \
   usr/bin/calamares etc/calamares/branding/nexos/show.qml usr/share/grub/themes/nex/theme.txt etc/nex/firewall.nft usr/bin/firefox-esr usr/bin/gcc; do
   t "contains /$f" q "squashfs-root/$f\( ->.*\)\?\$" "$work/files"
 done
@@ -45,7 +45,7 @@ t "root password is locked" grep -Eq '^root:[!*]' "$work/root/etc/shadow"
 t "machine ID is empty" bash -c "[[ ! -s '$work/root/etc/machine-id' ]] || grep -qx uninitialized '$work/root/etc/machine-id'"
 t "identity" q '^ID=nexos' "$work/root/usr/lib/os-release"
 t "/etc/os-release is the standard link" q 'squashfs-root/etc/os-release -> ../usr/lib/os-release' "$work/files"
-t "only Debian and NEX OS repositories" bash -c "grep -rhoE 'https?://[^ ]+' '$work/root/etc/apt' --include='*.list' --include='*.sources' | sort -u | grep -vxE 'https?://((deb|security)\.debian\.org|github\.com/htmlcoding351-ux/nex-os)/.*' && exit 1 || true"
+t "no foreign repositories in /etc/apt" bash -c "grep -rhoE 'https?://[^ ]+' '$work/root/etc/apt' --include='*.list' --include='*.sources' | sort -u | grep -vxE 'https?://(deb|security)\.debian\.org/.*' && exit 1 || true"
 t "security updates enabled" grep -rq "trixie-security" "$work/root/etc/apt"
 for s in 1366x768 1920x1080 2560x1440 3840x2160; do
   t "default wallpaper is exactly $s" test "$(identify -format '%wx%h' "$work/root/usr/share/backgrounds/nex/nex-cyber-core/nex-cyber-core-dark-$s.png")" = "$s"
