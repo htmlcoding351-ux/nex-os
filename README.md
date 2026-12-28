@@ -4,7 +4,7 @@ NEX OS adalah sistem operasi berbasis Debian stable (13 "trixie") untuk pemakaia
 
 > **Status: 0.3 Alpha.** Untuk diuji di mesin virtual atau USB live. Belum untuk komputer utama.
 
-![Desktop NEX OS setelah instalasi](docs/images/desktop.png)
+![Desktop NEX OS dalam mode live](docs/images/desktop.png)
 
 ## Isi
 
