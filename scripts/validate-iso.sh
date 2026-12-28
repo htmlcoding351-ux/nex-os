@@ -5,7 +5,7 @@
 iso=${1:-$NEX_ROOT/output/nex-os-$NEX_VERSION-alpha-xfce-amd64.iso}
 [[ -r $iso ]] || die "cannot read $iso"
 for c in xorriso unsquashfs lsinitramfs identify; do command -v $c >/dev/null || die "missing tool: $c (xorriso, squashfs-tools, initramfs-tools-core, imagemagick)"; done
-work=$(mktemp -d); trap 'rm -rf "${work:?}"' EXIT
+work=$(mktemp -d); trap 'chmod -R u+rwX "${work:?}"; rm -rf "${work:?}"' EXIT
 fails=0
 t() { local n=$1; shift; if "$@" >"$work/out" 2>&1; then echo "ok   $n"; else echo "FAIL $n"; sed 's/^/     /' "$work/out" | head -8; fails=$((fails + 1)); fi; }
 q() { grep -q -- "$1" "$2"; }
@@ -22,6 +22,7 @@ t "NEX boot menu" q "Start NEX OS" "$work/grub/grub.cfg"
 t "NEX boot theme and fonts" test -s "$work/grub/nex/theme.txt" -a -s "$work/grub/nex/nex-sans-18.pf2"
 t "no unreplaced placeholders" no grep -E '@[A-Z_]+@' "$work/grub/grub.cfg"
 xorriso -osirrox on -indev "$iso" -extract /live "$work/live" >/dev/null 2>&1
+chmod -R u+rwX "$work"   # files on the medium are read-only, also for their owner
 fs=$work/live/filesystem.squashfs
 unsquashfs -lls "$fs" > "$work/files" 2>/dev/null
 initrd=$(find "$work/live" -name 'initrd*' | head -1)
@@ -39,11 +40,12 @@ t "no SSH server" no q "squashfs-root/usr/sbin/sshd\$" "$work/files"
 t "no SSH host keys" no q "etc/ssh/ssh_host_" "$work/files"
 t "no private home directories" no grep -E 'squashfs-root/(home|root)/.+\.(bash_history|ssh)' "$work/files"
 unsquashfs -q -n -d "$work/root" "$fs" etc/shadow etc/machine-id etc/apt usr/lib/os-release usr/share/backgrounds/nex/nex-cyber-core var/lib/dpkg/status > /dev/null 2>&1 || true
+chmod -R u+rwX "$work"
 t "root password is locked" grep -Eq '^root:[!*]' "$work/root/etc/shadow"
 t "machine ID is empty" bash -c "[[ ! -s '$work/root/etc/machine-id' ]] || grep -qx uninitialized '$work/root/etc/machine-id'"
 t "identity" q '^ID=nexos' "$work/root/usr/lib/os-release"
 t "/etc/os-release is the standard link" q 'squashfs-root/etc/os-release -> ../usr/lib/os-release' "$work/files"
-t "only Debian and NEX OS repositories" bash -c "grep -rhoE 'https?://[^ ]+' '$work/root/etc/apt' --include='*.list' --include='*.sources' | sort -u | grep -vxE 'https?://(deb\.debian\.org|security\.debian\.org|github\.com/htmlcoding351-ux/nex-os/.*)' && exit 1 || true"
+t "only Debian and NEX OS repositories" bash -c "grep -rhoE 'https?://[^ ]+' '$work/root/etc/apt' --include='*.list' --include='*.sources' | sort -u | grep -vxE 'https?://((deb|security)\.debian\.org|github\.com/htmlcoding351-ux/nex-os)/.*' && exit 1 || true"
 t "security updates enabled" grep -rq "trixie-security" "$work/root/etc/apt"
 for s in 1366x768 1920x1080 2560x1440 3840x2160; do
   t "default wallpaper is exactly $s" test "$(identify -format '%wx%h' "$work/root/usr/share/backgrounds/nex/nex-cyber-core/nex-cyber-core-dark-$s.png")" = "$s"

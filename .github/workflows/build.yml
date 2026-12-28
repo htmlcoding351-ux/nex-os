@@ -31,7 +31,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NEX_SIGNING_KEY: ${{ secrets.NEX_SIGNING_KEY }}
         run: |
-          [ -n "$NEX_SIGNING_KEY" ] || { echo "::error::Add the secret NEX_SIGNING_KEY under Settings > Secrets and variables > Actions"; exit 1; }
+          if [ -n "$NEX_SIGNING_KEY" ]; then
+            echo "SIGNED=yes" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No secret NEX_SIGNING_KEY: only the ISO is published, without updates"
+          fi
           tag=v$(sed -n 's/^NEX_VERSION=//p' scripts/common.sh)
           if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
             echo "::error::$tag is already published. Run scripts/set-version.sh first"; exit 1
@@ -49,15 +53,25 @@ jobs:
       - run: sudo chown -R "$USER" output && sudo apt-get install -y -q xorriso squashfs-tools initramfs-tools-core imagemagick qemu-system-x86 qemu-utils ovmf python3-pil
       - run: scripts/validate-iso.sh
       - name: Start the ISO in QEMU
+        id: boot
+        continue-on-error: true   # a failed start makes the release a prerelease
         run: sudo chmod 666 /dev/kvm && /usr/bin/python3 -c 'import PIL' && PATH=/usr/bin:$PATH scripts/test-qemu.sh live uefi --quick
       - name: Sign the update repository
+        if: env.SIGNED == 'yes'
         env:
           NEX_SIGNING_KEY: ${{ secrets.NEX_SIGNING_KEY }}
         run: scripts/build-apt-repo.sh
       - name: Publish the ISO and the updates
         env:
           GH_TOKEN: ${{ github.token }}
+          BOOT: ${{ steps.boot.outcome }}
         # Installed systems follow the release marked "latest" (configs/system/nex.sources).
+        # Only a signed build whose ISO started in QEMU may get that mark.
         run: |
-          gh release create "$TAG" --latest --target "$GITHUB_SHA" --title "NEX OS ${TAG#v} Alpha" --generate-notes \
-            output/*.iso output/*.iso.sha256 output/apt/*
+          kind=--prerelease; files=(output/*.iso output/*.iso.sha256)
+          if [ "${SIGNED:-}" = yes ]; then
+            files+=(output/apt/*)
+            if [ "$BOOT" = success ]; then kind=--latest; fi
+          fi
+          gh release create "$TAG" "$kind" --target "$GITHUB_SHA" --title "NEX OS ${TAG#v} Alpha" \
+            --notes "Built from $GITHUB_SHA. ISO contents: validated. Start in QEMU: $BOOT. Signed updates: ${SIGNED:-no}." "${files[@]}"
