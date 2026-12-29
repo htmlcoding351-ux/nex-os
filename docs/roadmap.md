@@ -24,6 +24,8 @@ NEX OS baru disebut Beta kalau semua ini terpenuhi:
 - [ ] Laporan NEX Laptop Check dari laptop asli: Wi-Fi, suara, kecerahan, touchpad, dan suspend berfungsi, atau masalahnya tercatat.
 - [ ] Terpasang di satu laptop asli, lewat USB, sampai login dan update.
 - [x] MATE, Cinnamon, KDE, dan GNOME dites di mesin virtual, dan bisa dipilih tanpa mengetik perintah. Desktop tambahan diunduh, karena ISO sudah dekat batas 2 GiB.
+- [x] Dual boot di sebelah disk tiruan Windows (BIOS dan UEFI), listrik mati mendadak, memori penuh, dan update dari versi sebelumnya dites otomatis sebelum setiap rilis.
+- [ ] Dual boot dengan Windows asli di komputer asli.
 - [x] NEX Laptop Check (`nex check`): tes perangkat keras dengan laporan tanpa data pribadi.
 
 ## Isi 0.5: sekolah, kantor, dan keamanan

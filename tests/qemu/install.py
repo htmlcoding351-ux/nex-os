@@ -207,7 +207,8 @@ try:
     settle()
     vm.shot("5-users")
     page(5, "6-summary")
-    check("the summary fits on the screen", ORIGIN[1] > 0 and ORIGIN[1] + SIZE[1] <= 768 - 60, f"{ORIGIN}, {SIZE}")
+    check("the summary fits on the screen", ORIGIN[1] > 0 and ORIGIN[1] + SIZE[1] <= 768 - (0 if a.door else 60),  # the taskbar is not there with --door
+          f"{ORIGIN}, {SIZE}")
     press_next()
     time.sleep(3)
     settle()

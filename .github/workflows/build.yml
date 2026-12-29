@@ -102,7 +102,8 @@ jobs:
             output/tests/*.log
 
   publish:
-    if: always() && github.event_name == 'workflow_dispatch' && needs.iso.result == 'success' && !cancelled()
+    # Only after every test has passed. If one fails: "Re-run failed jobs", or fix it.
+    if: github.event_name == 'workflow_dispatch'
     needs: [iso, test]
     concurrency: publish   # one at a time, also after a double click
     runs-on: ubuntu-24.04
@@ -127,21 +128,19 @@ jobs:
       - name: Publish the ISO and the updates
         env:
           GH_TOKEN: ${{ github.token }}
-          TESTS: ${{ needs.test.result }}
         # Installed systems follow the release marked "latest" (configs/system/nex.sources).
-        # Only a signed build that passed every test may get that mark.
+        # Only a signed build may get that mark.
         run: |
           TAG=v$(sed -n 's/^NEX_VERSION=//p' scripts/common.sh)
           kind=--prerelease; files=(output/*.iso output/*.iso.sha256)
           if [ "${SIGNED:-}" = yes ]; then
-            files+=(output/apt/*)
-            if [ "$TESTS" = success ]; then kind=--latest; fi
+            files+=(output/apt/*); kind=--latest
           fi
           # Remove unpublished leftovers of an interrupted run for this same version.
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\" and .author.login == \"github-actions[bot]\") | .id" |
             while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
           gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "NEX OS ${TAG#v} Alpha" \
-            --notes "Built from $GITHUB_SHA. ISO contents: validated. Tests in virtual machines: $TESTS. Signed updates: ${SIGNED:-no}."
+            --notes "Built from $GITHUB_SHA. ISO contents: validated. Tests in virtual machines: passed. Signed updates: ${SIGNED:-no}."
           # An upload can hang without an error: limit each try and start it again.
           # Nothing is public until every file is there.
           for f in "${files[@]}"; do
