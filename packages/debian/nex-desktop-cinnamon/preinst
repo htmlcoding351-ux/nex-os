@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# Cinnamon's lock program stops after 30 idle seconds and then misses lock
+# requests from the system, such as "loginctl lock-session". Keep it running.
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    f=/usr/share/dbus-1/services/org.cinnamon.ScreenSaver.service
+    dpkg-divert --package nex-desktop-cinnamon --add --rename --divert "$f.distrib" "$f"
+fi

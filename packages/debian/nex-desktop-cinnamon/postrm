@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    f=/usr/share/dbus-1/services/org.cinnamon.ScreenSaver.service
+    dpkg-divert --package nex-desktop-cinnamon --remove --rename --divert "$f.distrib" "$f"
+fi

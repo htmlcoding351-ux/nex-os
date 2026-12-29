@@ -67,16 +67,17 @@ try:
     time.sleep(25)
     vm.wait_shell(400)
     check("login screen appears", vm.wait_for(GREETER, 240))
-    time.sleep(35)
+    # Without a graphics card GNOME needs minutes to draw its login screen.
+    time.sleep(240 if desktop == "gnome" else 35)
     vm.shot("login")
     if desktop == "gnome":
         vm.keys("ret")
-        time.sleep(8)
+        time.sleep(15)
     vm.type(PASSWORD + "\n")
     if not check(f"{desktop} opens after login", vm.wait_for(f"pgrep -u next -x {SHELL}", 300)):
         vm.shot("no-desktop")
         print(vm.sh("ps -u next -o args | head -30; tail -n 30 /home/next/.xsession-errors; journalctl -b --no-pager -p warning | tail -30")[1])
-    time.sleep(100)
+    time.sleep(200 if desktop == "gnome" else 100)
     vm.shot("desktop")
     print(vm.sh("ps -u next -o comm= | sort -u | tr '\\n' ' '; free -m | sed -n 2p")[1], flush=True)
     check(f"{desktop} keeps running", vm.sh(f"pgrep -u next -x {SHELL} && ! dmesg | grep -i segfault")[0] == 0, vm.sh("dmesg | grep -i segfault")[1])

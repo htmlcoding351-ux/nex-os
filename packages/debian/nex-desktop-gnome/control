@@ -3,7 +3,7 @@ Architecture: all
 Section: metapackages
 Priority: optional
 Maintainer: NEX OS Project <maintainers@nexos.invalid>
-Depends: nex-base, nex-assistant, gnome-core, gdm3, xdg-desktop-portal-gnome
+Depends: nex-base, nex-assistant, gnome-core, gdm3, desktop-base, xdg-desktop-portal-gnome
 Description: NEX OS desktop based on GNOME
  Optional NEX OS desktop, modern, for newer computers, with NEX wallpaper,
  colours, fonts and icons. Add it in NEX Welcome and choose the session on

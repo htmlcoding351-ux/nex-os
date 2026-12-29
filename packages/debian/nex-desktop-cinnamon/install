@@ -1,1 +1,2 @@
 desktops/cinnamon/90_nex-cinnamon.gschema.override /usr/share/glib-2.0/schemas/90_nex-cinnamon.gschema.override
+desktops/cinnamon/org.cinnamon.ScreenSaver.service /usr/share/dbus-1/services/org.cinnamon.ScreenSaver.service
