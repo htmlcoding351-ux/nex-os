@@ -458,3 +458,120 @@ msgstr "Pakai"
 
 msgid "Install"
 msgstr "Pasang"
+
+msgid "One rounded bar that floats at the bottom"
+msgstr "Satu bar membulat yang melayang di bawah"
+
+msgid "Menu and clock at the top, programs at the bottom"
+msgstr "Menu dan jam di atas, aplikasi di bawah"
+
+msgid "One bar across the whole bottom edge"
+msgstr "Satu bar penuh di sepanjang tepi bawah"
+
+msgid "Bar at the top and a dock at the bottom, like a Mac"
+msgstr "Bar di atas dan dock di bawah, seperti Mac"
+
+msgid "The taskbar can only be changed on the XFCE desktop."
+msgstr "Taskbar hanya bisa diubah di desktop XFCE."
+
+msgid "Click a layout. Changes that you made to the panel yourself are replaced."
+msgstr "Klik salah satu bentuk. Perubahan panel yang kamu buat sendiri akan diganti."
+
+msgid "Performance mode is on, so there is no blur."
+msgstr "Mode performa menyala, jadi blur tidak dipakai."
+
+msgid "Changing the taskbar…"
+msgstr "Mengganti taskbar…"
+
+msgid "Done."
+msgstr "Selesai."
+
+msgid "Other (own base URL)"
+msgstr "Lainnya (base URL sendiri)"
+
+msgid "Ollama on this computer"
+msgstr "Ollama di komputer ini"
+
+msgid "LM Studio on this computer"
+msgstr "LM Studio di komputer ini"
+
+msgid "The provider lists no models. Type the name of the model yourself."
+msgstr "Provider tidak menampilkan daftar model. Ketik sendiri nama modelnya."
+
+msgid "The provider refused the API key."
+msgstr "Provider menolak API key ini."
+
+msgid "The provider has no list at this address ({}). Check the base URL, or type the model yourself."
+msgstr "Tidak ada daftar model di alamat ini ({}). Periksa base URL, atau ketik sendiri nama modelnya."
+
+msgid "No answer from this address. Check the base URL and the connection."
+msgstr "Tidak ada jawaban dari alamat ini. Periksa base URL dan koneksi internet."
+
+msgid "Saved, but the model did not answer in time."
+msgstr "Tersimpan, tetapi model terlalu lama menjawab."
+
+msgid "Saved, but the model does not answer:"
+msgstr "Tersimpan, tetapi model tidak menjawab:"
+
+msgid "It works. NEX Assistant now uses this model."
+msgstr "Berhasil. NEX Assistant sekarang memakai model ini."
+
+msgid "AI model"
+msgstr "Model AI"
+
+msgid "Use any provider with an OpenAI-compatible API. Your questions and the files you attach are sent to this address."
+msgstr "Pakai provider apa saja yang API-nya kompatibel dengan OpenAI. Pertanyaan dan file yang kamu lampirkan dikirim ke alamat ini."
+
+msgid "Empty when none is needed"
+msgstr "Kosongkan kalau tidak perlu"
+
+msgid "Show or hide"
+msgstr "Tampilkan atau sembunyikan"
+
+msgid "Name of the model"
+msgstr "Nama model"
+
+msgid "Find models"
+msgstr "Cari model"
+
+msgid "Provider"
+msgstr "Provider"
+
+msgid "Base URL"
+msgstr "Base URL"
+
+msgid "API key"
+msgstr "API key"
+
+msgid "Model"
+msgstr "Model"
+
+msgid "The key is stored in a file that only your account can read (~/.hermes/.env)."
+msgstr "Key disimpan di file yang hanya bisa dibaca akunmu (~/.hermes/.env)."
+
+msgid "Sign in with an account instead"
+msgstr "Masuk dengan akun saja"
+
+msgid "Opens the full menu in a terminal"
+msgstr "Membuka menu lengkap di terminal"
+
+msgid "Save and test"
+msgstr "Simpan dan tes"
+
+msgid "The base URL must start with https://. Plain http:// is only for this computer and your own network."
+msgstr "Base URL harus diawali https://. Alamat http:// hanya untuk komputer ini dan jaringanmu sendiri."
+
+msgid "The API key has spaces or special characters. Copy it again."
+msgstr "API key berisi spasi atau karakter khusus. Salin ulang key-nya."
+
+msgid "Asking the provider…"
+msgstr "Menghubungi provider…"
+
+msgid "{} models found. Choose one from the list."
+msgstr "{} model ditemukan. Pilih salah satu dari daftar."
+
+msgid "Choose a model, or type its name."
+msgstr "Pilih model, atau ketik namanya."
+
+msgid "Saving, then asking one short question…"
+msgstr "Menyimpan, lalu mencoba satu pertanyaan singkat…"

@@ -8,7 +8,7 @@ class H(http.server.BaseHTTPRequestHandler):
         s.send_response(200);s.send_header("content-type","application/json");s.send_header("content-length",str(len(b)));s.end_headers();s.wfile.write(b)
     def do_POST(s):
         d=json.loads(s.rfile.read(int(s.headers.get("content-length",0))) or b"{}")
-        open(LOG,"a").write(json.dumps({"path":s.path,"tools":[t["function"]["name"] for t in d.get("tools",[]) or []],"last":str(d.get("messages",[{}])[-1])[:3000]})+"\n")
+        open(LOG,"a").write(json.dumps({"path":s.path,"key":s.headers.get("authorization",""),"tools":[t["function"]["name"] for t in d.get("tools",[]) or []],"last":str(d.get("messages",[{}])[-1])[:3000]})+"\n")
         txt="Jawaban uji dari model palsu.\n```bash\necho nex-ok\n```"
         if d.get("stream"):
             s.send_response(200);s.send_header("content-type","text/event-stream");s.end_headers()

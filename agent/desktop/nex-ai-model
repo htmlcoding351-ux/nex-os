@@ -1,0 +1,247 @@
+#!/usr/bin/python3 -I
+"""Choose the AI that answers in NEX Assistant: base URL, API key and model.
+
+nex-agent checks and saves the choice. The key goes to it through a pipe, never
+as an argument, because other users can see the arguments of a program.
+"""
+import http.client
+import ipaddress
+import json
+import os
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexui  # noqa: E402
+from nexui import GLib, Gtk, _, label, open_terminal  # noqa: E402
+
+AGENT = "/usr/bin/nex-agent"
+CSS = b"""
+.nex-title { font-size: 150%; font-weight: 700; }
+.nex-dim { color: #A3AFBD; }
+.nex-good { color: #00FFA3; } .nex-bad { color: #FF6B6B; }
+"""
+
+
+def N_(text):  # marks text that is translated where it is shown
+    return text
+
+
+OWN = N_("Other (own base URL)")
+PROVIDERS = [
+    (OWN, ""),
+    ("OpenAI", "https://api.openai.com/v1"),
+    ("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"),
+    ("OpenRouter", "https://openrouter.ai/api/v1"),
+    ("Groq", "https://api.groq.com/openai/v1"),
+    ("DeepSeek", "https://api.deepseek.com/v1"),
+    ("Mistral", "https://api.mistral.ai/v1"),
+    (N_("Ollama on this computer"), "http://127.0.0.1:11434/v1"),
+    (N_("LM Studio on this computer"), "http://127.0.0.1:1234/v1"),
+]
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would hand the key to another server."""
+
+    def redirect_request(self, *_args):
+        return None
+
+
+def safe_url(url):
+    """The same rule as in nex-agent: without encryption only for near computers."""
+    try:
+        u = urllib.parse.urlsplit(url)
+        host = u.hostname or ""
+    except ValueError:
+        return False
+    if u.scheme == "https":
+        return bool(host)
+    if u.scheme != "http":
+        return False
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return host == "localhost" or host.endswith(".local")
+
+
+def find_models(url, key):
+    """Names from the provider's list, or an explanation."""
+    r = urllib.request.Request(url.rstrip("/") + "/models", headers={"Accept": "application/json", "User-Agent": "nex-ai-model"})
+    if key:
+        r.add_unredirected_header("Authorization", f"Bearer {key}")
+    try:
+        with urllib.request.build_opener(NoRedirect).open(r, timeout=20) as reply:
+            data = json.loads(reply.read(8 << 20))
+        names = sorted({str(m["id"]).removeprefix("models/") for m in data["data"]})
+        return names, "" if names else _("The provider lists no models. Type the name of the model yourself.")
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return [], _("The provider refused the API key.")
+        return [], _("The provider has no list at this address ({}). Check the base URL, or type the model yourself.").format(e.code)
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        return [], _("No answer from this address. Check the base URL and the connection.")
+
+
+def save(url, key, model):
+    """Saves the choice and asks one short question. Returns whether it worked, and the text to show."""
+    try:
+        r = subprocess.run([AGENT, "setup", f"--url={url}", f"--model={model}", "--key-stdin"], input=key + "\n",
+                           capture_output=True, text=True, timeout=120)
+        if r.returncode:
+            return False, r.stderr.strip().removeprefix("nex-agent: ")
+        r = subprocess.run([AGENT, "ask", "--json", "Reply with the single word OK."], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=180)
+    except (OSError, subprocess.TimeoutExpired):
+        return False, _("Saved, but the model did not answer in time.")
+    if r.returncode:
+        return False, _("Saved, but the model does not answer:") + "\n" + r.stderr.strip().removeprefix("nex-agent: ")[-600:]
+    return True, _("It works. NEX Assistant now uses this model.")
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=_("AI model"), icon_name="nex-assistant", resizable=False,
+                         window_position=Gtk.WindowPosition.CENTER)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=24)
+        self.add(page)
+        page.add(label(_("AI model"), "nex-title"))
+        about = label(_("Use any provider with an OpenAI-compatible API. Your questions and the files you attach are sent to this address."), "nex-dim")
+        about.set_max_width_chars(62)
+        page.add(about)
+
+        self.provider = Gtk.ComboBoxText()
+        for name, _url in PROVIDERS:
+            self.provider.append_text(_(name))
+        self.url = Gtk.Entry(placeholder_text="https://api.example.com/v1", hexpand=True, input_purpose=Gtk.InputPurpose.URL)
+        self.key = Gtk.Entry(placeholder_text=_("Empty when none is needed"), visibility=False, input_purpose=Gtk.InputPurpose.PASSWORD,
+                             secondary_icon_name="view-reveal-symbolic", secondary_icon_tooltip_text=_("Show or hide"))
+        self.key.connect("icon-press", lambda w, *_a: w.set_visibility(not w.get_visibility()))
+        self.models = Gtk.ComboBoxText.new_with_entry()
+        self.models.set_hexpand(True)
+        self.model = self.models.get_child()
+        self.model.set_placeholder_text(_("Name of the model"))
+        self.find = Gtk.Button(label=_("Find models"))
+        self.find.connect("clicked", self.on_find)
+        row = Gtk.Box(spacing=8)
+        row.add(self.models)
+        row.add(self.find)
+        grid = Gtk.Grid(row_spacing=10, column_spacing=14)
+        for i, (text, widget) in enumerate(((_("Provider"), self.provider), (_("Base URL"), self.url), (_("API key"), self.key), (_("Model"), row))):
+            name = label(text)
+            name.set_mnemonic_widget(self.models if widget is row else widget)
+            grid.attach(name, 0, i, 1, 1)
+            grid.attach(widget, 1, i, 1, 1)
+        page.add(grid)
+        self.form = grid
+
+        note = label(_("The key is stored in a file that only your account can read (~/.hermes/.env)."), "nex-dim")
+        note.set_max_width_chars(62)
+        page.add(note)
+        self.status = label("", selectable=True)
+        self.status.set_max_width_chars(62)
+        page.add(self.status)
+        self.spin = Gtk.Spinner()
+        other = Gtk.Button(label=_("Sign in with an account instead"))
+        other.set_tooltip_text(_("Opens the full menu in a terminal"))
+        other.connect("clicked", lambda *_a: (open_terminal(AGENT, "setup"), self.close()))
+        self.save = Gtk.Button(label=_("Save and test"))
+        self.save.get_style_context().add_class("suggested-action")
+        self.save.connect("clicked", self.on_save)
+        buttons = Gtk.Box(spacing=8)
+        buttons.add(other)
+        buttons.pack_end(self.save, False, False, 0)
+        buttons.pack_end(self.spin, False, False, 0)
+        page.add(buttons)
+
+        self.provider.connect("changed", self.on_provider)
+        self.url.connect("changed", self.on_url)
+        self.model.connect("activate", self.on_save)
+        self.provider.set_active(0)
+        self.url.grab_focus()
+        self.show_all()
+
+    def on_provider(self, _w):
+        url = PROVIDERS[self.provider.get_active()][1]
+        if url:
+            self.url.set_text(url)
+        (self.key if url else self.url).grab_focus()
+
+    def on_url(self, _w):
+        # A key belongs to one provider; do not offer it to the next one.
+        self.key.set_text("")
+        self.models.remove_all()
+        self.model.set_text("")
+        self.say("")
+
+    def say(self, text, good=None):
+        for c, on in (("nex-good", good is True), ("nex-bad", good is False)):
+            (self.status.get_style_context().add_class if on else self.status.get_style_context().remove_class)(c)
+        self.status.set_text(text)
+
+    def fields(self):
+        url, key = self.url.get_text().strip(), self.key.get_text().strip()
+        if not safe_url(url):
+            self.say(_("The base URL must start with https://. Plain http:// is only for this computer and your own network."), False)
+            self.url.grab_focus()
+            return None
+        if not key.isascii() or any(c.isspace() for c in key):
+            self.say(_("The API key has spaces or special characters. Copy it again."), False)
+            self.key.grab_focus()
+            return None
+        return url, key
+
+    def work(self, text, fn, args, done):
+        self.say(text)
+        self.busy(True)
+        threading.Thread(target=lambda: GLib.idle_add(self.finish, done, fn(*args)), daemon=True).start()
+
+    def finish(self, done, result):
+        self.busy(False)
+        done(*result)
+
+    def busy(self, on):
+        for w in (self.form, self.save):
+            w.set_sensitive(not on)
+        self.spin.start() if on else self.spin.stop()
+
+    def on_find(self, _w):
+        if f := self.fields():
+            self.work(_("Asking the provider…"), find_models, f, self.found)
+
+    def found(self, names, problem):
+        self.models.remove_all()
+        for n in names:
+            self.models.append_text(n)
+        self.say(problem or _("{} models found. Choose one from the list.").format(len(names)), False if problem else True)
+        if names and self.model.get_text() not in names:
+            self.models.popup()
+
+    def on_save(self, _w):
+        f = self.fields()
+        if not f:
+            return
+        model = self.model.get_text().strip()
+        if not model:
+            self.say(_("Choose a model, or type its name."), False)
+            self.model.grab_focus()
+            return
+        self.work(_("Saving, then asking one short question…"), save, (*f, model), lambda ok, text: self.say(text, ok))
+
+
+def main():
+    if os.geteuid() == 0:
+        sys.exit("nex-ai-model must not run as root")
+    GLib.set_prgname("nex-ai-model")
+    app = Gtk.Application(application_id="org.nexos.AiModel")
+    app.connect("startup", lambda _a: nexui.style(CSS))
+    app.connect("activate", lambda a: (a.get_active_window() or Window(a)).present())
+    return app.run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

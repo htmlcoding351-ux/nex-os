@@ -5,3 +5,5 @@ apps/welcome/nex-welcome.desktop /usr/share/applications/nex-welcome.desktop
 apps/welcome/nex-welcome-autostart.desktop /etc/xdg/autostart/nex-welcome.desktop
 apps/check/nex-check /usr/bin/nex-check 755
 apps/check/nex-check.desktop /usr/share/applications/nex-check.desktop
+apps/taskbar/nex-taskbar /usr/bin/nex-taskbar 755
+apps/taskbar/nex-taskbar.desktop /usr/share/applications/nex-taskbar.desktop

@@ -262,7 +262,7 @@ class Window(Gtk.ApplicationWindow):
             box.add(label(_("An AI model is already set up."), "nex-ok"))
         box.add(label(_("Choose who answers: sign in to a provider, enter an API key, or use a model on your own computer. "
                         "With an online provider, your questions are sent to that provider.")))
-        self.button(box, _("Choose AI model"), lambda *_a: open_terminal("/usr/bin/nex-agent", "setup"))
+        self.button(box, _("Choose AI model"), lambda *_a: subprocess.Popen(["/usr/bin/nex-ai-model"], start_new_session=True))
 
     def page_backup(self, box):
         self.head(box, _("Restore points"), _("Before every update, NEX OS saves the state of the system. If an update causes trouble, "

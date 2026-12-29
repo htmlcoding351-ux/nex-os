@@ -58,6 +58,12 @@ enum Cmd {
         /// Address of a local OpenAI-compatible server, e.g. http://127.0.0.1:11434/v1
         #[arg(long, requires = "model")]
         local: Option<String>,
+        /// Base URL of any OpenAI-compatible provider, e.g. https://api.example.com/v1
+        #[arg(long, requires = "model", conflicts_with = "local")]
+        url: Option<String>,
+        /// Read the API key for --url from standard input
+        #[arg(long, requires = "url")]
+        key_stdin: bool,
         #[arg(long)]
         model: Option<String>,
     },
@@ -235,22 +241,33 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
         Cmd::Execute { command } => gate(&command),
         Cmd::Install => Err(Command::new("/usr/lib/nex/install-hermes.sh").exec()).context("cannot start the installer"),
-        Cmd::Setup { local, model } => {
+        Cmd::Setup { local, url, key_stdin, model } => {
+            // Check everything first, so that a mistake changes nothing.
+            if local.as_deref().is_some_and(|u| !hermes::is_local(u)) {
+                bail!("--local needs a localhost address");
+            }
+            let url = local.or(url).map(|u| hermes::endpoint(&u)).transpose()?;
+            if let Some(m) = &model {
+                validate::identifier(m)?;
+            }
+            let key = if key_stdin { hermes::read_key(std::io::stdin().lock())? } else { None };
             // Hermes' default mode lets a model approve commands. Require a person instead,
             // which also protects anyone who later starts plain `hermes`.
             if hermes_run(&["config", "set", "approvals.mode", "manual"])? != ExitCode::SUCCESS {
                 bail!("could not require manual approval in Hermes; setup stopped");
             }
-            let (Some(url), Some(model)) = (local, model) else { return hermes_run(&["model"]) };
-            if !hermes::is_local(&url) {
-                bail!("--local needs a localhost address");
-            }
-            validate::identifier(&model)?;
-            for (k, v) in [("model.provider", "custom"), ("model.base_url", url.as_str()), ("model.default", model.as_str())] {
+            let (Some(url), Some(model)) = (url, model) else { return hermes_run(&["model"]) };
+            // The old key goes before the new address comes: it must never reach another provider.
+            hermes::save_key(None)?;
+            // Hermes replaces ${...} with the value from its private .env file.
+            let reference = format!("${{{}}}", hermes::KEY_NAME);
+            let key_setting = if key.is_some() { reference.as_str() } else { "" };
+            for (k, v) in [("model.api_key", key_setting), ("model.api_mode", ""), ("model.provider", "custom"), ("model.base_url", url.as_str()), ("model.default", model.as_str())] {
                 if hermes_run(&["config", "set", k, v])? != ExitCode::SUCCESS {
                     bail!("could not save {k}");
                 }
             }
+            hermes::save_key(key.as_deref())?;
             Ok(ExitCode::SUCCESS)
         }
         Cmd::History => hermes_run(&["sessions", "list"]),

@@ -52,6 +52,23 @@ expect "declining does not run the command" test ! -e "$work/ran"
 expect "the command is shown before approval" grep -q "touch $work/ran" "$work/pty"
 tty_run y "$agent" execute "touch $work/ran" > /dev/null
 expect "approving runs the command" test -e "$work/ran"
+
+# An own provider: base URL and API key
+key_seen() { "$agent" ask halo < /dev/null > /dev/null 2>&1; tail -1 "$work/requests" | grep -qF "\"key\": \"Bearer $1\""; }
+own() { "$agent" setup --url "$1" --model fake --key-stdin > "$work/setup" 2>&1; }
+echo "OTHER=1" > "$HERMES_HOME/.env"
+expect "own base URL and key are saved" own "http://127.0.0.1:$port/v1" <<< "sk-first-key-123456"
+expect "the provider gets the key" key_seen sk-first-key-123456
+expect "the key is only in the private file" bash -c "test \$(stat -c %a '$HERMES_HOME/.env') = 600 && ! grep -rlF sk-first '$HERMES_HOME' '$XDG_STATE_HOME' | grep -v '/.env$'"
+expect "other lines of that file stay" grep -qx "OTHER=1" "$HERMES_HOME/.env"
+own "http://127.0.0.1:$port/v1" <<< "sk-second-key-123456"
+expect "a new key replaces the old one" key_seen sk-second-key-123456
+own "http://api.example.com/v1" <<< "sk-third-key-123456"
+expect "http on the internet is refused and changes nothing" key_seen sk-second-key-123456
+own "http://127.0.0.1:$port/other/v1" <<< ""
+expect "another address never gets the old key" bash -c "! grep -qF sk-second '$HERMES_HOME/.env'"
+expect "and it answers without a key" bash -c "'$agent' ask halo < /dev/null 2> /dev/null | grep -q 'model palsu'"
+expect "at the new address" bash -c "tail -1 '$work/requests' | grep -q '\"path\": \"/other/v1/' && ! tail -1 '$work/requests' | grep -qF sk-second"
 log=$XDG_STATE_HOME/nex/assistant-audit.jsonl
 expect "declined and approved are both audited" bash -c "grep -q declined '$log' && grep -q approved '$log' && grep -q finished '$log'"
 expect "the audit log is private" test "$(stat -c %a "$log")" = 600
