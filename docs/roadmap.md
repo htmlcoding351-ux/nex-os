@@ -7,14 +7,14 @@
 | Alpha 0.4 | NEX Welcome, toko aplikasi, bahasa Indonesia, titik pulih | terbit, terakhir 0.4.1 |
 | Alpha 0.5 | Siap sekolah dan kantor, pusat keamanan, tiga layout taskbar, Quick Settings, menu boot dua pintu | terbit |
 | Berikutnya | Uji di laptop fisik | belum |
-| Beta | Pilihan desktop di Calamares, uji penuh MATE, Cinnamon, KDE, GNOME | belum |
+| Beta | Pilihan desktop di NEX Welcome, uji MATE, Cinnamon, KDE, GNOME di mesin virtual; uji di laptop asli | sebagian |
 | RC | Audit keamanan, terjemahan installer | belum |
 | Stable | Dukungan mengikuti Debian 13 | belum |
 
 ## Prioritas berikutnya
 
 1. **Laptop fisik.** Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, dan monitor eksternal tidak bisa diuji di QEMU.
-2. **Desktop tambahan.** Dependensinya terverifikasi, tampilannya belum diuji.
+2. **Desktop tambahan.** Diuji di mesin virtual tanpa GPU: pasang, login, kunci layar. Belum diuji di laptop asli. Dengan AVX emulasi QEMU, Cinnamon crash di penggambar CPU Mesa (llvmpipe); tanpa AVX stabil. Di mesin virtual tanpa akselerasi 3D, XFCE paling aman.
 3. **Toggle grafis untuk `nex-settings`.**
 
 ## Rencana Beta
@@ -23,7 +23,7 @@ NEX OS baru disebut Beta kalau semua ini terpenuhi:
 
 - [ ] Laporan NEX Laptop Check dari laptop asli: Wi-Fi, suara, kecerahan, touchpad, dan suspend berfungsi, atau masalahnya tercatat.
 - [ ] Terpasang di satu laptop asli, lewat USB, sampai login dan update.
-- [ ] MATE, Cinnamon, KDE, dan GNOME dites di mesin virtual, dan bisa dipilih tanpa mengetik perintah. Desktop tambahan diunduh, karena ISO sudah dekat batas 2 GiB.
+- [x] MATE, Cinnamon, KDE, dan GNOME dites di mesin virtual, dan bisa dipilih tanpa mengetik perintah. Desktop tambahan diunduh, karena ISO sudah dekat batas 2 GiB.
 - [x] NEX Laptop Check (`nex check`): tes perangkat keras dengan laporan tanpa data pribadi.
 
 ## Isi 0.5: sekolah, kantor, dan keamanan
