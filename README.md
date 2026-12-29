@@ -1,6 +1,6 @@
 <p align="center"><img src="branding/logo/nex-wordmark.png" alt="NEX OS" width="360"></p>
 
-NEX OS adalah sistem operasi berbasis Debian stable (13 "trixie") untuk sehari-hari, sekolah, kantor, dan coding: ringan, aman secara default, dengan tampilan cyber gelap yang konsisten dari layar boot sampai desktop.
+**OS untuk semua.** NEX OS adalah sistem operasi berbasis Debian stable (13 "trixie") untuk sehari-hari, sekolah, kantor, dan coding: ringan, aman secara default, dengan tampilan cyber gelap yang konsisten dari layar boot sampai desktop.
 
 > **Status: 0.4 Alpha.** Untuk diuji di mesin virtual atau USB live. Belum untuk komputer utama.
 
