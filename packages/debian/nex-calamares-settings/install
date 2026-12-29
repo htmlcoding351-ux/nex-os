@@ -18,3 +18,5 @@ configs/calamares/scripts/nex-installer /usr/bin/nex-installer 755
 configs/calamares/nex-installer.desktop /usr/share/applications/nex-installer.desktop
 configs/calamares/scripts/nex-live-session /usr/lib/nex/installer/live-session 755
 configs/calamares/nex-live-session.desktop /etc/xdg/autostart/nex-live-session.desktop
+configs/calamares/scripts/install-session /usr/lib/nex/installer/install-session 755
+configs/calamares/58nex-install /etc/X11/Xsession.d/58nex-install

@@ -19,7 +19,8 @@ t "UEFI boot image" q "UEFI" "$work/boot"
 [[ $(od -An -tx1 -j510 -N2 "$iso" | tr -d ' ') == 55aa ]] && mbr=0 || mbr=1
 t "bootable from USB (hybrid MBR)" test "$mbr" = 0
 xorriso -osirrox on -indev "$iso" -extract /boot/grub "$work/grub" -extract /sha256sum.txt "$work/sums" >/dev/null 2>&1 || true
-t "NEX boot menu" q "Start NEX OS" "$work/grub/grub.cfg"
+t "boot menu: try" q '"Try NEX OS"' "$work/grub/grub.cfg"
+t "boot menu: install" q "nex.mode=install" "$work/grub/grub.cfg"
 t "NEX boot theme and fonts" test -s "$work/grub/nex/theme.txt" -a -s "$work/grub/nex/nex-sans-18.pf2"
 t "no unreplaced placeholders" no grep -E '@[A-Z_]+@' "$work/grub/grub.cfg"
 xorriso -osirrox on -indev "$iso" -extract /live "$work/live" >/dev/null 2>&1

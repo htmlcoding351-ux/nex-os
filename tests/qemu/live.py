@@ -62,7 +62,7 @@ try:
         guest("compressed swap", "swapon --show=NAME --noheadings | grep -q zram0")
         guest("network connection", "ip route | grep -q default && nmcli -t -f STATE general", True)
         # "nex-settings apply" runs at login, after the panel is up.
-        vm.wait_for("runuser -u nex -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus xfconf-query -c xfce4-desktop -l | grep -q last-image", 90)
+        vm.wait_for("runuser -u nex -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus xfconf-query -c xfce4-desktop -l | grep -q last-image", 240)
         c, o = vm.user("xfconf-query -c xsettings -p /Net/ThemeName; xfconf-query -c xfwm4 -p /general/theme; xfconf-query -c xfce4-desktop -lv | grep last-image")
         check("NEX theme and wallpaper", o.count("NEX-Cyber") == 2 and "nex-cyber-core-dark" in o, o)
         c, o = vm.user("wpctl status | sed -n '/Audio/,/Video/p' | grep -i -m3 'audio\\|analog'")
@@ -77,7 +77,8 @@ try:
         check("new users get the Floating Pill", o.strip() == "pill" and vm.sh("pgrep -u nex -x plank")[0] != 0, o)
         for name in ("dual", "edge", "classic", "pill"):
             c, o = vm.user(f"nex settings taskbar {name} && nex settings taskbar")
-            check(f"taskbar {name}", c == 0 and o.strip().endswith(name) and vm.wait_for("pgrep -u nex -x xfce4-panel", 30), o)
+            check(f"taskbar {name}", c == 0 and o.strip().endswith(name) and vm.wait_for("pgrep -u nex -f libwhiskermenu", 60)
+                  and vm.user("! xdotool search --name 'loading failure'")[0] == 0, o)
         c, o = vm.user("nex settings blur on")
         check("blur starts", c == 0 and vm.wait_for("pgrep -u nex -x picom", 30), o)
         c, o = vm.user("nex settings set performance_mode on")

@@ -84,6 +84,22 @@ def blur(choice):
     print("on" if BLUR.exists() else "off")
 
 
+def stop_panel(user):
+    """Ask the panel to quit; end it when it is stuck. Asking without a running panel opens an error window."""
+    running = ["pgrep", "-u", user, "-x", "xfce4-panel"]
+    if subprocess.run(running, stdout=subprocess.DEVNULL).returncode:
+        return
+    try:
+        subprocess.run(["xfce4-panel", "--quit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+    except subprocess.TimeoutExpired:
+        pass
+    for _ in range(50):
+        if subprocess.run(running, stdout=subprocess.DEVNULL).returncode:
+            return
+        time.sleep(.1)
+    subprocess.run(["pkill", "-KILL", "-u", user, "-x", "xfce4-panel"])
+
+
 def change(name):
     tree = ET.parse(SHARE / f"{name}.xml").getroot()
     saved = CONFIG / "xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
@@ -92,7 +108,7 @@ def change(name):
         shutil.copy(saved, CHOICE.parent / "taskbar-before.xml")
     stop_blur()
     user = str(os.getuid())
-    subprocess.run(["xfce4-panel", "--quit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    stop_panel(user)
     subprocess.run(["pkill", "-u", user, "-x", "plank"])
     try:
         for part in ("/panels", "/plugins"):
@@ -109,6 +125,9 @@ def change(name):
 
 
 def main():
+    # The panel finds none of its plugins in "/usr/share/", which systemd's user environment has.
+    dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    os.environ["XDG_DATA_DIRS"] = ":".join(d.rstrip("/") for d in dirs.split(":") if d.rstrip("/"))
     if sys.argv[1:] == ["--dock"]:
         if current() == "classic":
             os.execvp("plank", ["plank"])

@@ -1,0 +1,5 @@
+# Sourced by /etc/X11/Xsession: the boot entry "Install NEX OS" opens only the
+# installer. Without that boot option, or outside the live system, nothing changes.
+if [ -d /run/live ] && grep -qw nex.mode=install /proc/cmdline && [ -x /usr/lib/nex/installer/install-session ]; then
+    STARTUP=/usr/lib/nex/installer/install-session
+fi

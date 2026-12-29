@@ -2,5 +2,12 @@
 # Start Calamares as root in the live session, keeping access to the display.
 # Qt Quick draws the slideshow without OpenGL, so a graphics driver fault cannot
 # stop an installation halfway.
+# The window needs 1024x600; virtual machines often start with a smaller screen.
+width=$(xrandr 2>/dev/null | sed -n 's/^Screen 0:.*current \([0-9]*\) x.*/\1/p')
+if [ "${width:-9999}" -lt 1024 ]; then
+    for mode in 1280x800 1280x720 1366x768 1024x768; do
+        xrandr -s "$mode" 2>/dev/null && break
+    done
+fi
 exec sudo -n env DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" XDG_RUNTIME_DIR=/tmp/runtime-root \
     QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=Fusion LANG="${LANG:-en_US.UTF-8}" calamares "$@"

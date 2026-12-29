@@ -302,3 +302,21 @@ msgstr "Tidak tersedia"
 
 msgid "Blur behind the taskbar, for faster computers"
 msgstr "Blur di belakang taskbar, untuk komputer yang cukup kencang"
+
+msgid "The installer was closed"
+msgstr "Installer ditutup"
+
+msgid "What do you want to do now?"
+msgstr "Sekarang mau apa?"
+
+msgid "Open the installer again"
+msgstr "Buka installer lagi"
+
+msgid "Try NEX OS"
+msgstr "Coba NEX OS"
+
+msgid "Restart"
+msgstr "Mulai ulang"
+
+msgid "Shut down"
+msgstr "Matikan"

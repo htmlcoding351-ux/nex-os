@@ -7,7 +7,8 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 used = set()
-for f in ("agent/desktop/nex-assistant", "apps/welcome/nex-welcome", "apps/quick/nex-quick"):
+for f in ("agent/desktop/nex-assistant", "apps/welcome/nex-welcome", "apps/quick/nex-quick",
+          "configs/calamares/scripts/install-session"):
     tree = ast.parse((root / f).read_text())
     for n in ast.walk(tree):
         if isinstance(n, ast.Call) and getattr(n.func, "id", "") in ("_", "N_") and isinstance(n.args[0], ast.Constant):

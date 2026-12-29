@@ -130,7 +130,8 @@ class VM:
             with Image.open(self.shot("paint")) as im:
                 w, h = im.size
                 box = im.convert("L").crop((w // 4, h // 5, w * 3 // 5, h * 4 // 5))  # left of notifications
-                if box.getextrema()[1] > 60:
+                # The mouse pointer alone is bright too, but only a few pixels.
+                if sum(box.histogram()[40:]) > 2000:
                     time.sleep(4)
                     return True
             time.sleep(4)

@@ -3,7 +3,7 @@ componentName: nexos
 welcomeStyleCalamares: false
 welcomeExpandingLogo: true
 windowExpanding: normal
-windowSize: 1000px,640px
+windowSize: 1000px,600px
 windowPlacement: center
 sidebar: widget
 navigation: widget

@@ -23,7 +23,7 @@ sudo dd if=nex-os-0.5.0-alpha-xfce-amd64.iso of=/dev/sdX bs=4M status=progress c
 
 ## 2. Coba dulu
 
-Boot dari USB dan pilih **Start NEX OS**. Sesi live tidak mengubah disk. Akun live adalah `nex` dengan password `live`. Uji Wi-Fi, suara, touchpad, dan kecerahan layar sebelum memasang.
+Boot dari USB dan pilih **Try NEX OS** untuk mencoba, atau **Install NEX OS** untuk langsung memasang. Sesi live tidak mengubah disk. Akun live adalah `nex` dengan password `live`. Uji Wi-Fi, suara, touchpad, dan kecerahan layar sebelum memasang.
 
 ## 3. Pasang
 
@@ -73,6 +73,6 @@ Titik pulih disimpan di disk yang sama, jadi bukan pengganti cadangan dokumen. Y
 
 ## Bila bermasalah
 
-- Layar hitam: pilih **Start NEX OS (safe graphics)**.
+- Layar hitam: pilih **Try NEX OS (safe graphics)** atau **Install NEX OS (safe graphics)**.
 - Desktop gagal muncul: pilih **recovery mode**, lalu jalankan `nex doctor`.
 - Membuka port firewall: ubah `/etc/nex/firewall.d/local.nft`, lalu `sudo systemctl reload nex-firewall`.

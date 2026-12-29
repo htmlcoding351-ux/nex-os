@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Install the ISO to a new virtual disk with Calamares, then boot and check it.
 
-install.py ISO {bios|uefi|secure} [--encrypt]
+install.py ISO {bios|uefi|secure} [--encrypt] [--door]
 
+--door uses the boot entry "Install NEX OS" instead of the live desktop.
 The graphical installer is driven by mouse and keyboard, like a person would.
-Coordinates belong to the 1366x768 screen that vm.py creates.
+Coordinates are positions inside the installer window.
 """
 import argparse
 import subprocess
@@ -17,14 +18,15 @@ from PIL import Image  # noqa: E402
 from vm import VM  # noqa: E402
 
 LOG = "/root/.cache/calamares/session.log"
-# Positions on a 1366x768 screen, with the installer window centered below the top bar.
-NEXT, INSTALL_NOW = (1060, 730), (862, 429)
+NEXT, INSTALL_NOW = (889, 579), (691, 297)
+ORIGIN = [171, 80]  # of the installer window, measured when it is open
 PASSWORD, PASSPHRASE = "nextest2026", "luks2026nex"
 
 ap = argparse.ArgumentParser()
 ap.add_argument("iso")
 ap.add_argument("firmware", choices=["bios", "uefi", "secure"])
 ap.add_argument("--encrypt", action="store_true")
+ap.add_argument("--door", action="store_true")
 a = ap.parse_args()
 name = f"install-{a.firmware}" + ("-luks" if a.encrypt else "")
 work = Path("build/qemu")
@@ -46,8 +48,16 @@ def guest(label, script, show=False, timeout=60):
     return check(label, code == 0, out if show or code else "")
 
 
+def click(x, y):
+    vm.click(ORIGIN[0] + x, ORIGIN[1] + y)
+
+
+def crop(im, mode, x1, y1, x2, y2):
+    return im.convert(mode).crop((ORIGIN[0] + x1, ORIGIN[1] + y1, ORIGIN[0] + x2, ORIGIN[1] + y2)).tobytes()
+
+
 def field(x, y, text):
-    vm.click(x, y)
+    click(x, y)
     time.sleep(1.5)
     vm.keys("ctrl-a")
     time.sleep(0.3)
@@ -61,7 +71,7 @@ def settle(limit=60):
     while same < 3 and time.time() < end:
         time.sleep(1.5)
         with Image.open(vm.shot("now")) as im:
-            data = im.convert("L").crop((172, 80, 1196, 704)).tobytes()
+            data = crop(im, "L", 0, 0, 1024, 600)
         # A blinking text cursor changes a few pixels only.
         diff = 10**6 if last is None else sum(a != b for a, b in zip(data, last))
         same, last = (same + 1 if diff < 60 else 0), data
@@ -69,15 +79,15 @@ def settle(limit=60):
 
 def page(number, label, click=True):
     """Go to an installer page; the active one is cyan in the sidebar."""
-    y = 218 + 39 * number
+    y = 106 + 39 * number
     for attempt in range(4):
         if click:
-            vm.click(*NEXT)
+            click(*NEXT)
         end = time.time() + 40
         while time.time() < end:
             time.sleep(1.5)
             with Image.open(vm.shot("now")) as im:
-                rgb = im.convert("RGB").crop((200, y - 12, 340, y + 12)).tobytes()
+                rgb = crop(im, "RGB", 29, y - 12, 169, y + 12)
             if any(r < 90 and g > 190 and b > 200 for r, g, b in zip(rgb[::3], rgb[1::3], rgb[2::3])):
                 settle()
                 vm.shot(label)
@@ -95,39 +105,52 @@ def unlock():
 # ---- Installation
 vm = VM(name, a.firmware, iso=a.iso, disk=disk, ram=3072, vars_file=nvram)
 try:
+    if a.door:
+        for _ in range(14):
+            time.sleep(2.5)
+            vm.keys("i")
     vm.wait_shell()
-    assert vm.wait_for("pgrep -u nex -x xfdesktop && pgrep -u nex -x xfce4-panel", 420), "no live desktop"
-    vm.user("setsid gtk-launch nex-installer >/dev/null 2>&1 & sleep 1")
+    if a.door:
+        check("boot entry opens the installer", vm.wait_for("grep -qw nex.mode=install /proc/cmdline && pgrep -x calamares", 420))
+    else:
+        assert vm.wait_for("pgrep -u nex -x xfdesktop && pgrep -u nex -x xfce4-panel", 420), "no live desktop"
+        vm.user("setsid gtk-launch nex-installer >/dev/null 2>&1 & sleep 1")
     if not vm.wait_for(f"grep -q 'All requirements have been checked' {LOG}", 480):
         vm.shot("not-started")
         (vm.out / f"{name}-calamares.log").write_text(vm.sh(f"uptime; pgrep -af calamares; cat {LOG}")[1])
         raise AssertionError("the installer did not start")
+    c, o = vm.user("xdotool getwindowgeometry --shell $(xdotool search --onlyvisible --class calamares | tail -1)")
+    place = dict(line.split("=") for line in o.split() if "=" in line)
+    check("installer window fits", place.get("WIDTH") == "1024" and place.get("HEIGHT") == "600", place)
+    ORIGIN[:] = int(place["X"]), int(place["Y"])
+    if a.door:
+        guest("only the installer is open", "! pgrep -x xfce4-panel && ! pgrep -x plank && ! pgrep -x nex-welcome")
     page(0, "1-welcome", click=False)
     page(1, "2-location")
     page(2, "3-keyboard")
     page(3, "4-partitions")
-    vm.click(418, 188)  # Erase disk
+    click(247, 76)  # Erase disk
     settle()
     if a.encrypt:
-        vm.click(379, 513)
+        click(208, 401)
         settle()
-        field(600, 513, PASSPHRASE)
-        field(825, 513, PASSPHRASE)
+        field(429, 401, PASSPHRASE)
+        field(654, 401, PASSPHRASE)
         settle()
     vm.shot("4-partitions")
     page(4, "5-users")
-    field(475, 162, "Nex Tester")
-    field(475, 348, PASSWORD)
-    field(680, 348, PASSWORD)
+    field(304, 50, "Nex Tester")
+    field(304, 236, PASSWORD)
+    field(509, 236, PASSWORD)
     settle()
     vm.shot("5-users")
     page(5, "6-summary")
-    vm.click(*NEXT)
+    click(*NEXT)
     time.sleep(3)
     settle()
     vm.shot("6-confirm")
     for attempt in range(4):
-        vm.click(*INSTALL_NOW)
+        click(*INSTALL_NOW)
         if started := vm.wait_for(f"grep -q 'Starting job' {LOG}", 25):
             break
         vm.shot(f"6-confirm-retry-{attempt}")
