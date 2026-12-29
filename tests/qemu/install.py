@@ -196,6 +196,11 @@ try:
     check("the new user has Hermes Agent", "/usr/lib/nex/hermes" in vm.user("nex agent status", name="next")[1])
     check("wallpaper is drawn", vm.wait_painted())
     vm.shot("desktop")
+    seen = "runuser -u next -- env DISPLAY=:0 XAUTHORITY=/home/next/.Xauthority xwininfo -root -tree | grep -E '\"(Welcome to NEX OS|Selamat datang di NEX OS)\"'"
+    check("NEX Welcome opens at the first login", vm.wait_for(seen, 120))
+    vm.shot("welcome")
+    guest("restore points and app store are installed", "nex backup list && dpkg-query -W timeshift gnome-software flatpak nex-welcome")
+    guest("Flathub is off until the user turns it on", "test -z \"$(flatpak remotes --system)\"")
     c, o = vm.user("nex doctor", name="next", timeout=150)
     check("nex doctor reports no failures", c in (0, 1) and "firewall" in o.lower(), o)
     vm.sh("systemctl --no-block reboot")

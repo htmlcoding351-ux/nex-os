@@ -60,6 +60,7 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app, title="NEX Welcome", icon_name="nex-logo")
         self.set_default_size(760, min(560, nexui.free_height(self)))
         self.set_position(Gtk.WindowPosition.CENTER)
+        self.connect("delete-event", self.on_close)
         self.page, self.new_language = 0, False
         self.build()
 
@@ -92,10 +93,14 @@ class Window(Gtk.ApplicationWindow):
         self.show_all()
         self.go(0)
 
+    def on_close(self, *_a):
+        """Finished or closed: do not open by itself again. The menu entry stays."""
+        os.makedirs(os.path.dirname(DONE), mode=0o700, exist_ok=True)
+        open(DONE, "w", encoding="utf-8").close()
+        return False
+
     def go(self, by):
         if self.page + by == len(self.PAGES):
-            os.makedirs(os.path.dirname(DONE), mode=0o700, exist_ok=True)
-            open(DONE, "w", encoding="utf-8").close()
             self.close()
             return
         self.page = max(0, self.page + by)
