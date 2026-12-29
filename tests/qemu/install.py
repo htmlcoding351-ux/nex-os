@@ -48,7 +48,7 @@ def guest(label, script, show=False, timeout=60):
     return check(label, code == 0, out if show or code else "")
 
 
-def click(x, y):
+def press(x, y):
     vm.click(ORIGIN[0] + x, ORIGIN[1] + y)
 
 
@@ -57,7 +57,7 @@ def crop(im, mode, x1, y1, x2, y2):
 
 
 def field(x, y, text):
-    click(x, y)
+    press(x, y)
     time.sleep(1.5)
     vm.keys("ctrl-a")
     time.sleep(0.3)
@@ -82,7 +82,7 @@ def page(number, label, click=True):
     y = 106 + 39 * number
     for attempt in range(4):
         if click:
-            click(*NEXT)
+            press(*NEXT)
         end = time.time() + 40
         while time.time() < end:
             time.sleep(1.5)
@@ -131,10 +131,10 @@ try:
     page(1, "2-location")
     page(2, "3-keyboard")
     page(3, "4-partitions")
-    click(247, 76)  # Erase disk
+    press(247, 76)  # Erase disk
     settle()
     if a.encrypt:
-        click(208, 401)
+        press(208, 401)
         settle()
         field(429, 401, PASSPHRASE)
         field(654, 401, PASSPHRASE)
@@ -147,12 +147,12 @@ try:
     settle()
     vm.shot("5-users")
     page(5, "6-summary")
-    click(*NEXT)
+    press(*NEXT)
     time.sleep(3)
     settle()
     vm.shot("6-confirm")
     for attempt in range(4):
-        click(*INSTALL_NOW)
+        press(*INSTALL_NOW)
         if started := vm.wait_for(f"grep -q 'Starting job' {LOG}", 25):
             break
         vm.shot(f"6-confirm-retry-{attempt}")
