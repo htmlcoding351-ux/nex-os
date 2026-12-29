@@ -5,6 +5,7 @@
 | Alpha 0.1 | ISO XFCE, branding, installer, utilitas, NEX Assistant | selesai, lihat hasil uji di README |
 | Alpha 0.3 | Repository APT NEX OS bertanda tangan | terbit |
 | Alpha 0.4 | NEX Welcome, toko aplikasi, bahasa Indonesia, titik pulih | kode selesai, menunggu rilis |
+| Alpha 0.5 | Tiga layout taskbar dan Quick Settings | direncanakan |
 | Berikutnya | Uji di laptop fisik | belum |
 | Beta | Pilihan desktop di Calamares, uji penuh MATE, Cinnamon, KDE, GNOME | belum |
 | RC | Audit keamanan, terjemahan installer | belum |
@@ -15,3 +16,19 @@
 1. **Laptop fisik.** Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, dan monitor eksternal tidak bisa diuji di QEMU.
 2. **Desktop tambahan.** Dependensinya terverifikasi, tampilannya belum diuji.
 3. **Toggle grafis untuk `nex-settings`.**
+
+## Rencana 0.5: taskbar
+
+Pengguna memilih salah satu layout di NEX Welcome atau `nex settings`:
+
+| Layout | Bentuk |
+| --- | --- |
+| Floating Pill (default) | Satu bar melayang di bawah, sudut membulat, sembunyi saat jendela dimaksimalkan |
+| Dual-Bar Split | Panel tipis di atas untuk status, dock di bawah untuk aplikasi (mirip 0.4) |
+| Edge-to-Edge Minimal | Menempel penuh di bawah atau di sisi kiri |
+
+- Tombol menu memakai logo NEX dengan gradasi, di ujung kiri.
+- Aplikasi aktif ditandai garis tipis berwarna aksen; aplikasi yang di-minimize ditandai titik.
+- Latar transparan 70–80% dengan blur. xfwm4 tidak punya blur, jadi perlu compositor lain; dampaknya ke laptop lama harus diukur dulu, dan mode performa mematikannya.
+- Quick Settings: Wi-Fi, Bluetooth, suara, baterai, dan kecerahan dalam satu kapsul di kanan.
+- Penunjuk workspace berupa titik atau angka di sebelah tombol menu.

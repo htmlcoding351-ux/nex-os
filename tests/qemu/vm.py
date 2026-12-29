@@ -129,7 +129,7 @@ class VM:
         while time.time() < end:
             with Image.open(self.shot("paint")) as im:
                 w, h = im.size
-                box = im.convert("L").crop((w // 4, h // 5, w * 3 // 4, h * 4 // 5))
+                box = im.convert("L").crop((w // 4, h // 5, w * 3 // 5, h * 4 // 5))  # left of notifications
                 if box.getextrema()[1] > 60:
                     time.sleep(4)
                     return True
