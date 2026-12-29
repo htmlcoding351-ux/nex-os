@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 HELLO = "FAKE-WINDOWS-STARTED"
-EARLY = f"serial --unit=0 --speed=115200\nterminal_output serial\necho {HELLO}\nsleep 5\nhalt\n"
+EARLY = f"serial --unit=0 --speed=115200\nterminal_output serial\necho {HELLO}\nsleep 99999\n"
 # Boot sector code at offset 0x54 of an NTFS partition, loaded at 0x7C00.
 SECTOR = r"""
 .code16
@@ -41,7 +41,7 @@ def loader(firmware):
         else:
             (d / "early").write_text(EARLY)
             subprocess.run(["grub-mkimage", "-O", "x86_64-efi", "-p", "/", "-c", d / "early", "-o", d / "out",
-                            "serial", "terminal", "echo", "sleep", "halt", "normal"], check=True)
+                            "serial", "terminal", "echo", "sleep", "normal"], check=True)
         return (d / "out").read_bytes()
 
 
@@ -66,9 +66,9 @@ def make(vm, firmware):
     recovery = windows[:-1] + str(int(windows[-1]) + 1)
     code, out = vm.sh(f"""set -e
 printf '{table}' | sfdisk -q /dev/vda; udevadm settle
-mkntfs -q -Q -L Windows {windows}; mkntfs -q -Q -L Recovery {recovery}
+mkntfs -q -Q -L Windows {windows}; sleep 2; mkntfs -q -Q -L Recovery {recovery}
 mkdir -p /tmp/s /tmp/c
-""" + (f"""mkntfs -q -Q -L 'System Reserved' {system}; ntfs-3g {system} /tmp/s
+""" + (f"""sleep 2; mkntfs -q -Q -L 'System Reserved' {system}; ntfs-3g {system} /tmp/s
 mkdir /tmp/s/Boot; echo bootmgr > /tmp/s/bootmgr; printf 'BCD Windows 10' | iconv -t UTF-16LE > /tmp/s/Boot/BCD
 """ if firmware == "bios" else f"""mkfs.vfat -F 32 -n SYSTEM {system} >/dev/null; mount {system} /tmp/s
 mkdir -p /tmp/s/EFI/Microsoft/Boot /tmp/s/EFI/Boot; cp /tmp/loader /tmp/s/EFI/Microsoft/Boot/bootmgfw.efi

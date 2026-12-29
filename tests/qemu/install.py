@@ -116,6 +116,37 @@ def choose_alongside():
     raise SystemExit("explore")
 
 
+def check_windows():
+    """In the new system: is everything of the other system still there?"""
+    part = "/dev/vda2" if a.firmware == "bios" else "/dev/vda3"
+    left = int(vm.sh(f"blockdev --getsize64 {part}")[1]) / 2**30
+    check("Windows' partition is smaller, not gone", 8 < left < 33, f"{left:.1f} GiB of 34")
+    guest("its file system has no errors", f"ntfsresize --info --force {part} | grep -i 'error\\|inconsisten' && exit 1; ntfsresize --info --force {part} >/dev/null", timeout=200)
+    code, now = vm.sh(f"mkdir -p /tmp/w; ntfs-3g -o ro {part} /tmp/w && cd /tmp/w && find . -type f -exec sha256sum {{}} + | sort -k2; cd /; umount /tmp/w", 300)
+    check("every Windows file is unchanged", now == files, f"{files.count(chr(10)) + 1} files")
+    guest("the recovery partition is still there", "blkid -t LABEL=Recovery", True)
+    guest("the boot menu has NEX OS and Windows", "grep -o \"^menuentry '[^']*'\" /boot/grub/grub.cfg | tee /dev/stderr | grep -q Windows && grep -q \"^menuentry 'NEX OS\" /boot/grub/grub.cfg", True)
+    guest("the hardware clock is local time, as in Windows", "timedatectl show -p LocalRTC --value | grep -qx yes")
+    if vm.sh("timedatectl show -p NTPSynchronized --value")[1] == "yes":
+        off = abs(int(vm.sh("date +%s")[1]) - time.time())
+        check("the time is right", off < 120, f"{off:.0f} s off")
+    if a.firmware != "bios":
+        guest("Windows' own boot files are unchanged", "cd /boot/efi/EFI && cmp Microsoft/Boot/bootmgfw.efi Boot/bootx64.efi && ! ls Boot | grep before-nex && ls nex")
+        guest("firmware menu starts nex first and keeps Windows", "efibootmgr | tee /dev/stderr | grep -q 'Windows Boot Manager' && first=$(efibootmgr | sed -n 's/^BootOrder: \\([0-9A-F]*\\).*/\\1/p') && efibootmgr | grep -i \"^Boot$first.* nex\"", True)
+
+
+def start_windows():
+    """Choose Windows in the menu once, then come back to NEX OS."""
+    serial = vm.out / f"{name}-disk-serial.log"
+    guest("choose Windows for the next start", "grub-reboot \"$(sed -n \"s/^menuentry '\\(Windows[^']*\\)'.*/\\1/p\" /boot/grub/grub.cfg | head -1)\" && grub-editenv list | grep next_entry", True)
+    vm.sh("systemctl --no-block reboot")
+    end = time.time() + 240
+    while time.time() < end and windows.HELLO not in serial.read_text(errors="replace"):
+        time.sleep(2)
+    vm.shot("windows")
+    check("Windows' boot loader starts from the menu", windows.HELLO in serial.read_text(errors="replace"))
+
+
 # ---- Installation
 vm = VM(name, a.firmware, iso=a.iso, disk=disk, ram=3072, vars_file=nvram)
 try:
@@ -220,6 +251,8 @@ try:
     guest("user account with sudo, no root password", "id next && id -nG next | grep -qw sudo && passwd -S root | grep -q ' L '")
     guest("live user and passwordless sudo are gone", "! id nex && ! grep -rs NOPASSWD /etc/sudoers /etc/sudoers.d")
     guest("live packages and installer are removed", "! dpkg-query -W -f '${db:Status-Status} ${Package}\\n' 'live-*' calamares nex-calamares-settings user-setup 2>/dev/null | grep '^installed'")
+    if a.dualboot:
+        check_windows()
     guest("package database is consistent", "x=$(dpkg --audit); test -z \"$x\" && apt-get check -qq")
     guest("bootloader package matches the firmware", "dpkg-query -W -f '${db:Status-Status}' " + ("grub-pc" if a.firmware == "bios" else "grub-efi-amd64-signed") + " | grep -qx installed")
     if a.firmware != "bios":
@@ -249,7 +282,11 @@ try:
     guest("Flathub is off until the user turns it on", "test -z \"$(flatpak remotes --system)\"")
     c, o = vm.user("nex doctor", name="next", timeout=150)
     check("nex doctor reports no failures", c in (0, 1) and "firewall" in o.lower(), o)
-    vm.sh("systemctl --no-block reboot")
+    if a.dualboot:
+        start_windows()
+        vm.qmp("system_reset")
+    else:
+        vm.sh("systemctl --no-block reboot")
     time.sleep(20)
     if a.encrypt:
         unlock()
