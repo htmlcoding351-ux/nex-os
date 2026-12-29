@@ -25,3 +25,7 @@ desktops/xfce/taskbar/pill.xml /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xm
 desktops/xfce/taskbar/pill.css /etc/skel/.config/gtk-3.0/nex-taskbar.css
 desktops/xfce/taskbar/gtk.css /etc/skel/.config/gtk-3.0/gtk.css
 desktops/xfce/taskbar/default /etc/skel/.config/nex/taskbar
+desktops/xfce/taskbar/blur /usr/lib/nex/blur 755
+desktops/xfce/taskbar/picom.conf /usr/share/nex/taskbar/picom.conf
+apps/quick/nex-quick /usr/bin/nex-quick 755
+apps/quick/nex-quick.desktop /usr/share/applications/nex-quick.desktop

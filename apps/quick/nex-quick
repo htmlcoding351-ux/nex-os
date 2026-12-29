@@ -1,0 +1,286 @@
+#!/usr/bin/python3 -I
+"""NEX Quick Settings: Wi-Fi, Bluetooth, sound, brightness, battery and power.
+
+A small window next to the taskbar. Opening it again, Escape or a click
+elsewhere closes it. It needs no administrator rights.
+"""
+import glob
+import os
+import signal
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexui  # noqa: E402
+from nexui import Gdk, GLib, Gtk, _, label  # noqa: E402
+import gi  # noqa: E402
+gi.require_version("GdkX11", "3.0")
+from gi.repository import GdkX11, Gio, Pango  # noqa: E402
+
+CSS = b"""
+window.nex-quick { background-color: #0F151D; border: 1px solid alpha(#00E5FF, .3); }
+.nex-quick .tile { padding: 10px 12px; border-radius: 12px; background: #18212C; border: 1px solid transparent; color: #E5E7EB; }
+.nex-quick .tile:checked { background: alpha(#00E5FF, .2); border-color: #00E5FF; }
+.nex-quick .tile:disabled { opacity: .5; }
+.nex-quick .small { font-size: 85%; color: #A3AFBD; }
+"""
+
+
+def run(*argv, timeout=5):
+    """Output of a command, or None when it is missing or fails."""
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def read(path):
+    try:
+        return Path(path).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def wifi():
+    devices = [d.split(":", 3) for d in (run("nmcli", "-t", "-f", "TYPE,STATE,DEVICE,CONNECTION", "device") or "").splitlines()]
+    mine = [d for d in devices if d[0] == "wifi" and len(d) == 4]
+    if not mine:
+        return None
+    on = run("nmcli", "radio", "wifi") == "enabled"
+    name = next((d[3].replace("\\:", ":") for d in mine if d[1] == "connected"), "")
+    return on, name or (_("Not connected") if on else _("Off"))
+
+
+def bluetooth():
+    if not glob.glob("/sys/class/bluetooth/hci*"):
+        return None
+    on = "Powered: yes" in (run("bluetoothctl", "show") or "")
+    return on, _("On") if on else _("Off")
+
+
+def volume():
+    words = (run("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@") or "").split()
+    if len(words) < 2:
+        return None
+    return min(100, round(float(words[1]) * 100)), "[MUTED]" in words
+
+
+def backlight():
+    # The firmware's own interface is the most reliable one, then the driver's.
+    found = [d for kind in ("firmware", "platform", "raw") for d in sorted(glob.glob("/sys/class/backlight/*")) if read(d + "/type") == kind]
+    top = int(read(found[0] + "/max_brightness") or 0) if found else 0
+    if not top:
+        return None
+    return os.path.basename(found[0]), top, round(int(read(found[0] + "/brightness") or 0) * 100 / top)
+
+
+def battery():
+    for d in sorted(glob.glob("/sys/class/power_supply/*")):
+        if read(d + "/type") == "Battery" and read(d + "/scope") != "Device" and read(d + "/capacity"):
+            state = {"Charging": _("charging"), "Full": _("full"), "Discharging": _("on battery")}.get(read(d + "/status"), _("plugged in"))
+            return f"{_('Battery')} {read(d + '/capacity')}%, {state}"
+    return None
+
+
+def state():
+    return {"wifi": wifi(), "bluetooth": bluetooth(), "volume": volume(), "backlight": backlight(), "battery": battery(),
+            "quiet": run("xfconf-query", "-c", "xfce4-notifyd", "-p", "/do-not-disturb") == "true",
+            "performance": run("nex-settings", "get", "performance_mode") == "true"}
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=_("Quick Settings"), decorated=False, resizable=False,
+                         skip_taskbar_hint=True, skip_pager_hint=True, type_hint=Gdk.WindowTypeHint.DIALOG)
+        self.get_style_context().add_class("nex-quick")
+        self.set_keep_above(True)
+        self.loading, self.waiting, self.light, self.was_active = True, {}, None, False
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=16)
+        self.add(box)
+        grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
+        self.tiles = {}
+        for i, (key, icon, name, action) in enumerate((
+                ("wifi", "network-wireless-symbolic", "Wi-Fi", self.set_wifi),
+                ("bluetooth", "bluetooth-active-symbolic", "Bluetooth", self.set_bluetooth),
+                ("quiet", "notifications-disabled-symbolic", _("Do not disturb"), self.set_quiet),
+                ("performance", "power-profile-performance-symbolic", _("Performance mode"), self.set_performance))):
+            grid.attach(self.tile(key, icon, name, action), i % 2, i // 2, 1, 1)
+        box.add(grid)
+        self.sound = self.slider(box, "audio-volume-high-symbolic", _("Volume"), 0, self.set_volume)
+        self.bright = self.slider(box, "display-brightness-symbolic", _("Brightness"), 5, self.set_brightness)
+        foot = Gtk.Box(spacing=6)
+        self.power = label("", "small")
+        foot.pack_start(self.power, True, True, 0)
+        for icon, name, argv in (("emblem-system-symbolic", _("Settings"), ["xfce4-settings-manager"]),
+                                 ("system-lock-screen-symbolic", _("Lock the screen"), ["xflock4"]),
+                                 ("system-shutdown-symbolic", _("Log out or shut down"), ["xfce4-session-logout"])):
+            b = Gtk.Button.new_from_icon_name(icon, Gtk.IconSize.MENU)
+            b.set_tooltip_text(name)
+            b.get_accessible().set_name(name)
+            b.connect("clicked", lambda _w, a=argv: self.open(a))
+            foot.add(b)
+        box.add(foot)
+        box.show_all()
+        self.sound.row.hide()
+        self.bright.row.hide()
+        self.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and self.destroy())
+        self.connect("notify::is-active", self.on_active)
+        self.connect("size-allocate", lambda *_a: self.place())
+        self.connect("destroy", self.on_destroy)
+        self.timer = GLib.timeout_add_seconds(3, self.refresh)
+        self.refresh()
+
+    def tile(self, key, icon, name, action):
+        b = Gtk.ToggleButton()
+        b.get_style_context().add_class("tile")
+        row, text = Gtk.Box(spacing=10), Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        row.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+        b.detail = Gtk.Label(label="…", xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=16)
+        b.detail.get_style_context().add_class("small")
+        text.add(Gtk.Label(label=name, xalign=0))
+        text.add(b.detail)
+        row.add(text)
+        b.add(row)
+        b.connect("toggled", lambda w: self.loading or action(w.get_active()))
+        self.tiles[key] = b
+        return b
+
+    def slider(self, box, icon, name, low, action):
+        s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, 100, 1)
+        s.set_value_pos(Gtk.PositionType.RIGHT)
+        s.set_size_request(250, -1)
+        s.set_tooltip_text(name)
+        s.get_accessible().set_name(name)
+        s.row = Gtk.Box(spacing=10)
+        s.row.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+        s.row.pack_start(s, True, True, 0)
+        s.connect("value-changed", lambda w: self.loading or self.later(name, action, int(w.get_value())))
+        box.add(s.row)
+        return s
+
+    def later(self, key, action, value):
+        """While a slider moves, only the last position counts."""
+        if key in self.waiting:
+            GLib.source_remove(self.waiting[key])
+
+        def go():
+            del self.waiting[key]
+            action(value)
+            return False
+        self.waiting[key] = GLib.timeout_add(60, go)
+
+    def place(self):
+        """In the corner nearest to the taskbar's clock."""
+        screen = self.get_display().get_primary_monitor() or self.get_display().get_monitor(0)
+        area, full = screen.get_workarea(), screen.get_geometry()
+        w, h = self.get_size()
+        top = area.y > full.y and area.y + area.height >= full.y + full.height
+        top = top or run_layout() in ("dual", "classic")
+        self.move(area.x + area.width - w - 12, area.y + 12 if top else area.y + area.height - h - 12)
+
+    def on_active(self, *_args):
+        if self.is_active():
+            self.was_active = True
+        elif self.was_active:
+            self.destroy()
+
+    def on_destroy(self, *_args):
+        GLib.source_remove(self.timer)
+        Gio.Application.get_default().quit()
+
+    def open(self, argv):
+        subprocess.Popen(argv, start_new_session=True)
+        self.destroy()
+
+    def background(self, *commands):
+        def work():
+            for c in commands:
+                run(*c, timeout=15)
+            GLib.idle_add(self.refresh)
+        threading.Thread(target=work, daemon=True).start()
+
+    def set_wifi(self, on):
+        self.background(["nmcli", "radio", "wifi", "on" if on else "off"])
+
+    def set_bluetooth(self, on):
+        self.background(*([["rfkill", "unblock", "bluetooth"]] if on else []), ["bluetoothctl", "power", "on" if on else "off"])
+
+    def set_quiet(self, on):
+        self.background(["xfconf-query", "-c", "xfce4-notifyd", "-p", "/do-not-disturb", "-n", "-t", "bool", "-s", str(on).lower()])
+
+    def set_performance(self, on):
+        self.background(["nex-settings", "set", "performance_mode", "on" if on else "off"])
+
+    def set_volume(self, value):
+        self.background(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"], ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{value}%"])
+
+    def set_brightness(self, value):
+        if not self.light:
+            return
+        name, top = self.light
+        try:
+            # systemd-logind lets the person at the screen do this without a password.
+            Gio.bus_get_sync(Gio.BusType.SYSTEM).call_sync(
+                "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", "SetBrightness",
+                GLib.Variant("(ssu)", ("backlight", name, max(1, top * value // 100))), None, Gio.DBusCallFlags.NONE, 2000)
+        except GLib.Error as e:
+            self.power.set_text(e.message)
+
+    def refresh(self):
+        def work():
+            s = state()
+            GLib.idle_add(self.show_state, s)
+        threading.Thread(target=work, daemon=True).start()
+        return True
+
+    def show_state(self, s):
+        if self.waiting or not self.get_window():
+            return False
+        self.loading = True
+        for key in ("wifi", "bluetooth"):
+            t, found = self.tiles[key], s[key]
+            t.set_sensitive(found is not None)
+            t.set_active(bool(found and found[0]))
+            t.detail.set_text(found[1] if found else _("Not available"))
+        for key in ("quiet", "performance"):
+            self.tiles[key].set_active(s[key])
+            self.tiles[key].detail.set_text(_("On") if s[key] else _("Off"))
+        self.sound.row.set_visible(s["volume"] is not None)
+        if s["volume"]:
+            self.sound.set_value(0 if s["volume"][1] else s["volume"][0])
+        self.bright.row.set_visible(s["backlight"] is not None)
+        if s["backlight"]:
+            self.light = s["backlight"][:2]
+            self.bright.set_value(s["backlight"][2])
+        self.power.set_text(s["battery"] or "")
+        self.loading = False
+        return False
+
+
+def run_layout():
+    return read(Path(GLib.get_user_config_dir()) / "nex/taskbar") or "classic"
+
+
+def activate(app):
+    # The taskbar button opens and closes the window.
+    if app.get_active_window():
+        app.get_active_window().destroy()
+    else:
+        w = Window(app)
+        w.realize()
+        # Ask for the keyboard now, or the window manager may keep it elsewhere.
+        w.present_with_time(GdkX11.x11_get_server_time(w.get_window()))
+
+
+def main():
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    app = Gtk.Application(application_id="org.nexos.QuickSettings")
+    app.connect("startup", lambda _a: nexui.style(CSS))
+    app.connect("activate", activate)
+    return app.run([])
+
+
+sys.exit(main())

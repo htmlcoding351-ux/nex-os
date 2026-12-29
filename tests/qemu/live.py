@@ -78,6 +78,17 @@ try:
         for name in ("dual", "edge", "classic", "pill"):
             c, o = vm.user(f"nex settings taskbar {name} && nex settings taskbar")
             check(f"taskbar {name}", c == 0 and o.strip().endswith(name) and vm.wait_for("pgrep -u nex -x xfce4-panel", 30), o)
+        c, o = vm.user("nex settings blur on")
+        check("blur starts", c == 0 and vm.wait_for("pgrep -u nex -x picom", 30), o)
+        c, o = vm.user("nex settings set performance_mode on")
+        check("performance mode stops the blur", c == 0 and vm.wait_for("! pgrep -u nex -x picom", 20), o)
+        c, o = vm.user("nex settings set performance_mode off && nex settings blur off")
+        check("blur stops", c == 0 and vm.wait_for("! pgrep -u nex -x picom", 20), o)
+        vm.user("setsid -f nex-quick >/dev/null 2>&1")
+        check("quick settings open", vm.wait_for("DISPLAY=:0 XAUTHORITY=$(ls /home/nex/.Xauthority) xdotool search --onlyvisible --class nex-quick", 60))
+        time.sleep(5)
+        vm.shot("quick")
+        vm.user("pkill -f /usr/bin/nex-quick")
         c, o = vm.user("nex gpu")
         check("nex gpu finds the graphics card", c == 0 and "1. " in o and "Driver: " in o, o)
         c, o = vm.user("nex agent status")
@@ -119,7 +130,7 @@ try:
         vm.sh("pkill -x nex-assistant; pkill -x xfce4-terminal")
         opens("welcome window opens", "nex-welcome", '"Welcome to NEX OS"', "welcome")
         vm.sh("pkill -x nex-welcome")
-        env = "/proc/$(pgrep -u nex -x xfce4-panel | head -1)/environ"
+        env = "/proc/$(pgrep -u nex -x xfwm4 | head -1)/environ"
         guest("GTK 4 programs draw without OpenGL", f"tr '\\0' '\\n' < {env} | grep -x GSK_RENDERER=cairo")
         opens("app store opens", "gtk-launch org.gnome.Software", '"gnome-software"', "store", 25)
         check("app store keeps running", vm.sh("pgrep -x gnome-software")[0] == 0)

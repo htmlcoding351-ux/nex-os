@@ -1,0 +1,109 @@
+#!/usr/bin/python3 -I
+"""Blur behind the taskbar, with picom in place of xfwm4's own compositor.
+
+Off by default. When picom stops or cannot start, xfwm4 takes over again, so
+the desktop always has a working compositor.
+"""
+import ctypes
+import math
+import signal
+import subprocess
+import sys
+
+from gi.repository import GLib
+
+CONFIG = "/usr/share/nex/taskbar/picom.conf"
+MARGIN, RADIUS = 5, 23  # as in pill.css
+
+
+def performance():
+    r = subprocess.run(["nex-settings", "get", "performance_mode"], capture_output=True, text=True)
+    return r.stdout.strip() == "true"
+
+
+def compositing(on):
+    subprocess.run(["xfconf-query", "-c", "xfwm4", "-p", "/general/use_compositing", "-n", "-t", "bool", "-s", str(on).lower()])
+
+
+class Rect(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_short), ("y", ctypes.c_short), ("width", ctypes.c_ushort), ("height", ctypes.c_ushort)]
+
+
+def pill(width, height):
+    """The visible part of a rounded taskbar, line by line."""
+    r, rows = min(RADIUS, (height - 2 * MARGIN) / 2), []
+    for y in range(MARGIN, height - MARGIN):
+        off = max(MARGIN + r - y - .5, y + .5 - (height - MARGIN - r), 0)
+        cut = MARGIN + round(r - math.sqrt(max(0, r * r - off * off)))
+        rows.append(Rect(cut, y, max(1, width - 2 * cut), 1))
+    return (Rect * len(rows))(*rows)
+
+
+class Shapes:
+    """Gives every rounded taskbar window its shape, so the blur follows it."""
+
+    def __init__(self, rounded):
+        self.x, self.ext = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXext.so.6")
+        self.x.XOpenDisplay.restype = ctypes.c_void_p
+        # A taskbar can close at any moment; that must not end this program.
+        self.ignore = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(lambda _d, _e: 0)
+        self.x.XSetErrorHandler(self.ignore)
+        self.display = ctypes.c_void_p(self.x.XOpenDisplay(None))
+        if not self.display:
+            sys.exit("blur: no X display")
+        self.rounded, self.done = rounded, {}
+
+    def shaped(self, xid):
+        """A restarted taskbar can get the same window number, without the shape."""
+        a, n = [ctypes.c_int() for _ in range(6)], [ctypes.c_uint() for _ in range(4)]
+        self.ext.XShapeQueryExtents(self.display, ctypes.c_ulong(xid), *map(ctypes.byref, (*a[:3], *n[:2], *a[3:], *n[2:])))
+        return bool(a[0].value)
+
+    def panels(self):
+        out = subprocess.run(["xdotool", "search", "--onlyvisible", "--classname", "^xfce4-panel$"], capture_output=True, text=True).stdout
+        for xid in map(int, out.split()):
+            root, x, y, w, h, border, depth = ctypes.c_ulong(), *(ctypes.c_int() for _ in range(2)), *(ctypes.c_uint() for _ in range(4))
+            if self.x.XGetGeometry(self.display, ctypes.c_ulong(xid), *map(ctypes.byref, (root, x, y, w, h, border, depth))):
+                yield xid, (w.value, h.value)
+
+    def update(self):
+        for xid, size in self.panels():
+            if self.rounded and size[1] > 2 * MARGIN + 10 and (self.done.get(xid) != size or not self.shaped(xid)):
+                rows = pill(*size)
+                self.ext.XShapeCombineRectangles(self.display, ctypes.c_ulong(xid), 0, 0, 0, rows, len(rows), 0, 0)
+                self.done[xid] = size
+        self.x.XSync(self.display, 0)
+        return True
+
+    def clear(self):
+        for xid in self.done:
+            self.ext.XShapeCombineMask(self.display, ctypes.c_ulong(xid), 0, 0, 0, ctypes.c_ulong(0), 0)
+        self.x.XSync(self.display, 0)
+
+
+def main(layout):
+    shapes, loop = Shapes(layout in ("pill", "dual")), GLib.MainLoop()
+    compositing(False)
+    picom = subprocess.Popen(["picom", "--config", CONFIG])
+    failed = []
+
+    def ended(_pid, _status):
+        failed.append(True)
+        loop.quit()
+
+    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, picom.pid, ended)
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, s, loop.quit)
+    shapes.update()
+    GLib.timeout_add_seconds(2, shapes.update)
+    try:
+        loop.run()
+    finally:
+        if not failed:
+            picom.terminate()
+        shapes.clear()
+        compositing(not performance())
+    return 1 if failed else 0
+
+
+sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "pill"))

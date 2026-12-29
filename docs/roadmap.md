@@ -30,12 +30,13 @@ Pengguna memilih salah satu layout di NEX Welcome atau `nex settings`:
 
 | Layout | Bentuk |
 | --- | --- |
-| Floating Pill (default) | Satu bar melayang di bawah, sudut membulat, sembunyi saat jendela dimaksimalkan |
+| Floating Pill (default) | Satu bar melayang di bawah, sudut membulat |
 | Dual-Bar Split | Panel tipis di atas untuk status, dock di bawah untuk aplikasi (mirip 0.4) |
-| Edge-to-Edge Minimal | Menempel penuh di bawah atau di sisi kiri |
+| Edge-to-Edge Minimal | Menempel penuh di bawah |
 
 - Tombol menu memakai logo NEX dengan gradasi, di ujung kiri.
 - Aplikasi aktif ditandai garis tipis berwarna aksen; aplikasi yang di-minimize ditandai titik.
-- Latar transparan 70–80% dengan blur. xfwm4 tidak punya blur, jadi perlu compositor lain; dampaknya ke laptop lama harus diukur dulu, dan mode performa mematikannya.
+- Latar transparan 70–80% dengan blur. xfwm4 tidak punya blur, jadi picom (XRender) menggantikannya selama blur menyala. Blur mati secara bawaan, dan mode performa mematikannya.
 - Quick Settings: Wi-Fi, Bluetooth, suara, baterai, dan kecerahan dalam satu kapsul di kanan.
+- GPU: `nex gpu` menampilkan GPU, menjalankan aplikasi di GPU yang lebih kencang, memasang driver NVIDIA dari Debian, dan mengizinkan eGPU Thunderbolt. Belum diuji di GPU fisik.
 - Penunjuk workspace berupa titik atau angka di sebelah tombol menu.

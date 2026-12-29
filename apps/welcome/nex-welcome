@@ -205,16 +205,20 @@ class Window(Gtk.ApplicationWindow):
                 r = Gtk.RadioButton.new_with_label_from_widget(group, name)
                 group = group or r
                 r.set_active(code == current)
-                r.connect("toggled", lambda w, c=code: w.get_active() and self.taskbar(c))
+                r.connect("toggled", lambda w, c=code: w.get_active() and self.run_setting("taskbar", c))
                 row.add(r)
             box.add(row)
+            blur = Gtk.CheckButton(label=_("Blur behind the taskbar, for faster computers"))
+            blur.set_active(settings("blur")[1] == "on")
+            blur.connect("toggled", lambda w: self.run_setting("blur", "on" if w.get_active() else "off"))
+            box.add(blur)
         perf = Gtk.CheckButton(label=_("Performance mode: no visual effects, for older computers"))
         perf.set_active(settings("get", "performance_mode")[1] == "true")
         perf.connect("toggled", lambda w: self.change("performance_mode", "on" if w.get_active() else "off"))
         box.add(perf)
 
-    def taskbar(self, name):
-        ok, text = settings("taskbar", name)
+    def run_setting(self, *args):
+        ok, text = settings(*args)
         if not ok:
             self.problem(text)
 

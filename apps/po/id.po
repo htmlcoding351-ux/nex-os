@@ -248,3 +248,57 @@ msgstr "Taskbar"
 
 msgid "Classic with dock"
 msgstr "Klasik dengan dock"
+
+msgid "Quick Settings"
+msgstr "Pengaturan Cepat"
+
+msgid "Not connected"
+msgstr "Tidak terhubung"
+
+msgid "Off"
+msgstr "Mati"
+
+msgid "On"
+msgstr "Menyala"
+
+msgid "charging"
+msgstr "sedang diisi"
+
+msgid "full"
+msgstr "penuh"
+
+msgid "on battery"
+msgstr "memakai baterai"
+
+msgid "plugged in"
+msgstr "tersambung listrik"
+
+msgid "Battery"
+msgstr "Baterai"
+
+msgid "Do not disturb"
+msgstr "Jangan ganggu"
+
+msgid "Performance mode"
+msgstr "Mode performa"
+
+msgid "Volume"
+msgstr "Suara"
+
+msgid "Brightness"
+msgstr "Kecerahan"
+
+msgid "Settings"
+msgstr "Pengaturan"
+
+msgid "Lock the screen"
+msgstr "Kunci layar"
+
+msgid "Log out or shut down"
+msgstr "Keluar atau matikan"
+
+msgid "Not available"
+msgstr "Tidak tersedia"
+
+msgid "Blur behind the taskbar, for faster computers"
+msgstr "Blur di belakang taskbar, untuk komputer yang cukup kencang"

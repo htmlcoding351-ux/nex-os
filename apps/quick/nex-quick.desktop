@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Quick Settings
+Name[id]=Pengaturan Cepat
+Comment=Wi-Fi, Bluetooth, sound, brightness and battery
+Comment[id]=Wi-Fi, Bluetooth, suara, kecerahan, dan baterai
+Exec=nex-quick
+Icon=preferences-system-symbolic
+Categories=System;
+Keywords=wifi;bluetooth;volume;brightness;battery;kecerahan;baterai;

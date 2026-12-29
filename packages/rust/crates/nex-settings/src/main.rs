@@ -23,10 +23,13 @@ enum Cmd {
     TogglePerformance,
     /// Show or change the taskbar: pill, dual, edge or classic
     Taskbar { name: Option<String> },
+    /// Show or change the blur behind the taskbar: on or off
+    Blur { state: Option<String> },
     /// Apply the stored settings to the running desktop
     Apply,
 }
 
+const TASKBAR: &str = "/usr/lib/nex/taskbar";
 const WALLPAPER_DIR: &str = "/usr/share/backgrounds/nex";
 
 /// The smallest shipped height that still covers the screen.
@@ -77,7 +80,15 @@ fn xfconf(channel: &str, prop: &str, kind: &str, value: &str) -> Result<()> {
 
 fn apply_xfce(s: &Settings, wall: &str) -> Result<()> {
     let light = s.variant == "light";
-    xfconf("xfwm4", "/general/use_compositing", "bool", if s.performance_mode { "false" } else { "true" })?;
+    // With the blur on, picom draws the windows instead of xfwm4.
+    let blur = !s.performance_mode && Settings::path().with_file_name("taskbar-blur").exists();
+    if s.performance_mode {
+        sync_blur()?;
+    }
+    xfconf("xfwm4", "/general/use_compositing", "bool", if s.performance_mode || blur { "false" } else { "true" })?;
+    if blur {
+        sync_blur()?;
+    }
     xfconf("xsettings", "/Gtk/EnableAnimations", "bool", if s.performance_mode { "false" } else { "true" })?;
     xfconf("xsettings", "/Net/ThemeName", "string", if light { "Adwaita" } else { "NEX-Cyber" })?;
     xfconf("xsettings", "/Net/IconThemeName", "string", if light { "Papirus-Light" } else { "NEX-Cyber" })?;
@@ -105,6 +116,14 @@ fn apply_xfce(s: &Settings, wall: &str) -> Result<()> {
         xfconf("xfce4-desktop", &p.replace("/last-image", "/image-style"), "int", "5")?;
     }
     Ok(())
+}
+
+fn sync_blur() -> Result<()> {
+    if !Path::new(TASKBAR).exists() {
+        return Ok(());
+    }
+    let done = std::process::Command::new(TASKBAR).arg("--sync").status().context("cannot start the taskbar tool")?;
+    if done.success() { Ok(()) } else { bail!("the blur could not be changed") }
 }
 
 fn gset(schema: &str, key: &str, value: &str) -> Result<()> {
@@ -143,6 +162,12 @@ fn apply(s: &Settings) -> Result<()> {
     }
 }
 
+/// Becomes the taskbar tool; returns only when that fails.
+fn taskbar(args: Vec<String>) -> Result<()> {
+    use std::os::unix::process::CommandExt;
+    Err(std::process::Command::new(TASKBAR).args(args).exec()).context("the taskbar can only be changed on the XFCE desktop")
+}
+
 fn main() -> Result<()> {
     nex_common::logging::init("nex-settings", false);
     let path = Settings::path();
@@ -171,9 +196,10 @@ fn main() -> Result<()> {
             apply(&s).context("saved, but not applied")?;
         }
         Cmd::Taskbar { name } => {
-            use std::os::unix::process::CommandExt;
-            // exec only returns on failure
-            return Err(std::process::Command::new("/usr/lib/nex/taskbar").args(name).exec()).context("the taskbar can only be changed on the XFCE desktop");
+            return taskbar(name.into_iter().collect());
+        }
+        Cmd::Blur { state } => {
+            return taskbar(std::iter::once("--blur".to_string()).chain(state).collect());
         }
         Cmd::Apply => apply(&s)?,
     }
