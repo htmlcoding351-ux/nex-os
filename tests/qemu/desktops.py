@@ -9,18 +9,16 @@ that folder instead of the published update source.
 """
 import base64
 import os
-import http.server
 import subprocess
 import sys
 import textwrap
-import threading
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 # The emulated AVX of QEMU without KVM crashes Mesa's software renderer.
 os.environ.setdefault("NEX_CPU", "Nehalem")
-from vm import VM  # noqa: E402
+from vm import VM, serve  # noqa: E402
 
 base, nvram, desktop = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), sys.argv[3]
 SHELL = {"mate": "mate-panel", "cinnamon": "cinnamon", "kde": "plasmashell", "gnome": "gnome-shell"}[desktop]
@@ -42,22 +40,6 @@ def check(label, ok, detail=""):
     fails += not ok
     print(f"{'ok  ' if ok else 'FAIL'} {label}{': ' + str(detail).strip()[-600:] if detail and not ok else ''}", flush=True)
     return ok
-
-
-def serve(folder):
-    """Offer a folder of packages to the test machine only; returns the APT source."""
-    with open(f"{folder}/Packages", "w") as f:
-        subprocess.run(["dpkg-scanpackages", "--multiversion", "."], cwd=folder, stdout=f, stderr=subprocess.DEVNULL, check=True)
-
-    class Handler(http.server.SimpleHTTPRequestHandler):
-        def __init__(self, *args):
-            super().__init__(*args, directory=folder)
-
-        def log_message(self, *args):
-            pass
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return f"deb [trusted=yes] http://10.0.2.2:{server.server_port} ./"
 
 
 source = serve(os.environ["NEX_PACKAGES"]) if os.environ.get("NEX_PACKAGES") else ""

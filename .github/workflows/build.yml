@@ -72,6 +72,7 @@ jobs:
           - {name: install-secure-boot, run: install secure}
           - {name: dualboot-bios, run: install bios --dualboot}
           - {name: dualboot-uefi, run: install uefi --dualboot}
+          - {name: update, run: install uefi, then: update, from: latest}
           - {name: desktop-mate, run: install uefi, then: desktop mate}
           - {name: desktop-cinnamon, run: install uefi, then: desktop cinnamon}
           - {name: desktop-kde, run: install uefi, then: desktop kde}
@@ -82,6 +83,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: iso, path: output}
       - run: sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf python3-pil grub-efi-amd64-bin dpkg-dev && sudo chmod 666 /dev/kvm
+      - name: Get the release that people have now
+        if: matrix.from
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir old && gh release download --pattern '*.iso' --dir old
+          echo "NEX_ISO=$(ls "$PWD"/old/*.iso)" >> "$GITHUB_ENV"
       - run: PATH=/usr/bin:$PATH scripts/test-qemu.sh ${{ matrix.run }}
       - if: matrix.then
         run: PATH=/usr/bin:$PATH scripts/test-qemu.sh ${{ matrix.then }}
