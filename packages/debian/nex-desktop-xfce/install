@@ -29,3 +29,4 @@ desktops/xfce/taskbar/blur /usr/lib/nex/blur 755
 desktops/xfce/taskbar/picom.conf /usr/share/nex/taskbar/picom.conf
 apps/quick/nex-quick /usr/bin/nex-quick 755
 apps/quick/nex-quick.desktop /usr/share/applications/nex-quick.desktop
+branding/wallpapers/nex-cyber-core/nex-cyber-core-dark-1920x1080.png /usr/share/backgrounds/xfce/xfce-x.svg

@@ -80,22 +80,7 @@ fn xfconf(channel: &str, prop: &str, kind: &str, value: &str) -> Result<()> {
 
 fn apply_xfce(s: &Settings, wall: &str) -> Result<()> {
     let light = s.variant == "light";
-    // With the blur on, picom draws the windows instead of xfwm4.
-    let blur = !s.performance_mode && Settings::path().with_file_name("taskbar-blur").exists();
-    if s.performance_mode {
-        sync_blur()?;
-    }
-    xfconf("xfwm4", "/general/use_compositing", "bool", if s.performance_mode || blur { "false" } else { "true" })?;
-    if blur {
-        sync_blur()?;
-    }
-    xfconf("xsettings", "/Gtk/EnableAnimations", "bool", if s.performance_mode { "false" } else { "true" })?;
-    xfconf("xsettings", "/Net/ThemeName", "string", if light { "Adwaita" } else { "NEX-Cyber" })?;
-    xfconf("xsettings", "/Net/IconThemeName", "string", if light { "Papirus-Light" } else { "NEX-Cyber" })?;
-    xfconf("xfwm4", "/general/theme", "string", if light { "Default" } else { "NEX-Cyber" })?;
-    // Firefox and other portal users take light or dark from here.
-    gset("org.gnome.desktop.interface", "color-scheme", if light { "prefer-light" } else { "prefer-dark" })?;
-    xfconf("xsettings", "/Gdk/WindowScalingFactor", "int", &s.scale.to_string())?;
+    // The wallpaper is first: it is what people see, and a later step can be slow or fail.
     let mut props: Vec<String> = run("xfconf-query", &["-c", "xfce4-desktop", "-l"])
         .unwrap_or_default()
         .lines()
@@ -115,6 +100,22 @@ fn apply_xfce(s: &Settings, wall: &str) -> Result<()> {
         // 5 = zoomed: fills the screen without changing the aspect ratio
         xfconf("xfce4-desktop", &p.replace("/last-image", "/image-style"), "int", "5")?;
     }
+    // With the blur on, picom draws the windows instead of xfwm4.
+    let blur = !s.performance_mode && Settings::path().with_file_name("taskbar-blur").exists();
+    if s.performance_mode {
+        sync_blur()?;
+    }
+    xfconf("xfwm4", "/general/use_compositing", "bool", if s.performance_mode || blur { "false" } else { "true" })?;
+    if blur {
+        sync_blur()?;
+    }
+    xfconf("xsettings", "/Gtk/EnableAnimations", "bool", if s.performance_mode { "false" } else { "true" })?;
+    xfconf("xsettings", "/Net/ThemeName", "string", if light { "Adwaita" } else { "NEX-Cyber" })?;
+    xfconf("xsettings", "/Net/IconThemeName", "string", if light { "Papirus-Light" } else { "NEX-Cyber" })?;
+    xfconf("xfwm4", "/general/theme", "string", if light { "Default" } else { "NEX-Cyber" })?;
+    xfconf("xsettings", "/Gdk/WindowScalingFactor", "int", &s.scale.to_string())?;
+    // Firefox and other portal users take light or dark from here.
+    gset("org.gnome.desktop.interface", "color-scheme", if light { "prefer-light" } else { "prefer-dark" })?;
     Ok(())
 }
 

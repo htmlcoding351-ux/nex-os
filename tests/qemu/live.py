@@ -64,7 +64,8 @@ try:
         # "nex-settings apply" runs at login, after the panel is up.
         vm.wait_for("runuser -u nex -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus xfconf-query -c xfce4-desktop -l | grep -q last-image", 240)
         c, o = vm.user("xfconf-query -c xsettings -p /Net/ThemeName; xfconf-query -c xfwm4 -p /general/theme; xfconf-query -c xfce4-desktop -lv | grep last-image")
-        check("NEX theme and wallpaper", o.count("NEX-Cyber") == 2 and "nex-cyber-core-dark" in o, o)
+        if not check("NEX theme and wallpaper", o.count("NEX-Cyber") == 2 and "nex-cyber-core-dark" in o, o):
+            print(vm.sh("uptime; tail -n 30 /home/nex/.xsession-errors; ps -u nex -o etimes,args | tail -n 40")[1])
         c, o = vm.user("wpctl status | sed -n '/Audio/,/Video/p' | grep -i -m3 'audio\\|analog'")
         check("sound device", c == 0 and "nalog" in o, o)
         for tool in ("nex-fetch", "nex-hwinfo --json | python3 -m json.tool >/dev/null", "nex settings list", "nex agent status"):
