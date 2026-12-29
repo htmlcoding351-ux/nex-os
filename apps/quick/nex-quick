@@ -206,7 +206,7 @@ class Window(Gtk.ApplicationWindow):
         self.background(["nmcli", "radio", "wifi", "on" if on else "off"])
 
     def set_bluetooth(self, on):
-        self.background(*([["rfkill", "unblock", "bluetooth"]] if on else []), ["bluetoothctl", "power", "on" if on else "off"])
+        self.background(*([["/usr/sbin/rfkill", "unblock", "bluetooth"]] if on else []), ["bluetoothctl", "power", "on" if on else "off"])
 
     def set_quiet(self, on):
         self.background(["xfconf-query", "-c", "xfce4-notifyd", "-p", "/do-not-disturb", "-n", "-t", "bool", "-s", str(on).lower()])

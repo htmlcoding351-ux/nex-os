@@ -320,3 +320,111 @@ msgstr "Mulai ulang"
 
 msgid "Shut down"
 msgstr "Matikan"
+
+msgid "Is the picture sharp, and does it fill the screen?"
+msgstr "Apakah gambarnya tajam dan memenuhi layar?"
+
+msgid "Screen"
+msgstr "Layar"
+
+msgid "Can you connect to your Wi-Fi and open a website?"
+msgstr "Bisa tersambung ke Wi-Fi dan membuka situs web?"
+
+msgid "Can you connect a Bluetooth device?"
+msgstr "Bisa menyambungkan perangkat Bluetooth?"
+
+msgid "Sound"
+msgstr "Suara"
+
+msgid "Play a sound"
+msgstr "Putar suara"
+
+msgid "Did you hear a tone on the left, then on the right?"
+msgstr "Terdengar nada di kiri, lalu di kanan?"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Record 4 seconds"
+msgstr "Rekam 4 detik"
+
+msgid "Say something. Did you hear your own voice afterwards?"
+msgstr "Ucapkan sesuatu. Setelah itu, apakah suaramu terdengar?"
+
+msgid "Camera"
+msgstr "Kamera"
+
+msgid "Open the camera"
+msgstr "Buka kamera"
+
+msgid "Do you see yourself?"
+msgstr "Apakah kamu terlihat?"
+
+msgid "Change the brightness"
+msgstr "Ubah kecerahan"
+
+msgid "Did the screen become darker, then brighter?"
+msgstr "Apakah layar menjadi redup, lalu terang?"
+
+msgid "Do tapping and scrolling with two fingers work?"
+msgstr "Apakah ketuk dan gulir dengan dua jari berfungsi?"
+
+msgid "Fn keys"
+msgstr "Tombol Fn"
+
+msgid "Do the volume and brightness keys work?"
+msgstr "Apakah tombol volume dan kecerahan berfungsi?"
+
+msgid "Is the battery level shown in the taskbar right?"
+msgstr "Apakah sisa baterai di taskbar benar?"
+
+msgid "Sleep"
+msgstr "Tidur (suspend)"
+
+msgid "Sleep now"
+msgstr "Tidurkan sekarang"
+
+msgid "Wake the computer with the power button. Is everything back, also Wi-Fi?"
+msgstr "Bangunkan komputer dengan tombol daya. Apakah semuanya kembali normal, termasuk Wi-Fi?"
+
+msgid "The computer did not go to sleep."
+msgstr "Komputer tidak masuk mode tidur."
+
+msgid "Does NEX OS work on this laptop?"
+msgstr "Apakah NEX OS jalan di laptop ini?"
+
+msgid "Try each part and answer. You can skip parts. The report has no names, passwords or serial numbers, and is not sent by itself."
+msgstr "Coba tiap bagian lalu jawab. Boleh dilewati. Laporannya tidak memuat nama, kata sandi, atau nomor seri, dan tidak dikirim otomatis."
+
+msgid "Copy the report"
+msgstr "Salin laporan"
+
+msgid "Save the report"
+msgstr "Simpan laporan"
+
+msgid "Not found. If this computer has it, answer No."
+msgstr "Tidak ditemukan. Kalau komputer ini punya, jawab Tidak."
+
+msgid "No"
+msgstr "Tidak"
+
+msgid "Yes"
+msgstr "Ya"
+
+msgid "The test failed: {}"
+msgstr "Tes gagal: {}"
+
+msgid "Works"
+msgstr "Berfungsi"
+
+msgid "Does not work"
+msgstr "Tidak berfungsi"
+
+msgid "{} of {} answered"
+msgstr "{} dari {} dijawab"
+
+msgid "Copied. Paste it in a message or on GitHub."
+msgstr "Tersalin. Tempel di pesan atau di GitHub."
+
+msgid "Saved: {}"
+msgstr "Tersimpan: {}"

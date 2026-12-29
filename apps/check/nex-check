@@ -1,0 +1,339 @@
+#!/usr/bin/python3 -I
+"""NEX Laptop Check: try the hardware of this computer and write a report.
+
+Every part is tested by the person at the screen, because only they can hear a
+sound or see a picture. The report has no serial numbers, network names,
+addresses or user names, and nothing is sent anywhere by itself.
+"""
+import array
+import glob
+import math
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import wave
+from pathlib import Path
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexui  # noqa: E402
+from nexui import Gdk, GLib, Gtk, _, label  # noqa: E402
+from gi.repository import Gio  # noqa: E402
+
+SYS, PROC, DEV = "/sys", "/proc", "/dev"
+CSS = b"""
+.nex-row { padding: 12px 16px; border-radius: 12px; background: #131A23; }
+.nex-title { font-size: 150%; font-weight: 700; }
+.nex-name { font-weight: 700; }
+.nex-dim { color: #A3AFBD; }
+.nex-good { color: #00FFA3; } .nex-bad { color: #FF6B6B; }
+"""
+GOOD, BAD, NONE = "works", "does not work", "not in this computer"
+
+
+def N_(text):  # marks text that is translated where it is shown
+    return text
+
+
+def run(*argv, timeout=8):
+    """Output of a command, or an empty text when it is missing or fails."""
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def read(path):
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def driver(device):
+    link = os.path.join(device, "device/driver")
+    return os.path.basename(os.path.realpath(link)) if os.path.exists(link) else "unknown driver"
+
+
+# ---- What this computer has. Each function returns a short text, or "" when the part is missing.
+def find_wifi():
+    cards = [d for d in sorted(glob.glob(f"{SYS}/class/net/*")) if os.path.isdir(d + "/wireless") or os.path.isdir(d + "/phy80211")]
+    return ", ".join(driver(d) for d in cards)
+
+
+def find_bluetooth():
+    return ", ".join(driver(d) for d in sorted(glob.glob(f"{SYS}/class/bluetooth/hci?")))
+
+
+def find_sound(kind="p"):
+    """Sound cards that can play (p) or record (c)."""
+    cards = {re.search(r"pcmC(\d+)D", d)[1] for d in glob.glob(f"{DEV}/snd/pcmC*D*{kind}")}
+    return ", ".join(read(f"{PROC}/asound/card{c}/id") or f"card {c}" for c in sorted(cards))
+
+
+def find_camera():
+    # One camera often has several devices; index 0 is the picture.
+    names = [read(d + "/name") for d in sorted(glob.glob(f"{SYS}/class/video4linux/video*")) if read(d + "/index") == "0"]
+    return ", ".join(dict.fromkeys(n for n in names if n))
+
+
+def backlight():
+    found = [d for kind in ("firmware", "platform", "raw") for d in sorted(glob.glob(f"{SYS}/class/backlight/*")) if read(d + "/type") == kind]
+    return found[0] if found and int(read(found[0] + "/max_brightness") or 0) else ""
+
+
+def find_brightness():
+    return os.path.basename(backlight())
+
+
+def find_battery():
+    for d in sorted(glob.glob(f"{SYS}/class/power_supply/*")):
+        if read(d + "/type") == "Battery" and read(d + "/scope") != "Device":
+            now = int(read(d + "/energy_full") or read(d + "/charge_full") or 0)
+            new = int(read(d + "/energy_full_design") or read(d + "/charge_full_design") or 0)
+            return f"{read(d + '/capacity') or '?'}%" + (f", {min(100, now * 100 // new)}% of its original capacity" if now and new else "")
+    return ""
+
+
+def find_touchpad():
+    names = re.findall(r'^N: Name="(.*)"$', read(f"{PROC}/bus/input/devices"), re.M)
+    return ", ".join(n for n in names if re.search(r"touchpad|trackpad|synaptics", n, re.I))
+
+
+def find_graphics():
+    return ", ".join(dict.fromkeys(driver(d) for d in sorted(glob.glob(f"{SYS}/class/drm/card?")))) or "basic graphics"
+
+
+def find_suspend():
+    return "" if "mem" not in read(f"{SYS}/power/state").split() else read(f"{SYS}/power/mem_sleep") or "mem"
+
+
+# ---- Tests that do something
+def tone(path):
+    """Two seconds: first the left side, then the right side."""
+    rate, data = 48000, array.array("h")
+    for i in range(rate * 2):
+        fade = min(1, (i % rate) / 2400, (rate - i % rate) / 2400)
+        v = int(9000 * fade * math.sin(2 * math.pi * (440 if i < rate else 660) * i / rate))
+        data.extend((v, 0) if i < rate else (0, v))
+    if sys.byteorder == "big":
+        data.byteswap()
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(data.tobytes())
+
+
+def try_speaker():
+    with tempfile.TemporaryDirectory() as d:
+        tone(d + "/tone.wav")
+        subprocess.run(["pw-play", d + "/tone.wav"], timeout=10, check=True)
+
+
+def try_microphone():
+    # The recording is played once and then deleted.
+    with tempfile.TemporaryDirectory() as d:
+        p = subprocess.Popen(["pw-record", d + "/voice.wav"])
+        time.sleep(4)
+        p.terminate()
+        p.wait(5)
+        subprocess.run(["pw-play", d + "/voice.wav"], timeout=15, check=True)
+
+
+def try_camera():
+    device = next(d for d in sorted(glob.glob(f"{SYS}/class/video4linux/video*")) if read(d + "/index") == "0")
+    subprocess.Popen(["celluloid", "--new-window", f"av://v4l2:/dev/{os.path.basename(device)}"], start_new_session=True)
+
+
+def set_brightness(name, value):
+    Gio.bus_get_sync(Gio.BusType.SYSTEM).call_sync(
+        "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", "SetBrightness",
+        GLib.Variant("(ssu)", ("backlight", name, value)), None, Gio.DBusCallFlags.NONE, 2000)
+
+
+def try_brightness():
+    d = backlight()
+    top, old = int(read(d + "/max_brightness")), int(read(d + "/brightness"))
+    try:
+        for share in (20, 100):
+            set_brightness(os.path.basename(d), max(1, top * share // 100))
+            time.sleep(1.2)
+    finally:
+        set_brightness(os.path.basename(d), old)
+
+
+def slept():
+    return time.clock_gettime(time.CLOCK_BOOTTIME) - time.clock_gettime(time.CLOCK_MONOTONIC)
+
+
+def try_suspend():
+    before = slept()
+    subprocess.run(["systemctl", "suspend"], timeout=30, check=True)
+    for _i in range(60):
+        time.sleep(1)
+        if slept() - before > 1:
+            return
+    raise RuntimeError(_("The computer did not go to sleep."))
+
+
+# key, name in the report, name on the screen, find, button, test, question
+PARTS = (
+    ("screen", "Screen", N_("Screen"), find_graphics, None, None, N_("Is the picture sharp, and does it fill the screen?")),
+    ("wifi", "Wi-Fi", "Wi-Fi", find_wifi, None, None, N_("Can you connect to your Wi-Fi and open a website?")),
+    ("bluetooth", "Bluetooth", "Bluetooth", find_bluetooth, None, None, N_("Can you connect a Bluetooth device?")),
+    ("speaker", "Sound", N_("Sound"), find_sound, N_("Play a sound"), try_speaker, N_("Did you hear a tone on the left, then on the right?")),
+    ("microphone", "Microphone", N_("Microphone"), lambda: find_sound("c"), N_("Record 4 seconds"), try_microphone, N_("Say something. Did you hear your own voice afterwards?")),
+    ("camera", "Camera", N_("Camera"), find_camera, N_("Open the camera"), try_camera, N_("Do you see yourself?")),
+    ("brightness", "Brightness", N_("Brightness"), find_brightness, N_("Change the brightness"), try_brightness, N_("Did the screen become darker, then brighter?")),
+    ("touchpad", "Touchpad", "Touchpad", find_touchpad, None, None, N_("Do tapping and scrolling with two fingers work?")),
+    ("keys", "Fn keys", N_("Fn keys"), lambda: "any", None, None, N_("Do the volume and brightness keys work?")),
+    ("battery", "Battery", N_("Battery"), find_battery, None, None, N_("Is the battery level shown in the taskbar right?")),
+    ("suspend", "Sleep", N_("Sleep"), find_suspend, N_("Sleep now"), try_suspend, N_("Wake the computer with the power button. Is everything back, also Wi-Fi?")),
+)
+
+
+def system():
+    """The computer in a few lines, without serial numbers."""
+    release = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', read("/etc/os-release"), re.M))
+    dmi = f"{SYS}/class/dmi/id/"
+    model = " ".join(dict.fromkeys(x for x in (read(dmi + "sys_vendor"), read(dmi + "product_name"), read(dmi + "product_version")) if x))
+    cpu = re.search(r"^model name\s*:\s*(.+)$", read(f"{PROC}/cpuinfo"), re.M)
+    memory = re.search(r"^MemTotal:\s*(\d+)", read(f"{PROC}/meminfo"), re.M)
+    pci = [re.sub(r"^\S+ ", "", x) for x in run("lspci").splitlines() if re.search(r"VGA|3D|Display|Network|Ethernet|Audio", x)]
+    lines = [("Computer", model or "unknown"), ("Processor", cpu[1] if cpu else "unknown"),
+             ("Memory", f"{int(memory[1]) / 1048576:.1f} GiB" if memory else "unknown"),
+             ("NEX OS", release.get("PRETTY_NAME", "unknown") + (", live USB" if os.path.isdir("/run/live") else ", installed")),
+             ("Kernel", os.uname().release), ("Firmware", "UEFI" if os.path.isdir(f"{SYS}/firmware/efi") else "BIOS")]
+    return lines + [("Device", p) for p in pci]
+
+
+def report(answers):
+    out = ["NEX Laptop Check", ""] + [f"{k}: {v}" for k, v in system()] + [""]
+    for key, name, _title, find, *_rest in PARTS:
+        found = find()
+        result = answers.get(key) or ("not tested" if found else NONE)
+        out.append(f"{name}: {result}" + (f" ({found})" if found and found != "any" else ""))
+    return "\n".join(out) + "\n"
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="NEX Laptop Check")
+        self.set_icon_name("computer-laptop")
+        self.set_default_size(760, min(720, nexui.free_height(self)))
+        self.answers, self.rows = {}, {}
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(outer)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=24)
+        scroll.add(box)
+        outer.pack_start(scroll, True, True, 0)
+        box.add(label(_("Does NEX OS work on this laptop?"), "nex-title"))
+        box.add(label(_("Try each part and answer. You can skip parts. The report has no names, passwords or serial numbers, and is not sent by itself."), "nex-dim"))
+        for part in PARTS:
+            box.add(self.row(*part))
+        foot = Gtk.Box(spacing=10, margin=16)
+        self.status = label("", "nex-dim")
+        foot.pack_start(self.status, True, True, 0)
+        for text, action in ((_("Copy the report"), self.copy), (_("Save the report"), self.save)):
+            b = Gtk.Button(label=text)
+            b.connect("clicked", action)
+            foot.add(b)
+        outer.add(foot)
+        self.count()
+        self.show_all()
+
+    def row(self, key, _name, title, find, button, test, question):
+        found = find()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.get_style_context().add_class("nex-row")
+        head = Gtk.Box(spacing=10)
+        head.pack_start(label(_(title), "nex-name"), False, False, 0)
+        result = label("")
+        head.pack_end(result, False, False, 0)
+        box.add(head)
+        self.rows[key] = result
+        if not found:
+            box.add(label(_("Not found. If this computer has it, answer No."), "nex-dim"))
+        else:
+            box.add(label(_(question)))
+        line = Gtk.Box(spacing=8)
+        if found and button:
+            b = Gtk.Button(label=_(button))
+            b.connect("clicked", self.start, key, test)
+            line.pack_start(b, False, False, 0)
+        for text, value in ((_("No"), BAD),) + (((_("Yes"), GOOD),) if found else ()):
+            b = Gtk.Button(label=text)
+            b.get_accessible().set_name(f"{_(title)}: {text}")
+            b.connect("clicked", self.answer, key, value)
+            line.pack_end(b, False, False, 0)
+        box.add(line)
+        return box
+
+    def start(self, button, key, test):
+        button.set_sensitive(False)
+
+        def work():
+            problem = ""
+            try:
+                test()
+            except (OSError, subprocess.SubprocessError, RuntimeError, GLib.Error, StopIteration) as e:
+                problem = str(e)
+            GLib.idle_add(done, problem)
+
+        def done(problem):
+            button.set_sensitive(True)
+            if problem:
+                self.answer(None, key, BAD)
+                self.status.set_text(_("The test failed: {}").format(problem[:120]))
+        threading.Thread(target=work, daemon=True).start()
+
+    def answer(self, _button, key, value):
+        self.answers[key] = value
+        r = self.rows[key]
+        r.set_text(_("Works") if value == GOOD else _("Does not work"))
+        for c, on in (("nex-good", value == GOOD), ("nex-bad", value == BAD)):
+            (r.get_style_context().add_class if on else r.get_style_context().remove_class)(c)
+        self.count()
+
+    def count(self):
+        self.status.set_text(_("{} of {} answered").format(len(self.answers), len(PARTS)))
+
+    def copy(self, _button):
+        board = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        board.set_text(report(self.answers), -1)
+        board.store()
+        self.status.set_text(_("Copied. Paste it in a message or on GitHub."))
+
+    def save(self, _button):
+        folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOCUMENTS) or str(Path.home())
+        path = Path(folder) / "nex-laptop-check.txt"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(report(self.answers), encoding="utf-8")
+        except OSError as e:
+            self.status.set_text(str(e))
+            return
+        self.status.set_text(_("Saved: {}").format(path))
+
+
+def main():
+    if sys.argv[1:] == ["--report"]:
+        print(report({}), end="")
+        return 0
+    if os.geteuid() == 0:
+        sys.exit("NEX Laptop Check must not run as root")
+    GLib.set_prgname("nex-check")  # lets the taskbar find the icon
+    app = Gtk.Application(application_id="org.nexos.LaptopCheck")
+    app.connect("startup", lambda _a: nexui.style(CSS))
+    app.connect("activate", lambda a: (a.get_active_window() or Window(a)).present())
+    return app.run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

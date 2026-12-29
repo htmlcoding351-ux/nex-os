@@ -3,3 +3,5 @@ apps/welcome/install-tools /usr/lib/nex/install-tools 755
 apps/welcome/flathub /usr/lib/nex/flathub 755
 apps/welcome/nex-welcome.desktop /usr/share/applications/nex-welcome.desktop
 apps/welcome/nex-welcome-autostart.desktop /etc/xdg/autostart/nex-welcome.desktop
+apps/check/nex-check /usr/bin/nex-check 755
+apps/check/nex-check.desktop /usr/share/applications/nex-check.desktop

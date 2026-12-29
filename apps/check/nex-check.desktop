@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NEX Laptop Check
+Name[id]=Tes Laptop NEX
+Comment=Try Wi-Fi, sound, camera and more, and write a report
+Comment[id]=Coba Wi-Fi, suara, kamera, dan lainnya, lalu buat laporan
+Exec=nex-check
+Icon=computer-laptop
+Categories=System;
+Keywords=hardware;wifi;camera;sound;laptop;tes;kamera;suara;

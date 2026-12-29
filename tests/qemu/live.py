@@ -91,6 +91,8 @@ try:
         time.sleep(5)
         vm.shot("quick")
         vm.user("pkill -f /usr/bin/nex-quick")
+        c, o = vm.user("nex check --report")
+        check("laptop check writes a report", c == 0 and "Computer: " in o and "Wi-Fi: " in o, o)
         c, o = vm.user("nex gpu")
         check("nex gpu finds the graphics card", c == 0 and "1. " in o and "Driver: " in o, o)
         c, o = vm.user("nex agent status")
