@@ -2,6 +2,8 @@ configs/system/os-release /usr/lib/os-release
 configs/system/firewall.nft /etc/nex/firewall.nft
 configs/system/firewall-local.nft /etc/nex/firewall.d/local.nft
 configs/system/nex-firewall.service /usr/lib/systemd/system/nex-firewall.service
+configs/system/nex-first-lists.service /usr/lib/systemd/system/nex-first-lists.service
+configs/system/nex-first-lists.timer /usr/lib/systemd/system/nex-first-lists.timer
 configs/system/60-nex.conf /usr/lib/sysctl.d/60-nex.conf
 configs/system/zram-generator.conf /usr/lib/systemd/zram-generator.conf.d/60-nex.conf
 configs/system/60nex-updates /etc/apt/apt.conf.d/60nex-updates

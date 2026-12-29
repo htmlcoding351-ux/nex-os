@@ -1,5 +1,5 @@
 #!/bin/sh
 set -e
 if [ "$1" = remove ]; then
-    systemctl disable --now nex-firewall.service >/dev/null 2>&1 || true
+    systemctl disable --now nex-firewall.service nex-first-lists.timer >/dev/null 2>&1 || true
 fi

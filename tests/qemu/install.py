@@ -200,6 +200,7 @@ try:
     check("NEX Welcome opens at the first login", vm.wait_for(seen, 120))
     vm.shot("welcome")
     guest("restore points and app store are installed", "nex backup list && dpkg-query -W timeshift gnome-software flatpak nex-welcome")
+    guest("package lists are downloaded for the app store", "systemctl is-enabled nex-first-lists.timer")
     guest("Flathub is off until the user turns it on", "test -z \"$(flatpak remotes --system)\"")
     c, o = vm.user("nex doctor", name="next", timeout=150)
     check("nex doctor reports no failures", c in (0, 1) and "firewall" in o.lower(), o)

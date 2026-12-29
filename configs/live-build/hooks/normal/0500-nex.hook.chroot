@@ -31,7 +31,7 @@ for s in bios efi; do dpkg --dry-run --install /usr/share/nex/bootloader/$s/*.de
 
 plymouth-set-default-theme nex-boot
 update-initramfs -u -k all
-systemctl enable nex-firewall.service NetworkManager.service
+systemctl enable nex-firewall.service nex-first-lists.timer NetworkManager.service
 systemctl set-default graphical.target
 
 # No server may listen by default.

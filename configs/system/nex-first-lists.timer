@@ -1,0 +1,12 @@
+[Unit]
+Description=Download the package lists for the first time
+ConditionKernelCommandLine=!boot=live
+ConditionPathExistsGlob=!/var/lib/apt/lists/*_main_binary-amd64_Packages*
+
+# Tries again every 5 minutes until the computer has been online.
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

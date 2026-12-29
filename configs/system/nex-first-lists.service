@@ -1,0 +1,9 @@
+[Unit]
+Description=Download the package lists for the first time
+# Debian's apt-daily.timer can take a day to do this; until then the app store is empty.
+ConditionPathExistsGlob=!/var/lib/apt/lists/*_main_binary-amd64_Packages*
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/apt-get -qq -o DPkg::Lock::Timeout=60 update
