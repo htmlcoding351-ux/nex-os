@@ -45,7 +45,12 @@ Diuji 28 dan 29 Desember 2026 di QEMU, dengan ISO dan paket yang dibangun lokal.
 
 | Uji | Versi | Hasil |
 | --- | --- | --- |
-| Validasi isi ISO | 0.4 | lulus |
+| Live, instalasi BIOS dan UEFI, enkripsi, Secure Boot (di GitHub dengan KVM) | 0.6.2 | lulus |
+| Dual boot di sebelah disk tiruan Windows, BIOS dan UEFI: file utuh, dua sistem bisa dinyalakan | 0.6.2 | lulus |
+| Stabilitas: listrik mati mendadak, memori penuh, 80 jendela, beban penuh | 0.6.2 | lulus |
+| Update dari versi terbit sebelumnya | 0.6.2 | lulus |
+| MATE, Cinnamon, KDE, GNOME: pasang, login, kunci layar | 0.6.2 | lulus |
+| Validasi isi ISO | 0.6.2 | lulus |
 | Instalasi UEFI dan instalasi BIOS: boot dari disk, login, dock, Hermes, NEX Welcome | 0.4 | lulus |
 | Update 0.3 ke 0.4 lewat NEX Update, dengan titik pulih otomatis, lalu restart (UEFI) | 0.4 | lulus |
 | Memulihkan titik pulih setelah sistem dirusak (BIOS dan UEFI) | 0.4 | lulus |
@@ -56,7 +61,7 @@ Diuji 28 dan 29 Desember 2026 di QEMU, dengan ISO dan paket yang dibangun lokal.
 | Live dengan RAM 2 GB, dan live dengan Secure Boot | 0.2 | lulus |
 | Pengaman NEX Assistant dengan Hermes bawaan dan model palsu | 0.2 | lulus |
 
-**Belum diuji:** laptop fisik (Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, monitor eksternal), VirtualBox, boot dari USB fisik, dual boot, partisi manual, instalasi dengan Secure Boot, titik pulih di disk terenkripsi, memasang aplikasi Flatpak sampai selesai, serta tampilan MATE, Cinnamon, KDE, dan GNOME.
+**Belum diuji:** laptop fisik (Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, monitor eksternal), VirtualBox, boot dari USB fisik, dual boot dengan Windows asli, partisi manual, titik pulih di disk terenkripsi, memasang aplikasi Flatpak sampai selesai.
 
 **Masalah yang diketahui**
 

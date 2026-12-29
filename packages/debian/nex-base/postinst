@@ -5,6 +5,10 @@ if [ "$1" = configure ]; then
     if cmp -s /etc/motd /usr/share/base-files/motd; then
         cp /usr/share/nex/motd /etc/motd
     fi
+    # 0.6.2 shows Windows in the boot menu; write the menu again once.
+    if [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.6.2 && [ -f /boot/grub/grub.cfg ] && command -v update-grub >/dev/null; then
+        update-grub || true
+    fi
     systemctl enable nex-firewall.service nex-first-lists.timer >/dev/null 2>&1 || true
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload || true

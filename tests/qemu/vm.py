@@ -5,12 +5,14 @@ The ISO under test is never modified. systemd reads a unit from SMBIOS strings
 virtio port. The port exists only in this virtual machine.
 """
 import base64
+import http.server
 import json
 import os
 import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -27,6 +29,22 @@ ExecStartPre=/usr/bin/udevadm wait --timeout=120 /dev/virtio-ports/nex.test
 ExecStart=/bin/bash
 Restart=always
 """
+
+
+def serve(folder):
+    """Offer a folder of packages to the test machine only; returns the APT source."""
+    with open(f"{folder}/Packages", "w") as f:
+        subprocess.run(["dpkg-scanpackages", "--multiversion", "."], cwd=folder, stdout=f, stderr=subprocess.DEVNULL, check=True)
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args):
+            super().__init__(*args, directory=folder)
+
+        def log_message(self, *args):
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"deb [trusted=yes] http://10.0.2.2:{server.server_port} ./"
 
 
 class VM:

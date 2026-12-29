@@ -1,7 +1,7 @@
 name: Build NEX OS
 on:
   push:
-    branches: [main]
+    branches: [main, "test/**"]   # test/** also builds and tests the ISO, and publishes nothing
   pull_request:
   workflow_dispatch:
 
@@ -18,31 +18,22 @@ jobs:
       - run: python3 tests/check-translations.py
       - run: python3 tests/check/test_check.py
   iso:
-    concurrency: publish   # one at a time, also after a double click
-    # Large and slow: start it by hand from the Actions tab.
-    if: github.event_name == 'workflow_dispatch'
+    # Large and slow: a release is started by hand from the Actions tab.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/test/')
     needs: tools
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    permissions:
-      contents: write   # only this job, to publish under Releases
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Check the version and the signing key
+      - name: Check the version
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-          NEX_SIGNING_KEY: ${{ secrets.NEX_SIGNING_KEY }}
         run: |
-          if [ -n "$NEX_SIGNING_KEY" ]; then
-            echo "SIGNED=yes" >> "$GITHUB_ENV"
-          else
-            echo "::warning::No secret NEX_SIGNING_KEY: only the ISO is published, without updates"
-          fi
           tag=v$(sed -n 's/^NEX_VERSION=//p' scripts/common.sh)
           if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
             echo "::error::$tag is already published. Run scripts/set-version.sh first"; exit 1
           fi
-          echo "TAG=$tag" >> "$GITHUB_ENV"
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
       - uses: actions/setup-python@v5
@@ -52,34 +43,104 @@ jobs:
       - run: mkdir -p output && sudo chown "$USER" build output
       - run: scripts/build-packages.sh
       - run: sudo scripts/build-iso.sh
-      - run: sudo chown -R "$USER" output && sudo apt-get install -y -q xorriso squashfs-tools initramfs-tools-core imagemagick qemu-system-x86 qemu-utils ovmf python3-pil
+      - run: sudo chown -R "$USER" output && sudo apt-get install -y -q xorriso squashfs-tools initramfs-tools-core imagemagick
       - run: scripts/validate-iso.sh
-      - name: Start the ISO in QEMU
-        id: boot
-        continue-on-error: true   # a failed start makes the release a prerelease
-        run: sudo chmod 666 /dev/kvm && /usr/bin/python3 -c 'import PIL' && PATH=/usr/bin:$PATH scripts/test-qemu.sh live uefi --quick
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iso
+          path: |
+            output/*.iso
+            output/*.iso.sha256
+            output/packages
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  test:
+    needs: iso
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: live-bios, run: live bios}
+          - {name: live-uefi, run: live uefi --safe}
+          - {name: install-bios, run: install bios --door, then: stability bios}
+          - {name: install-uefi, run: install uefi, then: stability uefi}
+          - {name: install-encrypted, run: install uefi --encrypt}
+          - {name: install-secure-boot, run: install secure}
+          - {name: dualboot-bios, run: install bios --dualboot}
+          - {name: dualboot-uefi, run: install uefi --dualboot}
+          - {name: update, run: install uefi, then: update, from: latest}
+          - {name: desktop-mate, run: install uefi, then: desktop mate}
+          - {name: desktop-cinnamon, run: install uefi, then: desktop cinnamon}
+          - {name: desktop-kde, run: install uefi, then: desktop kde}
+          - {name: desktop-gnome, run: install uefi, then: desktop gnome}
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: iso, path: output}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf python3-pil grub-efi-amd64-bin dpkg-dev && sudo chmod 666 /dev/kvm
+      - name: Get the release that people have now
+        if: matrix.from
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir old && gh release download --pattern '*.iso' --dir old
+          echo "NEX_ISO=$(ls "$PWD"/old/*.iso)" >> "$GITHUB_ENV"
+      - run: PATH=/usr/bin:$PATH scripts/test-qemu.sh ${{ matrix.run }}
+      - if: matrix.then
+        run: PATH=/usr/bin:$PATH scripts/test-qemu.sh ${{ matrix.then }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.name }}
+          path: |
+            output/tests/*.png
+            output/tests/*.log
+
+  publish:
+    # Only after every test has passed. If one fails: "Re-run failed jobs", or fix it.
+    if: github.event_name == 'workflow_dispatch'
+    needs: [iso, test]
+    concurrency: publish   # one at a time, also after a double click
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write   # only this job, to publish under Releases
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: iso, path: output}
       - name: Sign the update repository
-        if: env.SIGNED == 'yes'
         env:
           NEX_SIGNING_KEY: ${{ secrets.NEX_SIGNING_KEY }}
-        run: scripts/build-apt-repo.sh
+        run: |
+          if [ -n "$NEX_SIGNING_KEY" ]; then
+            sudo apt-get update -q && sudo apt-get install -y -q apt-utils dpkg-dev gnupg
+            scripts/build-apt-repo.sh
+            echo "SIGNED=yes" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No secret NEX_SIGNING_KEY: only the ISO is published, without updates"
+          fi
       - name: Publish the ISO and the updates
         env:
           GH_TOKEN: ${{ github.token }}
-          BOOT: ${{ steps.boot.outcome }}
         # Installed systems follow the release marked "latest" (configs/system/nex.sources).
-        # Only a signed build whose ISO started in QEMU may get that mark.
+        # Only a signed build may get that mark.
         run: |
+          TAG=v$(sed -n 's/^NEX_VERSION=//p' scripts/common.sh)
           kind=--prerelease; files=(output/*.iso output/*.iso.sha256)
           if [ "${SIGNED:-}" = yes ]; then
-            files+=(output/apt/*)
-            if [ "$BOOT" = success ]; then kind=--latest; fi
+            files+=(output/apt/*); kind=--latest
           fi
           # Remove unpublished leftovers of an interrupted run for this same version.
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$TAG\" and .author.login == \"github-actions[bot]\") | .id" |
             while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
           gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "NEX OS ${TAG#v} Alpha" \
-            --notes "Built from $GITHUB_SHA. ISO contents: validated. Start in QEMU: $BOOT. Signed updates: ${SIGNED:-no}."
+            --notes "Built from $GITHUB_SHA. ISO contents: validated. Tests in virtual machines: passed. Signed updates: ${SIGNED:-no}."
           # An upload can hang without an error: limit each try and start it again.
           # Nothing is public until every file is there.
           for f in "${files[@]}"; do

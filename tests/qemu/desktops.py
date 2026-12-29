@@ -3,8 +3,9 @@
 
 desktops.py DISK VARS {mate|cinnamon|kde|gnome}
 
-DISK is a disk made by install.py, with the update source already set. It is not
-changed: the test writes to a copy-on-write disk next to it.
+DISK is a disk made by install.py. It is not changed: the test writes to a
+copy-on-write disk next to it. With NEX_PACKAGES=DIR the NEX packages come from
+that folder instead of the published update source.
 """
 import base64
 import os
@@ -17,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 # The emulated AVX of QEMU without KVM crashes Mesa's software renderer.
 os.environ.setdefault("NEX_CPU", "Nehalem")
-from vm import VM  # noqa: E402
+from vm import VM, serve  # noqa: E402
 
 base, nvram, desktop = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), sys.argv[3]
 SHELL = {"mate": "mate-panel", "cinnamon": "cinnamon", "kde": "plasmashell", "gnome": "gnome-shell"}[desktop]
@@ -41,10 +42,13 @@ def check(label, ok, detail=""):
     return ok
 
 
+source = serve(os.environ["NEX_PACKAGES"]) if os.environ.get("NEX_PACKAGES") else ""
 vm = VM(f"desktop-{desktop}", "uefi", disk=disk, ram=3584, vars_file=own)
 try:
     vm.wait_shell(300)
     vm.wait_for("systemctl is-active -q network-online.target || ip route | grep -q default", 60)
+    if source:
+        vm.sh(f"rm -f /etc/apt/sources.list.d/nex.sources; echo '{source}' > /etc/apt/sources.list.d/nex-test.list")
     # Test the program as it is in the source tree now.
     tool = base64.b64encode(Path("configs/system/nex-desktop").read_bytes()).decode()
     vm.sh(f"base64 -d > /usr/bin/nex-desktop <<'X'\n{textwrap.fill(tool, 900)}\nX")

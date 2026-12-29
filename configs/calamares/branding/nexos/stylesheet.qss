@@ -15,6 +15,6 @@ QRadioButton::indicator, QCheckBox::indicator { width: 14px; height: 14px; borde
 QRadioButton::indicator { border-radius: 9px; }
 QCheckBox::indicator { border-radius: 4px; }
 QRadioButton::indicator:checked, QCheckBox::indicator:checked { background: #00E5FF; border-color: #00E5FF; }
-/* Calamares paints these legends in black, whatever the palette says. */
-PartitionLabelsView { background: #C9D1DB; border: none; border-radius: 4px; padding: 0; }
+/* Calamares paints these legends in black and grey, whatever the palette says. */
+PartitionLabelsView { background: #FFFFFF; border: none; border-radius: 4px; padding: 0; }
 PartitionBarsView { padding: 0; border: none; }

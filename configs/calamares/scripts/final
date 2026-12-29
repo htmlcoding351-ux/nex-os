@@ -8,6 +8,19 @@ if [ -f /boot/efi/EFI/nex/grub.cfg ]; then
     mkdir -p /boot/efi/EFI/debian
     cp /boot/efi/EFI/nex/grub.cfg /boot/efi/EFI/debian/grub.cfg
 fi
+if [ -f /boot/efi/EFI/Boot/bootx64.before-nex ]; then
+    mv /boot/efi/EFI/Boot/bootx64.before-nex /boot/efi/EFI/Boot/bootx64.efi
+fi
+# Windows keeps local time in the hardware clock. Do the same, or its clock is
+# wrong by some hours after every use of NEX OS.
+if grep -q "^menuentry 'Windows" /boot/grub/grub.cfg; then
+    printf '0.0 0 0.0\n0\nLOCAL\n' > /etc/adjtime
+    # Without a network the running clock came from Windows' own time, taken for
+    # UTC. Then the hardware clock is right already and must stay as it is.
+    if python3 -c 'import ctypes, sys; sys.exit(ctypes.CDLL(None).adjtimex(ctypes.create_string_buffer(512)) == 5)'; then
+        hwclock --systohc --localtime || true
+    fi
+fi
 systemctl enable lightdm.service >/dev/null 2>&1 || true
 rm -rf /usr/share/nex/bootloader
 # Removing the installer also removes this script, so it comes last.

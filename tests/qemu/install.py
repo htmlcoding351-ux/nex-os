@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Install the ISO to a new virtual disk with Calamares, then boot and check it.
 
-install.py ISO {bios|uefi|secure} [--encrypt] [--door]
+install.py ISO {bios|uefi|secure} [--encrypt] [--door] [--dualboot]
 
 --door uses the boot entry "Install NEX OS" instead of the live desktop.
+--dualboot starts with a disk that has Windows on it (see windows.py), keeps it,
+and starts both systems.
 The graphical installer is driven by mouse and keyboard, like a person would.
 Coordinates are positions inside the installer window.
 """
@@ -16,10 +18,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from PIL import Image  # noqa: E402
 from vm import VM  # noqa: E402
+import windows  # noqa: E402
 
 LOG = "/root/.cache/calamares/session.log"
-NEXT, INSTALL_NOW = (889, 579), (691, 297)
-ORIGIN = [171, 80]  # of the installer window, measured when it is open
+ORIGIN, SIZE = [171, 80], [1024, 600]  # of the installer window, see measure()
 PASSWORD, PASSPHRASE = "nextest2026", "luks2026nex"
 
 ap = argparse.ArgumentParser()
@@ -27,12 +29,13 @@ ap.add_argument("iso")
 ap.add_argument("firmware", choices=["bios", "uefi", "secure"])
 ap.add_argument("--encrypt", action="store_true")
 ap.add_argument("--door", action="store_true")
+ap.add_argument("--dualboot", action="store_true")
 a = ap.parse_args()
-name = f"install-{a.firmware}" + ("-luks" if a.encrypt else "")
+name = f"install-{a.firmware}" + ("-luks" if a.encrypt else "") + ("-dualboot" if a.dualboot else "")
 work = Path("build/qemu")
 disk, nvram = work / f"{name}.qcow2", work / f"{name}-vars.fd"
 nvram.unlink(missing_ok=True)
-subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disk), "25G"], check=True)
+subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disk), "40G" if a.dualboot else "25G"], check=True)
 fails = 0
 
 
@@ -46,6 +49,20 @@ def check(label, ok, detail=""):
 def guest(label, script, show=False, timeout=60):
     code, out = vm.sh(script, timeout)
     return check(label, code == 0, out if show or code else "")
+
+
+def measure():
+    """Find the installer window; it grows when a page needs more room."""
+    # xdotool counts the title bar twice for some windows; xwininfo does not.
+    c, o = vm.user("xwininfo -id $(xdotool search --onlyvisible --class calamares | tail -1)")
+    place = dict(line.strip().split(":", 1) for line in o.splitlines() if ":" in line)
+    ORIGIN[:] = int(place["Absolute upper-left X"]), int(place["Absolute upper-left Y"])
+    SIZE[:] = int(place["Width"]), int(place["Height"])
+
+
+def press_next():
+    measure()
+    press(SIZE[0] - 135, SIZE[1] - 21)
 
 
 def press(x, y):
@@ -82,10 +99,11 @@ def page(number, label, click=True):
     y = 106 + 39 * number
     for attempt in range(4):
         if click:
-            press(*NEXT)
+            press_next()
         end = time.time() + 40
         while time.time() < end:
             time.sleep(1.5)
+            measure()
             with Image.open(vm.shot("now")) as im:
                 rgb = crop(im, "RGB", 29, y - 12, 169, y + 12)
             if any(r < 90 and g > 190 and b > 200 for r, g, b in zip(rgb[::3], rgb[1::3], rgb[2::3])):
@@ -102,6 +120,46 @@ def unlock():
     vm.type(PASSPHRASE + "\n")
 
 
+def choose_alongside():
+    """Shrink the big Windows partition to make room, as docs/installation.md says."""
+    vm.shot("4-choices")
+    press(209, 76)  # Install alongside
+    settle()
+    press(579, 435)  # the Windows partition in the bar "Current"
+    settle()
+
+
+def check_windows():
+    """In the new system: is everything of the other system still there?"""
+    part = "/dev/vda2" if a.firmware == "bios" else "/dev/vda3"
+    left = int(vm.sh(f"blockdev --getsize64 {part}")[1]) / 2**30
+    check("Windows' partition is smaller, not gone", 8 < left < 33, f"{left:.1f} GiB of 34")
+    guest("its file system has no errors", f"ntfsresize --info --force {part} | grep -i 'error\\|inconsisten' && exit 1; ntfsresize --info --force {part} >/dev/null", timeout=200)
+    code, now = vm.sh(f"mkdir -p /tmp/w; ntfs-3g -o ro {part} /tmp/w && cd /tmp/w && find . -type f -exec sha256sum {{}} + | sort -k2; cd /; umount /tmp/w", 300)
+    check("every Windows file is unchanged", now == files, f"{files.count(chr(10)) + 1} files")
+    guest("the recovery partition is still there", "blkid -t LABEL=Recovery", True)
+    guest("the boot menu has NEX OS and Windows", "grep -o \"^menuentry '[^']*'\" /boot/grub/grub.cfg && grep -q \"^menuentry .Windows\" /boot/grub/grub.cfg && grep -q \"^menuentry 'NEX OS\" /boot/grub/grub.cfg", True)
+    guest("the hardware clock is local time, as in Windows", "timedatectl show -p LocalRTC --value | grep -qx yes")
+    if vm.sh("timedatectl show -p NTPSynchronized --value")[1] == "yes":
+        off = abs(int(vm.sh("date +%s")[1]) - time.time())
+        check("the time is right", off < 120, f"{off:.0f} s off")
+    if a.firmware != "bios":
+        guest("Windows' own boot files are unchanged", "cd /boot/efi/EFI && cmp Microsoft/Boot/bootmgfw.efi Boot/bootx64.efi && ! ls Boot | grep before-nex && ls nex")
+        guest("firmware menu starts nex first and keeps Windows", "efibootmgr && efibootmgr | grep -q 'Windows Boot Manager' && first=$(efibootmgr | sed -n 's/^BootOrder: \\([0-9A-F]*\\).*/\\1/p') && efibootmgr | grep -i \"^Boot$first.* nex\"", True)
+
+
+def start_windows():
+    """Choose Windows in the menu once, then come back to NEX OS."""
+    serial = vm.out / f"{name}-disk-serial.log"
+    guest("choose Windows for the next start", "grub-reboot \"$(sed -n \"s/^menuentry '\\(Windows[^']*\\)'.*/\\1/p\" /boot/grub/grub.cfg | head -1)\" && grub-editenv list | grep next_entry", True)
+    vm.sh("systemctl --no-block reboot")
+    end = time.time() + 240
+    while time.time() < end and windows.HELLO not in serial.read_text(errors="replace"):
+        time.sleep(2)
+    vm.shot("windows")
+    check("Windows' boot loader starts from the menu", windows.HELLO in serial.read_text(errors="replace"))
+
+
 # ---- Installation
 vm = VM(name, a.firmware, iso=a.iso, disk=disk, ram=3072, vars_file=nvram)
 try:
@@ -114,24 +172,26 @@ try:
         check("boot entry opens the installer", vm.wait_for("grep -qw nex.mode=install /proc/cmdline && pgrep -x calamares", 420))
     else:
         assert vm.wait_for("pgrep -u nex -x xfdesktop && pgrep -u nex -x xfce4-panel", 420), "no live desktop"
+        if a.dualboot:
+            files = windows.make(vm, a.firmware)
+            check("a disk with Windows is ready", files.count("\n") > 200, f"{files.count(chr(10)) + 1} files")
         vm.user("setsid gtk-launch nex-installer >/dev/null 2>&1 & sleep 1")
     if not vm.wait_for(f"grep -q 'All requirements have been checked' {LOG}", 480):
         vm.shot("not-started")
         (vm.out / f"{name}-calamares.log").write_text(vm.sh(f"uptime; pgrep -af calamares; cat {LOG}")[1])
         raise AssertionError("the installer did not start")
-    # xdotool counts the title bar twice for some windows; xwininfo does not.
-    c, o = vm.user("xwininfo -id $(xdotool search --onlyvisible --class calamares | tail -1)")
-    place = dict(line.strip().split(":", 1) for line in o.splitlines() if ":" in line)
-    size = place.get("Width", "").strip(), place.get("Height", "").strip()
-    check("installer window fits", size == ("1024", "600"), size)
-    ORIGIN[:] = int(place["Absolute upper-left X"]), int(place["Absolute upper-left Y"])
+    measure()
+    check("installer window fits", SIZE == [1024, 600], SIZE)
     if a.door:
         guest("only the installer is open", "! pgrep -x xfce4-panel && ! pgrep -x plank && ! pgrep -x nex-welcome")
     page(0, "1-welcome", click=False)
     page(1, "2-location")
     page(2, "3-keyboard")
     page(3, "4-partitions")
-    press(247, 76)  # Erase disk
+    if a.dualboot:
+        choose_alongside()
+    else:
+        press(247, 76)  # Erase disk
     settle()
     if a.encrypt:
         press(208, 401)
@@ -147,12 +207,14 @@ try:
     settle()
     vm.shot("5-users")
     page(5, "6-summary")
-    press(*NEXT)
+    check("the summary fits on the screen", ORIGIN[1] > 0 and ORIGIN[1] + SIZE[1] <= 768 - (0 if a.door else 60),  # the taskbar is not there with --door
+          f"{ORIGIN}, {SIZE}")
+    press_next()
     time.sleep(3)
     settle()
     vm.shot("6-confirm")
     for attempt in range(4):
-        press(*INSTALL_NOW)
+        press(SIZE[0] // 2 + 179, SIZE[1] // 2 - 3)
         if started := vm.wait_for(f"grep -q 'Starting job' {LOG}", 25):
             break
         vm.shot(f"6-confirm-retry-{attempt}")
@@ -200,6 +262,8 @@ try:
     guest("user account with sudo, no root password", "id next && id -nG next | grep -qw sudo && passwd -S root | grep -q ' L '")
     guest("live user and passwordless sudo are gone", "! id nex && ! grep -rs NOPASSWD /etc/sudoers /etc/sudoers.d")
     guest("live packages and installer are removed", "! dpkg-query -W -f '${db:Status-Status} ${Package}\\n' 'live-*' calamares nex-calamares-settings user-setup 2>/dev/null | grep '^installed'")
+    if a.dualboot:
+        check_windows()
     guest("package database is consistent", "x=$(dpkg --audit); test -z \"$x\" && apt-get check -qq")
     guest("bootloader package matches the firmware", "dpkg-query -W -f '${db:Status-Status}' " + ("grub-pc" if a.firmware == "bios" else "grub-efi-amd64-signed") + " | grep -qx installed")
     if a.firmware != "bios":
@@ -229,7 +293,11 @@ try:
     guest("Flathub is off until the user turns it on", "test -z \"$(flatpak remotes --system)\"")
     c, o = vm.user("nex doctor", name="next", timeout=150)
     check("nex doctor reports no failures", c in (0, 1) and "firewall" in o.lower(), o)
-    vm.sh("systemctl --no-block reboot")
+    if a.dualboot:
+        start_windows()
+        vm.qmp("system_reset")
+    else:
+        vm.sh("systemctl --no-block reboot")
     time.sleep(20)
     if a.encrypt:
         unlock()
