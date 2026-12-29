@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Install the ISO to a new virtual disk with Calamares, then boot and check it.
 
-install.py ISO {bios|uefi|secure} [--encrypt] [--door]
+install.py ISO {bios|uefi|secure} [--encrypt] [--door] [--dualboot]
 
 --door uses the boot entry "Install NEX OS" instead of the live desktop.
+--dualboot starts with a disk that has Windows on it (see windows.py), keeps it,
+and starts both systems.
 The graphical installer is driven by mouse and keyboard, like a person would.
 Coordinates are positions inside the installer window.
 """
@@ -16,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from PIL import Image  # noqa: E402
 from vm import VM  # noqa: E402
+import windows  # noqa: E402
 
 LOG = "/root/.cache/calamares/session.log"
 NEXT, INSTALL_NOW = (889, 579), (691, 297)
@@ -27,12 +30,13 @@ ap.add_argument("iso")
 ap.add_argument("firmware", choices=["bios", "uefi", "secure"])
 ap.add_argument("--encrypt", action="store_true")
 ap.add_argument("--door", action="store_true")
+ap.add_argument("--dualboot", action="store_true")
 a = ap.parse_args()
-name = f"install-{a.firmware}" + ("-luks" if a.encrypt else "")
+name = f"install-{a.firmware}" + ("-luks" if a.encrypt else "") + ("-dualboot" if a.dualboot else "")
 work = Path("build/qemu")
 disk, nvram = work / f"{name}.qcow2", work / f"{name}-vars.fd"
 nvram.unlink(missing_ok=True)
-subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disk), "25G"], check=True)
+subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", str(disk), "40G" if a.dualboot else "25G"], check=True)
 fails = 0
 
 
@@ -102,6 +106,16 @@ def unlock():
     vm.type(PASSPHRASE + "\n")
 
 
+def choose_alongside():
+    print(vm.sh(f"grep -iE 'os-prober|prober|resiz|alongside|canBe' {LOG} | tail -40; lsblk -f /dev/vda")[1])
+    vm.shot("4-choices")
+    for n, y in enumerate((76, 116, 156, 196)):
+        press(247, y)
+        settle()
+        vm.shot(f"4-choice-{n}")
+    raise SystemExit("explore")
+
+
 # ---- Installation
 vm = VM(name, a.firmware, iso=a.iso, disk=disk, ram=3072, vars_file=nvram)
 try:
@@ -114,6 +128,9 @@ try:
         check("boot entry opens the installer", vm.wait_for("grep -qw nex.mode=install /proc/cmdline && pgrep -x calamares", 420))
     else:
         assert vm.wait_for("pgrep -u nex -x xfdesktop && pgrep -u nex -x xfce4-panel", 420), "no live desktop"
+        if a.dualboot:
+            files = windows.make(vm, a.firmware)
+            check("a disk with Windows is ready", files.count("\n") > 200, f"{files.count(chr(10)) + 1} files")
         vm.user("setsid gtk-launch nex-installer >/dev/null 2>&1 & sleep 1")
     if not vm.wait_for(f"grep -q 'All requirements have been checked' {LOG}", 480):
         vm.shot("not-started")
@@ -131,7 +148,10 @@ try:
     page(1, "2-location")
     page(2, "3-keyboard")
     page(3, "4-partitions")
-    press(247, 76)  # Erase disk
+    if a.dualboot:
+        choose_alongside()
+    else:
+        press(247, 76)  # Erase disk
     settle()
     if a.encrypt:
         press(208, 401)

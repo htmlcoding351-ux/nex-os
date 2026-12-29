@@ -7,3 +7,8 @@ rm -f /etc/lightdm/lightdm.conf.d/99-live.conf /etc/sudoers.d/live /etc/polkit-1
 dpkg --purge --force-depends live-boot-initramfs-tools >/dev/null
 apt-get -y purge live-boot live-boot-doc live-config live-config-doc live-config-systemd live-tools user-setup
 rm -rf /lib/live /etc/live
+# Calamares puts GRUB in place of the fallback boot file. Next to Windows that
+# file is Microsoft's; the script "final" puts it back.
+if [ -d /boot/efi/EFI/Microsoft ] && [ -f /boot/efi/EFI/Boot/bootx64.efi ]; then
+    cp /boot/efi/EFI/Boot/bootx64.efi /boot/efi/EFI/Boot/bootx64.before-nex
+fi

@@ -1,6 +1,6 @@
 # Memasang NEX OS
 
-> NEX OS 0.1 masih **Alpha**. Cadangkan data Anda dan jangan pasang di komputer yang penting.
+> NEX OS masih **Alpha**. Cadangkan data Anda dan jangan pasang di komputer yang penting.
 
 ## Kebutuhan
 
@@ -27,7 +27,22 @@ Boot dari USB dan pilih **Try NEX OS** untuk mencoba, atau **Install NEX OS** un
 
 ## 3. Pasang
 
-Buka **Install NEX OS** di desktop. Tidak ada pilihan partisi yang dipilih otomatis. **Erase disk** menghapus seluruh disk yang dipilih; **Manual partitioning** untuk dual boot. Centang **Encrypt system** untuk enkripsi disk.
+Buka **Install NEX OS** di desktop. Tidak ada pilihan partisi yang dipilih otomatis. **Erase disk** menghapus seluruh disk yang dipilih, termasuk Windows. Centang **Encrypt system** untuk enkripsi disk.
+
+### Berdampingan dengan Windows (dual boot)
+
+Siapkan dulu dari Windows:
+
+1. **Salin file penting ke disk lain.** Mengubah ukuran partisi selalu punya risiko.
+2. Kalau **BitLocker** atau *Device encryption* menyala, simpan *recovery key*-nya, lalu matikan enkripsinya. Partisi yang dienkripsi tidak bisa dikecilkan oleh installer, dan Windows bisa meminta key itu saat dibuka lewat menu NEX OS.
+3. Matikan **Fast Startup** (Control Panel, Power Options), lalu pilih **Shut down**, bukan Hibernate.
+4. Boot USB dengan mode yang sama seperti Windows: UEFI untuk hampir semua laptop sejak 2012.
+
+Di installer pilih **Install alongside**, klik partisi Windows, lalu geser pembatasnya. Jangan pilih **Erase disk**.
+
+Setelah itu menu boot menampilkan NEX OS dan Windows. Windows menyimpan jam lokal di komputer, jadi NEX OS yang dipasang di sebelahnya memakai jam lokal juga. Kalau NEX OS sudah lama terpasang dan jam Windows meleset, jalankan `sudo timedatectl set-local-rtc 1`.
+
+Kalau komputer langsung masuk Windows, buka menu boot di BIOS/UEFI (biasanya F2, F12, atau Del) dan pilih **nex**.
 
 ## 4. Setelah instalasi
 

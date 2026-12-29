@@ -2,7 +2,8 @@
 # Test the ISO in QEMU. Uses KVM when available, emulation otherwise.
 #   test-qemu.sh run [bios|uefi]     open a window and use the ISO by hand
 #   test-qemu.sh live [bios|uefi|secure] [--quick] [--ram MIB]   automated checks
-#   test-qemu.sh install [bios|uefi|secure] [--encrypt]          automated installation to a virtual disk
+#   test-qemu.sh install [bios|uefi|secure] [--encrypt|--dualboot]   automated installation to a virtual disk
+#   test-qemu.sh stability [bios|uefi]   power cuts, full memory and many windows, after "install"
 # Virtual disks are files in build/qemu. No real disk is ever used.
 . "$(dirname "$0")/common.sh"
 iso=${NEX_ISO:-$NEX_ROOT/output/nex-os-$NEX_VERSION-alpha-xfce-amd64.iso}
@@ -33,5 +34,13 @@ case $mode in
       say "Starting the test again"
     done
     exit 75 ;;
-  *) die "usage: test-qemu.sh {run|live|install} [bios|uefi|secure]" ;;
+  stability)
+    for _ in 1 2 3; do
+      code=0
+      python3 tests/qemu/stability.py "build/qemu/install-$firmware.qcow2" "build/qemu/install-$firmware-vars.fd" "$firmware" "$@" || code=$?
+      ((code == 75)) || exit "$code"
+      say "Starting the test again"
+    done
+    exit 75 ;;
+  *) die "usage: test-qemu.sh {run|live|install|stability} [bios|uefi|secure]" ;;
 esac
