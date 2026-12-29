@@ -107,13 +107,12 @@ def unlock():
 
 
 def choose_alongside():
-    print(vm.sh(f"grep -iE 'os-prober|prober|resiz|alongside|canBe' {LOG} | tail -40; lsblk -f /dev/vda")[1])
+    """Shrink the big Windows partition to make room, as docs/installation.md says."""
     vm.shot("4-choices")
-    for n, y in enumerate((76, 116, 156, 196)):
-        press(247, y)
-        settle()
-        vm.shot(f"4-choice-{n}")
-    raise SystemExit("explore")
+    press(209, 76)  # Install alongside
+    settle()
+    press(579, 435)  # the Windows partition in the bar "Current"
+    settle()
 
 
 def check_windows():
