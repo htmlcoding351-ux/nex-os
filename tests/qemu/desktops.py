@@ -81,7 +81,7 @@ try:
     print(vm.sh("ps -u next -o comm= | sort -u | tr '\\n' ' '; free -m | sed -n 2p")[1], flush=True)
     check(f"{desktop} keeps running", vm.sh(f"pgrep -u next -x {SHELL} && ! dmesg | grep -i segfault")[0] == 0, vm.sh("dmesg | grep -i segfault")[1])
     check("no failed services", vm.sh("x=$(systemctl --failed --plain --no-legend); echo \"$x\"; test -z \"$x\"")[0] == 0, vm.sh("systemctl --failed --plain --no-legend")[1])
-    check("one screen locker", vm.sh("pgrep -u next -x light-locker")[0] != 0)
+    check("one screen locker, no picom", vm.sh("pgrep -u next light-locker || pgrep -x picom")[0] != 0)
     vm.sh("loginctl lock-sessions")
     check("screen locks", vm.wait_for(LOCKED, 40))
     vm.keys("shift")

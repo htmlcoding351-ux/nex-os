@@ -2,10 +2,9 @@
 set -e
 # The wallpaper: XFCE draws this file on every screen without a chosen one, at the
 # first login and on a newly connected monitor. Show the NEX OS wallpaper there.
-# Light Locker only for XFCE, or two programs would lock MATE, Cinnamon and KDE.
-# Picom not by itself, or it would compete with the effects of the desktop.
+# light-locker: see the program that takes its place.
 if [ "$1" = install ] || [ "$1" = upgrade ]; then
-    for f in /usr/share/backgrounds/xfce/xfce-x.svg /etc/xdg/autostart/light-locker.desktop /etc/xdg/autostart/picom.desktop; do
+    for f in /usr/share/backgrounds/xfce/xfce-x.svg /usr/bin/light-locker; do
         dpkg-divert --package nex-desktop-xfce --add --rename --divert "$f.xfce" "$f"
     done
 fi

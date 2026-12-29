@@ -166,7 +166,7 @@ fn security() -> Vec<Check> {
     let encrypted = run("lsblk", &["-rno", "TYPE,MOUNTPOINT"]).lines().any(|l| l == "crypt /");
     let updates = run("systemctl", &["is-enabled", "apt-daily-upgrade.timer"]).trim() == "enabled";
     let secure = fs::read("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c").ok().map(|v| v.last() == Some(&1));
-    let lock = !run("pgrep", &["-x", "light-locker"]).is_empty();
+    let lock = !run("pgrep", &["^(light-locker|mate-screensave|cinnamon-screen|ksmserver|kwin_|gnome-shell)"]).is_empty();
     let apparmor = fs::read_to_string("/sys/module/apparmor/parameters/enabled").is_ok_and(|s| s.trim() == "Y");
     let mut v: Vec<Check> = services().into_iter().filter(|c| c.name == "Firewall").collect();
     v.push(check("Security updates", if updates { Level::Ok } else { Level::Warning },

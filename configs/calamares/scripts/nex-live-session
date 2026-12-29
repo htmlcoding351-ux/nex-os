@@ -8,5 +8,5 @@ cp /usr/share/applications/nex-installer.desktop "$f"
 chmod +x "$f"
 gio set -t string "$f" metadata::xfce-exe-checksum "$(sha256sum "$f" | cut -d' ' -f1)" 2>/dev/null
 # The live user has a well-known password, so locking would only confuse people.
-pkill -x light-locker || true
+pkill '^light-locker' || true
 xset s off -dpms 2>/dev/null || true

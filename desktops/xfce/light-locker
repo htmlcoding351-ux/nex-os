@@ -1,0 +1,7 @@
+#!/bin/sh
+# Light Locker starts in every desktop. These have their own screen lock, and two
+# programs locking the screen would ask for the password twice.
+case ":${XDG_CURRENT_DESKTOP:-}:" in
+    *:MATE:*|*:X-Cinnamon:*|*:KDE:*|*:GNOME:*) exit 0 ;;
+esac
+exec /usr/bin/light-locker.xfce "$@"

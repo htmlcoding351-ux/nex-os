@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Screen Locker
-Comment=Lock the XFCE session; other desktops have their own lock
-Icon=preferences-desktop-screensaver
-Exec=light-locker
-NoDisplay=true
-OnlyShowIn=XFCE;
