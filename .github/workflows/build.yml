@@ -72,12 +72,16 @@ jobs:
           - {name: install-secure-boot, run: install secure}
           - {name: dualboot-bios, run: install bios --dualboot}
           - {name: dualboot-uefi, run: install uefi --dualboot}
+          - {name: desktop-mate, run: install uefi, then: desktop mate}
+          - {name: desktop-cinnamon, run: install uefi, then: desktop cinnamon}
+          - {name: desktop-kde, run: install uefi, then: desktop kde}
+          - {name: desktop-gnome, run: install uefi, then: desktop gnome}
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: iso, path: output}
-      - run: sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf python3-pil grub-efi-amd64-bin && sudo chmod 666 /dev/kvm
+      - run: sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf python3-pil grub-efi-amd64-bin dpkg-dev && sudo chmod 666 /dev/kvm
       - run: PATH=/usr/bin:$PATH scripts/test-qemu.sh ${{ matrix.run }}
       - if: matrix.then
         run: PATH=/usr/bin:$PATH scripts/test-qemu.sh ${{ matrix.then }}

@@ -3,14 +3,17 @@
 
 desktops.py DISK VARS {mate|cinnamon|kde|gnome}
 
-DISK is a disk made by install.py, with the update source already set. It is not
-changed: the test writes to a copy-on-write disk next to it.
+DISK is a disk made by install.py. It is not changed: the test writes to a
+copy-on-write disk next to it. With NEX_PACKAGES=DIR the NEX packages come from
+that folder instead of the published update source.
 """
 import base64
 import os
+import http.server
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 from pathlib import Path
 
@@ -41,10 +44,29 @@ def check(label, ok, detail=""):
     return ok
 
 
+def serve(folder):
+    """Offer a folder of packages to the test machine only; returns the APT source."""
+    with open(f"{folder}/Packages", "w") as f:
+        subprocess.run(["dpkg-scanpackages", "--multiversion", "."], cwd=folder, stdout=f, stderr=subprocess.DEVNULL, check=True)
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args):
+            super().__init__(*args, directory=folder)
+
+        def log_message(self, *args):
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"deb [trusted=yes] http://10.0.2.2:{server.server_port} ./"
+
+
+source = serve(os.environ["NEX_PACKAGES"]) if os.environ.get("NEX_PACKAGES") else ""
 vm = VM(f"desktop-{desktop}", "uefi", disk=disk, ram=3584, vars_file=own)
 try:
     vm.wait_shell(300)
     vm.wait_for("systemctl is-active -q network-online.target || ip route | grep -q default", 60)
+    if source:
+        vm.sh(f"rm -f /etc/apt/sources.list.d/nex.sources; echo '{source}' > /etc/apt/sources.list.d/nex-test.list")
     # Test the program as it is in the source tree now.
     tool = base64.b64encode(Path("configs/system/nex-desktop").read_bytes()).decode()
     vm.sh(f"base64 -d > /usr/bin/nex-desktop <<'X'\n{textwrap.fill(tool, 900)}\nX")

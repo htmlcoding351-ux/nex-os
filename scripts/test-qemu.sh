@@ -3,6 +3,7 @@
 #   test-qemu.sh run [bios|uefi]     open a window and use the ISO by hand
 #   test-qemu.sh live [bios|uefi|secure] [--quick] [--ram MIB]   automated checks
 #   test-qemu.sh install [bios|uefi|secure] [--encrypt|--dualboot]   automated installation to a virtual disk
+#   test-qemu.sh desktop {mate|cinnamon|kde|gnome}   add a desktop with "nex desktop", after "install uefi"
 #   test-qemu.sh stability [bios|uefi]   power cuts, full memory and many windows, after "install"
 # Virtual disks are files in build/qemu. No real disk is ever used.
 . "$(dirname "$0")/common.sh"
@@ -42,5 +43,15 @@ case $mode in
       say "Starting the test again"
     done
     exit 75 ;;
-  *) die "usage: test-qemu.sh {run|live|install|stability} [bios|uefi|secure]" ;;
+  desktop)   # after "install uefi"
+    [[ -n ${NEX_PACKAGES:-} ]] || NEX_PACKAGES=$NEX_DEBS
+    export NEX_PACKAGES
+    for _ in 1 2 3; do
+      code=0
+      python3 tests/qemu/desktops.py build/qemu/install-uefi.qcow2 build/qemu/install-uefi-vars.fd "$firmware" || code=$?
+      ((code == 75)) || exit "$code"
+      say "Starting the test again"
+    done
+    exit 75 ;;
+  *) die "usage: test-qemu.sh {run|live|install|stability} [bios|uefi|secure] | desktop {mate|cinnamon|kde|gnome}" ;;
 esac
