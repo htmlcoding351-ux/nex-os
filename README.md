@@ -6,6 +6,10 @@ NEX OS adalah sistem operasi berbasis Debian stable (13 "trixie") untuk pemakaia
 
 ![Desktop NEX OS dalam mode live](docs/images/desktop.png)
 
+| NEX Welcome | Toko aplikasi |
+| --- | --- |
+| ![Jendela NEX Welcome](docs/images/welcome.png) | ![Toko aplikasi dalam bahasa Indonesia](docs/images/store.png) |
+
 ## Isi
 
 - **Dasar:** Debian 13, kernel dan paket resmi Debian, UEFI dan Legacy BIOS, live USB, installer Calamares dengan opsi enkripsi disk.
