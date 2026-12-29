@@ -10,7 +10,11 @@ NEX OS adalah sistem operasi berbasis Debian stable (13 "trixie") untuk pemakaia
 
 - **Dasar:** Debian 13, kernel dan paket resmi Debian, UEFI dan Legacy BIOS, live USB, installer Calamares dengan opsi enkripsi disk.
 - **Desktop:** XFCE dengan tema NEX-Cyber, bar tipis di atas, dan dock dengan ikon membesar di bawah. MATE, Cinnamon, KDE, dan GNOME tersedia sebagai paket terpisah.
-- **Utilitas:** `nex fetch`, `nex doctor`, `nex update`, `nex settings` (Rust) dan `nex-hwinfo` (C).
+- **Panduan awal:** NEX Welcome mengatur bahasa, tampilan, model AI, dan alat coding saat login pertama.
+- **Toko aplikasi:** GNOME Software untuk paket Debian, dan Flathub kalau dinyalakan.
+- **Titik pulih:** dibuat otomatis sebelum setiap update; sistem bisa dikembalikan tanpa menyentuh folder home.
+- **Bahasa:** Indonesia dan Inggris.
+- **Utilitas:** `nex fetch`, `nex doctor`, `nex update`, `nex backup`, `nex settings` (Rust) dan `nex-hwinfo` (C).
 - **NEX Assistant:** antarmuka chat dan `nex agent` untuk [Hermes Agent](docs/hermes-agent.md). Hermes sudah ada di ISO; Anda tinggal memilih model AI.
 - **Coding:** Git, GCC, CMake, Python, OpenSSH client, rustup.
 - **Keamanan:** firewall aktif, tanpa server SSH, tanpa telemetry, root terkunci, pembaruan keamanan otomatis.
@@ -33,19 +37,22 @@ Halaman download ada di `docs/index.html` (untuk GitHub Pages). [ISO terbaru ada
 
 ## Hasil uji
 
-Diuji 28 Desember 2026 di QEMU. ISO di Releases (0.3.0, SHA-256 `b829ecff…5c272`) dibuat oleh GitHub, divalidasi, dan dicoba menyala dengan UEFI. Tes lengkap di bawah memakai ISO yang dibangun lokal dari kode yang sama.
+Diuji 28 dan 29 Desember 2026 di QEMU, dengan ISO dan paket yang dibangun lokal. ISO di Releases dibuat oleh GitHub dari kode yang sama, lalu divalidasi dan dicoba menyala dengan UEFI sebelum terbit.
 
 | Uji | Versi | Hasil |
 | --- | --- | --- |
-| Validasi isi ISO | 0.3 | lulus |
-| Instalasi UEFI dan instalasi BIOS: boot dari disk, login, dock, Hermes | 0.3 | lulus |
-| Repository update: tanda tangan, daftar paket, dan penolakan daftar yang diubah | 0.3 | lulus |
+| Validasi isi ISO | 0.4 | lulus |
+| Instalasi UEFI dan instalasi BIOS: boot dari disk, login, dock, Hermes, NEX Welcome | 0.4 | lulus |
+| Update 0.3 ke 0.4 lewat NEX Update, dengan titik pulih otomatis, lalu restart (UEFI) | 0.4 | lulus |
+| Memulihkan titik pulih setelah sistem dirusak (BIOS dan UEFI) | 0.4 | lulus |
+| Menambahkan Flathub dan mencari aplikasi | 0.4 | lulus |
+| Live BIOS, dan live UEFI dengan safe graphics | 0.3 | lulus; 0.4 sedang diuji |
+| Repository update: tanda tangan, dan penolakan daftar yang diubah | 0.3 | lulus |
 | Instalasi BIOS dengan enkripsi disk | 0.2 | lulus |
-| Live BIOS, dan live UEFI dengan safe graphics | 0.3 | lulus |
 | Live dengan RAM 2 GB, dan live dengan Secure Boot | 0.2 | lulus |
 | Pengaman NEX Assistant dengan Hermes bawaan dan model palsu | 0.2 | lulus |
 
-**Belum diuji:** laptop fisik (Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, monitor eksternal), VirtualBox, boot dari USB fisik, dual boot, partisi manual, instalasi dengan Secure Boot, naik versi lewat NEX Update di dalam NEX OS, serta tampilan MATE, Cinnamon, KDE, dan GNOME.
+**Belum diuji:** laptop fisik (Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, monitor eksternal), VirtualBox, boot dari USB fisik, dual boot, partisi manual, instalasi dengan Secure Boot, titik pulih di disk terenkripsi, memasang aplikasi Flatpak sampai selesai, serta tampilan MATE, Cinnamon, KDE, dan GNOME.
 
 **Masalah yang diketahui**
 
