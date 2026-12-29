@@ -10,6 +10,8 @@ desktops/xfce/dock/launchers /etc/skel/.config/plank/dock1/launchers
 desktops/xfce/dock/dock.theme /usr/share/plank/themes/NEX/dock.theme
 desktops/xfce/dock/60_nex-dock.gschema.override /usr/share/glib-2.0/schemas/60_nex-dock.gschema.override
 desktops/xfce/dock/nex-dock.desktop /etc/xdg/autostart/nex-dock.desktop
+desktops/xfce/light-locker.desktop /etc/xdg/autostart/light-locker.desktop
+desktops/xfce/picom.desktop /etc/xdg/autostart/picom.desktop
 desktops/xfce/dock/nex-apps.desktop /usr/share/applications/nex-apps.desktop
 apps/store/60_nex-store.gschema.override /usr/share/glib-2.0/schemas/60_nex-store.gschema.override
 desktops/xfce/taskbar/classic.xml /etc/xdg/nex-xfce/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml

@@ -8,3 +8,6 @@ gtk-theme='NEX-Cyber'
 icon-theme='NEX-Cyber'
 font-name='Inter 10'
 cursor-theme='Adwaita'
+
+[org.cinnamon.desktop.wm.preferences]
+titlebar-font='Inter Bold 10'

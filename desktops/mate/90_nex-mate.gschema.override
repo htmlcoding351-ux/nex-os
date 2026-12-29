@@ -12,3 +12,7 @@ monospace-font-name='JetBrains Mono 10'
 
 [org.mate.peripherals-mouse]
 cursor-theme='Adwaita'
+
+[org.mate.Marco.general]
+theme='BlackMATE'
+titlebar-font='Inter Bold 10'

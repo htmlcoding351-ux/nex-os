@@ -7,6 +7,7 @@ DISK is a disk made by install.py, with the update source already set. It is not
 changed: the test writes to a copy-on-write disk next to it.
 """
 import base64
+import os
 import subprocess
 import sys
 import textwrap
@@ -14,12 +15,18 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+# The emulated AVX of QEMU without KVM crashes Mesa's software renderer.
+os.environ.setdefault("NEX_CPU", "Nehalem")
 from vm import VM  # noqa: E402
 
 base, nvram, desktop = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), sys.argv[3]
 SHELL = {"mate": "mate-panel", "cinnamon": "cinnamon", "kde": "plasmashell", "gnome": "gnome-shell"}[desktop]
 SESSION = {"mate": "mate", "cinnamon": "cinnamon", "kde": "plasma", "gnome": "gnome"}[desktop]
 GREETER = "pgrep -u gdm -f gnome-shell || pgrep -u Debian-gdm -f gnome-shell" if desktop == "gnome" else "pgrep -x slick-greeter"
+NAME, PATH = {"mate": ("org.mate.ScreenSaver", "/org/mate/ScreenSaver"), "cinnamon": ("org.cinnamon.ScreenSaver", "/org/cinnamon/ScreenSaver"),
+              "kde": ("org.freedesktop.ScreenSaver", "/ScreenSaver"), "gnome": ("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver")}[desktop]
+LOCKED = ("U=$(id -u next); runuser -u next -- env XDG_RUNTIME_DIR=/run/user/$U DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$U/bus "
+          f"busctl --user call {NAME} {PATH} {NAME} GetActive | grep -q true")
 PASSWORD = "nextest2026"
 disk, own = base.with_name(f"desktop-{desktop}.qcow2"), base.with_name(f"desktop-{desktop}-vars.fd")
 subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-b", str(base), "-F", "qcow2", str(disk)], check=True)
@@ -69,15 +76,24 @@ try:
     if not check(f"{desktop} opens after login", vm.wait_for(f"pgrep -u next -x {SHELL}", 300)):
         vm.shot("no-desktop")
         print(vm.sh("ps -u next -o args | head -30; tail -n 30 /home/next/.xsession-errors; journalctl -b --no-pager -p warning | tail -30")[1])
-    time.sleep(75)
+    time.sleep(100)
     vm.shot("desktop")
-    print(vm.sh("loginctl list-sessions --no-legend; ps -u next -o comm= | sort -u | tr '\\n' ' '; free -m | sed -n 2p")[1], flush=True)
+    print(vm.sh("ps -u next -o comm= | sort -u | tr '\\n' ' '; free -m | sed -n 2p")[1], flush=True)
+    check(f"{desktop} keeps running", vm.sh(f"pgrep -u next -x {SHELL} && ! dmesg | grep -i segfault")[0] == 0, vm.sh("dmesg | grep -i segfault")[1])
     check("no failed services", vm.sh("x=$(systemctl --failed --plain --no-legend); echo \"$x\"; test -z \"$x\"")[0] == 0, vm.sh("systemctl --failed --plain --no-legend")[1])
+    check("one screen locker", vm.sh("pgrep -u next -x light-locker")[0] != 0)
     vm.sh("loginctl lock-sessions")
-    time.sleep(25)
+    check("screen locks", vm.wait_for(LOCKED, 40))
+    vm.keys("shift")
+    time.sleep(10)
     vm.shot("locked")
-    check("session says it is locked", "yes" in vm.sh("for s in $(loginctl list-sessions --no-legend | awk '$3 == \"next\" {print $1}'); do loginctl show-session $s -p LockedHint --value; done")[1],
-          "look at the picture")
+    vm.type("wrong\n")
+    time.sleep(8)
+    check("wrong password does not unlock", vm.sh(LOCKED)[0] == 0)
+    vm.type(PASSWORD + "\n")
+    check("password unlocks", vm.wait_for(f"! {{ {LOCKED}; }}", 40))
+    time.sleep(5)
+    vm.shot("unlocked")
 finally:
     vm.close()
 print(f"desktop {desktop}: {'all tests passed' if not fails else str(fails) + ' failed'}")

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=picom
+Comment=Not started by itself: NEX OS starts it for the taskbar blur, and other desktops have their own effects
+Exec=picom
+Hidden=true

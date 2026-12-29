@@ -3,7 +3,7 @@ Architecture: all
 Section: metapackages
 Priority: optional
 Maintainer: NEX OS Project <maintainers@nexos.invalid>
-Depends: nex-base, nex-assistant, mate-desktop-environment-core, mate-terminal, mate-power-manager, mate-applets, mate-screensaver, mate-media, mate-polkit, network-manager-gnome, lightdm, slick-greeter
+Depends: nex-base, nex-assistant, mate-desktop-environment-core, mate-terminal, mate-power-manager, mate-applets, mate-themes, mate-screensaver, mate-media, mate-polkit, network-manager-gnome, lightdm, slick-greeter
 Description: NEX OS desktop based on MATE
  Optional NEX OS desktop, classic and light, with NEX wallpaper, colours,
  fonts and icons. Add it in NEX Welcome and choose the session on the
