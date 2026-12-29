@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NEX GPU
+Comment=Show graphics cards and drivers
+Comment[id]=Lihat GPU dan driver
+Exec=/usr/lib/nex/hold nex-gpu
+Icon=video-display
+Terminal=true
+Categories=System;
+Keywords=graphics;nvidia;amd;intel;egpu;driver;

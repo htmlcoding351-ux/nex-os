@@ -3,5 +3,5 @@ Type=Application
 Name=Dock
 Comment=Dock with favorite and running applications
 Icon=plank
-Exec=plank
+Exec=/usr/lib/nex/taskbar --dock
 OnlyShowIn=XFCE;

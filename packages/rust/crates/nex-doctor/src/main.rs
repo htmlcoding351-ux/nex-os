@@ -177,12 +177,16 @@ fn security() -> Vec<Check> {
     v.push(match secure {
         Some(true) => check("Secure Boot", Level::Ok, tr("on", "menyala"), None),
         Some(false) => check("Secure Boot", Level::Skipped, tr("off; turn it on in the UEFI settings", "mati; nyalakan di setelan UEFI"), None),
+        None if fs::metadata("/sys/firmware/efi").is_ok() => check("Secure Boot", Level::Skipped, tr("not offered by this computer's UEFI", "tidak disediakan UEFI komputer ini"), None),
         None => check("Secure Boot", Level::Skipped, tr("not available with legacy BIOS", "tidak tersedia di BIOS lama"), None),
     });
     v.push(check("Program limits", if apparmor { Level::Ok } else { Level::Warning },
         if apparmor { tr("AppArmor is on", "AppArmor menyala") } else { tr("AppArmor is off", "AppArmor mati") }, None));
-    v.push(check("Screen lock", if lock { Level::Ok } else { Level::Warning },
-        if lock { tr("on", "menyala") } else { tr("not running in this session", "tidak berjalan di sesi ini") }, Some("light-locker &")));
+    // The live session has no password, so it must not lock.
+    let live = fs::metadata("/run/live/medium").is_ok();
+    v.push(if live && !lock { check("Screen lock", Level::Skipped, tr("off while trying NEX OS; on after installation", "mati selama mencoba NEX OS; menyala setelah dipasang"), None) }
+        else { check("Screen lock", if lock { Level::Ok } else { Level::Warning },
+        if lock { tr("on", "menyala") } else { tr("not running in this session", "tidak berjalan di sesi ini") }, Some("light-locker &")) });
     v
 }
 

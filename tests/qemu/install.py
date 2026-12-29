@@ -192,7 +192,7 @@ try:
     guest("machine ID is unique", "test $(stat -c %s /etc/machine-id) = 33")
     vm.type(PASSWORD + "\n")
     check("password login opens the desktop", vm.wait_for("pgrep -u next -x xfdesktop && pgrep -u next -x xfce4-panel", 240))
-    check("the new user has the dock", vm.wait_for("pgrep -u next -x plank && test -e /home/next/.config/plank/dock1/launchers/files.dockitem", 90))
+    check("the new user has the taskbar", vm.wait_for("pgrep -u next -f libdocklike && grep -qx pill /home/next/.config/nex/taskbar", 90))
     check("the new user has Hermes Agent", "/usr/lib/nex/hermes" in vm.user("nex agent status", name="next")[1])
     check("wallpaper is drawn", vm.wait_painted())
     vm.shot("desktop")

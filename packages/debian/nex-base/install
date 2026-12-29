@@ -28,3 +28,6 @@ configs/system/57nex-gtk4 /etc/X11/Xsession.d/57nex-gtk4
 configs/system/nex-backup.desktop /usr/share/applications/nex-backup.desktop
 configs/system/restore-points /usr/lib/nex/restore-points 755
 configs/system/hold /usr/lib/nex/hold 755
+configs/system/nex-gpu /usr/bin/nex-gpu 755
+configs/system/nex-gpu.desktop /usr/share/applications/nex-gpu.desktop
+configs/system/nex-nvidia.sources /usr/share/nex/nex-nvidia.sources

@@ -1,0 +1,89 @@
+#!/usr/bin/python3 -I
+"""Show or change the XFCE taskbar: pill, dual, edge or classic.
+
+Accounts made before 0.5 have no saved choice and keep the classic bar and dock.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+NAMES = ("pill", "dual", "edge", "classic")
+SHARE = Path("/usr/share/nex/taskbar")
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+CHOICE = CONFIG / "nex/taskbar"
+IMPORT = '@import url("nex-taskbar.css");\n'
+
+
+def current():
+    try:
+        name = CHOICE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return "classic"
+    return name if name in NAMES else "classic"
+
+
+def xfconf(*args):
+    subprocess.run(["xfconf-query", "-c", "xfce4-panel", *args], check=True, stdout=subprocess.DEVNULL)
+
+
+def load(node, path=""):
+    for p in node.findall("property"):
+        here, kind = f"{path}/{p.get('name')}", p.get("type")
+        if kind == "array":
+            values = [a for v in p.findall("value") for a in ("-t", v.get("type"), "-s", v.get("value"))]
+            xfconf("-p", here, "-n", "-a", *values)
+        elif kind != "empty":
+            xfconf("-p", here, "-n", "-t", kind, "-s", p.get("value"))
+        load(p, here)
+
+
+def style(name):
+    gtk = CONFIG / "gtk-3.0"
+    gtk.mkdir(parents=True, exist_ok=True)
+    css = SHARE / ("pill.css" if name == "dual" else f"{name}.css")
+    (gtk / "nex-taskbar.css").write_text(css.read_text(encoding="utf-8") if css.exists() else "", encoding="utf-8")
+    own = gtk / "gtk.css"
+    text = own.read_text(encoding="utf-8") if own.exists() else ""
+    if IMPORT.strip() not in text:
+        own.write_text(IMPORT + text, encoding="utf-8")
+
+
+def change(name):
+    tree = ET.parse(SHARE / f"{name}.xml").getroot()
+    saved = CONFIG / "xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+    CHOICE.parent.mkdir(parents=True, exist_ok=True)
+    if saved.exists():
+        shutil.copy(saved, CHOICE.parent / "taskbar-before.xml")
+    user = str(os.getuid())
+    subprocess.run(["xfce4-panel", "--quit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["pkill", "-u", user, "-x", "plank"])
+    try:
+        for part in ("/panels", "/plugins"):
+            subprocess.run(["xfconf-query", "-c", "xfce4-panel", "-p", part, "-r", "-R"], stderr=subprocess.DEVNULL)
+        load(tree)
+        style(name)
+        CHOICE.write_text(name + "\n", encoding="utf-8")
+    finally:
+        # Never leave the desktop without a taskbar.
+        quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "start_new_session": True}
+        subprocess.Popen(["xfce4-panel"], **quiet)
+        if current() == "classic":
+            subprocess.Popen(["plank"], **quiet)
+
+
+def main():
+    if sys.argv[1:] == ["--dock"]:
+        if current() == "classic":
+            os.execvp("plank", ["plank"])
+    elif len(sys.argv) == 1:
+        print(current())
+    elif len(sys.argv) == 2 and sys.argv[1] in NAMES:
+        change(sys.argv[1])
+    else:
+        sys.exit(f"usage: taskbar [{' | '.join(NAMES)}]")
+
+
+main()

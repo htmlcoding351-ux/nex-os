@@ -3,7 +3,7 @@ Architecture: all
 Section: admin
 Priority: optional
 Maintainer: NEX OS Project <maintainers@nexos.invalid>
-Depends: nex-tools, nex-branding, nftables, systemd-zram-generator, unattended-upgrades, sudo, ca-certificates, libnotify-bin, libgtk-3-bin
+Depends: nex-tools, nex-branding, nftables, systemd-zram-generator, unattended-upgrades, sudo, ca-certificates, libnotify-bin, libgtk-3-bin, pciutils, switcheroo-control, bolt, mokutil
 Recommends: nex-hwinfo, nex-assistant
 Description: NEX OS system identity and defaults
  System identification, firewall, compressed swap, update policy and privacy

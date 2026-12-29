@@ -21,6 +21,8 @@ enum Cmd {
     Set { key: String, value: String },
     /// Turn performance mode on or off, whichever it is not
     TogglePerformance,
+    /// Show or change the taskbar: pill, dual, edge or classic
+    Taskbar { name: Option<String> },
     /// Apply the stored settings to the running desktop
     Apply,
 }
@@ -167,6 +169,11 @@ fn main() -> Result<()> {
             s.save(&path)?;
             println!("{} {}", tr("performance mode is", "mode performa"), if s.performance_mode { tr("on", "menyala") } else { tr("off", "mati") });
             apply(&s).context("saved, but not applied")?;
+        }
+        Cmd::Taskbar { name } => {
+            use std::os::unix::process::CommandExt;
+            // exec only returns on failure
+            return Err(std::process::Command::new("/usr/lib/nex/taskbar").args(name).exec()).context("the taskbar can only be changed on the XFCE desktop");
         }
         Cmd::Apply => apply(&s)?,
     }

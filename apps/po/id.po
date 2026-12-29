@@ -242,3 +242,9 @@ msgstr "Rekam layar"
 
 msgid "Check the protections"
 msgstr "Periksa keamanan"
+
+msgid "Taskbar"
+msgstr "Taskbar"
+
+msgid "Classic with dock"
+msgstr "Klasik dengan dock"

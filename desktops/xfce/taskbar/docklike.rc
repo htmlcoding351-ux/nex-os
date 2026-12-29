@@ -1,0 +1,9 @@
+[user]
+pinned=/usr/share/applications/thunar.desktop;/usr/share/applications/firefox-esr.desktop;/usr/share/applications/libreoffice-writer.desktop;/usr/share/applications/xfce4-terminal.desktop;/usr/share/applications/org.gnome.Software.desktop;/usr/share/applications/nex-assistant.desktop;
+indicatorStyle=0
+inactiveIndicatorStyle=1
+indicatorColorFromTheme=false
+indicatorColor=rgb(0,229,255)
+inactiveColor=rgb(74,91,110)
+forceIconSize=true
+iconSize=30

@@ -197,10 +197,26 @@ class Window(Gtk.ApplicationWindow):
             r.connect("toggled", lambda w, n=name: w.get_active() and self.change("wallpaper", n))
             grid.add(r)
         box.add(grid)
+        ok, current = settings("taskbar")
+        if ok:
+            box.add(label(_("Taskbar"), "nex-ok"))
+            row, group = Gtk.Box(spacing=18), None
+            for code, name in (("pill", "Floating Pill"), ("dual", "Dual-Bar"), ("edge", "Edge-to-Edge"), ("classic", _("Classic with dock"))):
+                r = Gtk.RadioButton.new_with_label_from_widget(group, name)
+                group = group or r
+                r.set_active(code == current)
+                r.connect("toggled", lambda w, c=code: w.get_active() and self.taskbar(c))
+                row.add(r)
+            box.add(row)
         perf = Gtk.CheckButton(label=_("Performance mode: no visual effects, for older computers"))
         perf.set_active(settings("get", "performance_mode")[1] == "true")
         perf.connect("toggled", lambda w: self.change("performance_mode", "on" if w.get_active() else "off"))
         box.add(perf)
+
+    def taskbar(self, name):
+        ok, text = settings("taskbar", name)
+        if not ok:
+            self.problem(text)
 
     def change(self, key, value):
         ok, text = settings("set", key, value)

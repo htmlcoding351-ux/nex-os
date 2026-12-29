@@ -30,7 +30,7 @@ initrd=$(find "$work/live" -name 'initrd*' | head -1)
 lsinitramfs "$initrd" > "$work/initrd" 2>/dev/null
 t "boot splash in the live initramfs" q "themes/nex-boot/nex-boot.script" "$work/initrd"
 t "splash script plugin in the initramfs" q "plymouth/script.so" "$work/initrd"
-for f in usr/bin/nex-fetch usr/bin/nex-doctor usr/bin/nex-update usr/bin/nex-agent usr/bin/nex-settings usr/bin/nex-hwinfo usr/bin/nex-assistant usr/bin/plank usr/bin/nex-welcome usr/bin/nex-backup usr/bin/timeshift usr/bin/gnome-software usr/bin/flatpak usr/bin/libreoffice usr/sbin/cupsd usr/bin/simple-scan usr/share/locale/id/LC_MESSAGES/nex-os.mo usr/share/nex/nex.sources usr/lib/tmpfiles.d/nex-base.conf usr/lib/nex/hermes/bin/hermes \
+for f in usr/bin/nex-fetch usr/bin/nex-doctor usr/bin/nex-update usr/bin/nex-agent usr/bin/nex-settings usr/bin/nex-hwinfo usr/bin/nex-assistant usr/bin/plank usr/bin/nex-gpu usr/bin/switcherooctl usr/bin/boltctl usr/lib/nex/taskbar etc/skel/.config/nex/taskbar usr/bin/nex-welcome usr/bin/nex-backup usr/bin/timeshift usr/bin/gnome-software usr/bin/flatpak usr/bin/libreoffice usr/sbin/cupsd usr/bin/simple-scan usr/share/locale/id/LC_MESSAGES/nex-os.mo usr/share/nex/nex.sources usr/lib/tmpfiles.d/nex-base.conf usr/lib/nex/hermes/bin/hermes \
   usr/bin/calamares etc/calamares/branding/nexos/show.qml usr/share/grub/themes/nex/theme.txt etc/nex/firewall.nft usr/bin/firefox-esr usr/bin/gcc; do
   t "contains /$f" q "squashfs-root/$f\( ->.*\)\?\$" "$work/files"
 done

@@ -12,3 +12,16 @@ desktops/xfce/dock/60_nex-dock.gschema.override /usr/share/glib-2.0/schemas/60_n
 desktops/xfce/dock/nex-dock.desktop /etc/xdg/autostart/nex-dock.desktop
 desktops/xfce/dock/nex-apps.desktop /usr/share/applications/nex-apps.desktop
 apps/store/60_nex-store.gschema.override /usr/share/glib-2.0/schemas/60_nex-store.gschema.override
+desktops/xfce/taskbar/classic.xml /etc/xdg/nex-xfce/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+desktops/xfce/taskbar/docklike.rc /etc/xdg/nex-xfce/xfce4/panel/docklike.rc
+desktops/xfce/taskbar/taskbar /usr/lib/nex/taskbar 755
+desktops/xfce/taskbar/pill.xml /usr/share/nex/taskbar/pill.xml
+desktops/xfce/taskbar/dual.xml /usr/share/nex/taskbar/dual.xml
+desktops/xfce/taskbar/edge.xml /usr/share/nex/taskbar/edge.xml
+desktops/xfce/taskbar/classic.xml /usr/share/nex/taskbar/classic.xml
+desktops/xfce/taskbar/pill.css /usr/share/nex/taskbar/pill.css
+desktops/xfce/taskbar/edge.css /usr/share/nex/taskbar/edge.css
+desktops/xfce/taskbar/pill.xml /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+desktops/xfce/taskbar/pill.css /etc/skel/.config/gtk-3.0/nex-taskbar.css
+desktops/xfce/taskbar/gtk.css /etc/skel/.config/gtk-3.0/gtk.css
+desktops/xfce/taskbar/default /etc/skel/.config/nex/taskbar

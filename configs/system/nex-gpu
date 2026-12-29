@@ -1,0 +1,110 @@
+#!/bin/bash
+# Show the graphics cards, run a program on the faster one, install NVIDIA's
+# driver from Debian, and allow an external GPU. Asks before every change.
+set -u
+SYS=${NEX_SYSFS:-/sys}
+case ${LANGUAGE:-${LANG:-}} in id*) ID=1 ;; *) ID= ;; esac
+say() { if [[ $ID ]]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
+ask() { local a; say "$1 [y/N] " "$2 [y/T] "; read -r a && [[ $a == [yY]* ]]; }
+die() { say "$1" "$2" >&2; exit 1; }
+
+# One line for each graphics card: address|vendor|driver|internal or external|first screen
+cards() {
+    local d class vendor driver place
+    for d in "$SYS"/bus/pci/devices/*; do
+        read -r class 2>/dev/null < "$d/class" || continue
+        [[ $class == 0x03* ]] || continue
+        read -r vendor < "$d/vendor"
+        case $vendor in 0x8086) vendor=Intel ;; 0x1002) vendor=AMD ;; 0x10de) vendor=NVIDIA ;; esac
+        driver=none; [[ -e $d/driver ]] && driver=$(basename "$(readlink -f "$d/driver")")
+        place=internal; [[ $(cat "$d/removable" 2>/dev/null) == removable ]] && place=external
+        printf '%s|%s|%s|%s|%s\n' "$(basename "$d")" "$vendor" "$driver" "$place" "$(cat "$d/boot_vga" 2>/dev/null || echo 0)"
+    done
+}
+
+list() {
+    local n=0 nouveau='' addr vendor driver place boot name
+    while IFS='|' read -r addr vendor driver place boot; do
+        n=$((n + 1))
+        name=$(lspci -s "$addr" 2>/dev/null | sed 's/^[^:]*:[^:]*: //')
+        printf '\n%d. %s\n' "$n" "${name:-$vendor ($addr)}"
+        if [[ $driver == none ]]; then say "   Driver: none, this card is not in use" "   Driver: tidak ada, GPU ini belum terpakai"; else printf '   Driver: %s\n' "$driver"; fi
+        [[ $place == external ]] && say "   External GPU" "   GPU eksternal"
+        [[ $boot == 1 ]] && say "   Shows the desktop" "   Menampilkan desktop"
+        [[ $vendor == NVIDIA && $driver != nvidia ]] && nouveau=1
+    done < <(cards)
+    ((n)) || say "No graphics card was found." "GPU tidak ditemukan."
+    ((n < 2)) || { echo; say "Run a program on the faster GPU: nex gpu run PROGRAM" "Jalankan aplikasi di GPU yang lebih kencang: nex gpu run APLIKASI"; }
+    [[ -z $nouveau ]] || { echo; say "NVIDIA's own driver is usually faster: nex gpu install-nvidia" "Driver resmi NVIDIA biasanya lebih kencang: nex gpu install-nvidia"; }
+    [[ -z $(waiting) ]] || { echo; say "A Thunderbolt device waits for permission: nex gpu connect" "Ada perangkat Thunderbolt menunggu izin: nex gpu connect"; }
+}
+
+run() {
+    (($#)) || die "Usage: nex gpu run PROGRAM" "Cara pakai: nex gpu run APLIKASI"
+    (($(cards | wc -l) > 1)) || { say "Only one GPU here, using that one." "Hanya ada satu GPU, jadi itu yang dipakai." >&2; exec "$@"; }
+    exec switcherooctl launch "$@"
+}
+
+install_nvidia() {
+    cards | grep -q '|NVIDIA|' || die "No NVIDIA card was found." "Tidak ada GPU NVIDIA."
+    ! cards | grep -q '|NVIDIA|nvidia|' || die "NVIDIA's driver is already in use." "Driver NVIDIA sudah dipakai."
+    [[ ! -e /run/live/medium ]] || die "Install NEX OS first; the live session forgets drivers." "Pasang NEX OS dulu; mode coba tidak menyimpan driver."
+    say "This will:" "Yang akan dilakukan:"
+    say "  1. create a restore point" "  1. membuat titik pulih"
+    say "  2. turn on Debian's contrib and non-free sections (NVIDIA's driver is not open source)" "  2. menyalakan bagian contrib dan non-free Debian (driver NVIDIA bukan open source)"
+    say "  3. check whether your card is supported" "  3. memeriksa apakah GPU kamu didukung"
+    say "  4. download and install the driver; APT shows the list and asks again" "  4. mengunduh dan memasang driver; APT menampilkan daftarnya dan bertanya lagi"
+    ask "Continue?" "Lanjut?" || exit 0
+    if ! nex-backup create --comment "Before the NVIDIA driver"; then
+        ask "No restore point was made. Continue without one?" "Titik pulih gagal dibuat. Lanjut tanpa titik pulih?" || exit 1
+    fi
+    sudo install -m 644 /usr/share/nex/nex-nvidia.sources /etc/apt/sources.list.d/nex-nvidia.sources || exit 1
+    if ! { sudo apt-get update -q && sudo apt-get install -y -q nvidia-detect; }; then
+        die "Download failed. Check the connection." "Gagal mengunduh. Periksa koneksi."
+    fi
+    local out driver
+    out=$(nvidia-detect 2>&1); driver=$(grep -oE 'nvidia-([a-z0-9-]+-)?driver' <<< "$out" | head -1)
+    if [[ -z $driver ]]; then
+        printf '%s\n' "$out"
+        die "Debian has no NVIDIA driver for this card. The open driver stays in use." "Debian tidak punya driver NVIDIA untuk GPU ini. Driver terbuka tetap dipakai."
+    fi
+    sudo apt-get install "$driver" linux-headers-amd64 || die "Not installed. See the message above." "Belum terpasang. Baca pesan di atas."
+    if mokutil --sb-state 2>/dev/null | grep -q enabled; then
+        say "Secure Boot is on, so the driver needs your approval. Run the next command, choose a one-time password, restart, and choose Enroll MOK:" "Secure Boot menyala, jadi driver perlu persetujuanmu. Jalankan perintah berikut, buat password sekali pakai, mulai ulang, lalu pilih Enroll MOK:"
+        echo "  sudo mokutil --import /var/lib/dkms/mok.pub"
+    fi
+    say "Restart the computer to use the driver." "Mulai ulang komputer untuk memakai driver."
+}
+
+remove_nvidia() {
+    say "This removes NVIDIA's driver. The open driver is used after a restart." "Ini menghapus driver NVIDIA. Driver terbuka dipakai setelah mulai ulang."
+    ask "Continue?" "Lanjut?" || exit 0
+    # APT shows the list and asks again.
+    sudo apt-get purge '^nvidia-.*' && sudo rm -f /etc/apt/sources.list.d/nex-nvidia.sources
+}
+
+# Thunderbolt devices that are plugged in but not allowed yet: uuid|name
+waiting() {
+    command -v boltctl >/dev/null || return 0
+    boltctl list 2>/dev/null | awk '/^ *(●|○)/ {sub(/^ *(●|○) */, ""); name = $0} /uuid:/ {id = $NF} /status:/ && $NF == "connected" {print id "|" name}'
+}
+
+connect() {
+    local id name found=
+    while IFS='|' read -r id name <&3; do
+        found=1
+        say "Thunderbolt device: $name" "Perangkat Thunderbolt: $name"
+        say "It gets direct access to this computer. Allow it only if it is yours." "Perangkat ini mendapat akses langsung ke komputer. Izinkan hanya kalau milikmu."
+        ask "Always allow it?" "Selalu izinkan?" && boltctl enroll "$id"
+    done 3< <(waiting)
+    [[ $found ]] || say "No Thunderbolt device is waiting for permission." "Tidak ada perangkat Thunderbolt yang menunggu izin."
+}
+
+case ${1:-list} in
+    list) list ;;
+    run) shift; run "$@" ;;
+    install-nvidia) install_nvidia ;;
+    remove-nvidia) remove_nvidia ;;
+    connect) connect ;;
+    *) say "Usage: nex gpu [list | run PROGRAM | install-nvidia | remove-nvidia | connect]" "Cara pakai: nex gpu [list | run APLIKASI | install-nvidia | remove-nvidia | connect]"; [[ $1 == -h || $1 == --help ]] || exit 2 ;;
+esac

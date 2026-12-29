@@ -14,9 +14,9 @@
 ## 1. Periksa ISO dan buat USB
 
 ```bash
-sha256sum -c nex-os-0.4.1-alpha-xfce-amd64.iso.sha256
+sha256sum -c nex-os-0.5.0-alpha-xfce-amd64.iso.sha256
 lsblk                       # cari nama USB Anda, misalnya /dev/sdX
-sudo dd if=nex-os-0.4.1-alpha-xfce-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=nex-os-0.5.0-alpha-xfce-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 `dd` menghapus seluruh isi USB. Pastikan nama perangkatnya benar. Di Windows, gunakan Rufus dalam mode *DD Image* atau balenaEtcher.
@@ -49,7 +49,7 @@ Aplikasi lain ada di **Software** (toko aplikasi) di dock. Isinya paket Debian. 
 Paket ada di `output/packages` hasil build:
 
 ```bash
-sudo apt install ./nex-desktop-mate_0.4.1_all.deb     # atau cinnamon, kde, gnome
+sudo apt install ./nex-desktop-mate_0.5.0_all.deb     # atau cinnamon, kde, gnome
 ```
 
 Keluar, lalu pilih sesi di layar login. GNOME dan KDE membawa display manager sendiri dan akan menanyakan mana yang dipakai.

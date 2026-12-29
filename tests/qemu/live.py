@@ -72,7 +72,14 @@ try:
             check(f"runs: {tool.split(' |')[0]}", c == 0, o if c else "")
         c, o = vm.user("nex doctor", timeout=150)
         check("nex doctor reports no failures", c in (0, 1) and "firewall" in o.lower(), o)
-        check("dock is running", vm.wait_for("pgrep -u nex -x plank", 60))
+        check("taskbar is running", vm.wait_for("pgrep -u nex -f libdocklike", 60))
+        c, o = vm.user("nex settings taskbar")
+        check("new users get the Floating Pill", o.strip() == "pill" and vm.sh("pgrep -u nex -x plank")[0] != 0, o)
+        for name in ("dual", "edge", "classic", "pill"):
+            c, o = vm.user(f"nex settings taskbar {name} && nex settings taskbar")
+            check(f"taskbar {name}", c == 0 and o.strip().endswith(name) and vm.wait_for("pgrep -u nex -x xfce4-panel", 30), o)
+        c, o = vm.user("nex gpu")
+        check("nex gpu finds the graphics card", c == 0 and "1. " in o and "Driver: " in o, o)
         c, o = vm.user("nex agent status")
         check("Hermes Agent is ready without a download", c == 0 and "/usr/lib/nex/hermes/bin/hermes" in o, o)
         c, o = vm.user("/usr/lib/nex/hermes/bin/hermes --version", timeout=120)
@@ -90,7 +97,7 @@ try:
         guest("LibreOffice makes a PDF", "cd /tmp && echo halo > t.txt && HOME=/tmp timeout 110 soffice --headless --convert-to pdf t.txt >/dev/null 2>&1 && head -c4 t.pdf | grep -q %PDF", timeout=130)
         guest("printing is local only", "! ss -Hltnu | awk '{print $5}' | grep ':631$' | grep -vE '^(127[.]|[[]::1[]])' || { ss -ltnup; false; }")
         c, o = vm.user("LANG=id_ID.UTF-8 nex-doctor --security")
-        check("security check", "Firewall" in o and "Enkripsi disk" in o, o)
+        check("security check", "Firewall" in o and "Enkripsi disk" in o and "[ warn ]" not in o and "FAIL" not in o, o)
         guest("restore points are refused in live mode", "nex-backup create 2>&1 | grep -q 'live mode'")
         guest("developer tools", "for x in git curl wget python3 gcc g++ make cmake ssh rustup; do command -v $x >/dev/null || { echo missing $x; exit 1; }; done; printf '#include <stdio.h>\\nint main(void){puts(\"ok\");}' > /tmp/a.c; gcc /tmp/a.c -o /tmp/a && /tmp/a", True)
         guest("installer launcher is on the desktop", "test -x /home/nex/Desktop/nex-installer.desktop")
@@ -112,7 +119,7 @@ try:
         vm.sh("pkill -x nex-assistant; pkill -x xfce4-terminal")
         opens("welcome window opens", "nex-welcome", '"Welcome to NEX OS"', "welcome")
         vm.sh("pkill -x nex-welcome")
-        env = "/proc/$(pgrep -u nex -x plank)/environ"
+        env = "/proc/$(pgrep -u nex -x xfce4-panel | head -1)/environ"
         guest("GTK 4 programs draw without OpenGL", f"tr '\\0' '\\n' < {env} | grep -x GSK_RENDERER=cairo")
         opens("app store opens", "gtk-launch org.gnome.Software", '"gnome-software"', "store", 25)
         check("app store keeps running", vm.sh("pgrep -x gnome-software")[0] == 0)

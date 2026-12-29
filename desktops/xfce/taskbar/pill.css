@@ -1,0 +1,6 @@
+/* Written by "nex settings taskbar". Your own rules belong in gtk.css. */
+#XfcePanelWindow.background, #XfcePanelWindow.background:backdrop {
+  background-color: alpha(#0B0F14, .78); background-clip: padding-box;
+  border: 5px solid transparent; border-radius: 28px; box-shadow: inset 0 0 0 1px alpha(#00E5FF, .3);
+}
+#XfcePanelWindowWrapper.background, #XfcePanelWindowWrapper.background:backdrop { background-color: alpha(#0B0F14, .78); border: none; }
