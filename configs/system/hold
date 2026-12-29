@@ -1,0 +1,5 @@
+#!/bin/sh
+# Run a command in a terminal window and keep the window open until Enter.
+"$@"
+case ${LANGUAGE:-${LANG:-}} in id*) printf '\nTekan Enter untuk menutup ' ;; *) printf '\nPress Enter to close ' ;; esac
+read -r _

@@ -14,9 +14,9 @@
 ## 1. Periksa ISO dan buat USB
 
 ```bash
-sha256sum -c nex-os-0.3.0-alpha-xfce-amd64.iso.sha256
+sha256sum -c nex-os-0.4.0-alpha-xfce-amd64.iso.sha256
 lsblk                       # cari nama USB Anda, misalnya /dev/sdX
-sudo dd if=nex-os-0.3.0-alpha-xfce-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=nex-os-0.4.0-alpha-xfce-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 `dd` menghapus seluruh isi USB. Pastikan nama perangkatnya benar. Di Windows, gunakan Rufus dalam mode *DD Image* atau balenaEtcher.
@@ -31,22 +31,25 @@ Buka **Install NEX OS** di desktop. Tidak ada pilihan partisi yang dipilih otoma
 
 ## 4. Setelah instalasi
 
+**NEX Welcome** terbuka sendiri saat login pertama: bahasa, tampilan, model AI, titik pulih, dan alat coding. Bisa dibuka lagi dari menu.
+
 ```bash
 nex update                  # pasang pembaruan
+nex backup create           # buat titik pulih sendiri
 nex doctor                  # periksa kesehatan sistem
 rustup default stable       # pasang toolchain Rust resmi
 nex agent install           # opsional: NEX Assistant
 nex settings set performance_mode on   # untuk laptop lama
 ```
 
-Aplikasi opsional dari Debian: `sudo apt install libreoffice gimp nodejs docker.io flatpak`. VSCodium, VS Code, dan JetBrains Toolbox tidak ada di Debian; ambil dari situs resminya.
+Aplikasi lain ada di **Software** (toko aplikasi) di dock. Isinya paket Debian. Untuk menambah Flathub, misalnya VSCodium, klik **Turn on Flathub** di NEX Welcome. Flathub dikelola pihak lain, jadi tidak dinyalakan otomatis.
 
 ## Memasang desktop lain
 
 Paket ada di `output/packages` hasil build:
 
 ```bash
-sudo apt install ./nex-desktop-mate_0.3.0_all.deb     # atau cinnamon, kde, gnome
+sudo apt install ./nex-desktop-mate_0.4.0_all.deb     # atau cinnamon, kde, gnome
 ```
 
 Keluar, lalu pilih sesi di layar login. GNOME dan KDE membawa display manager sendiri dan akan menanyakan mana yang dipakai.
@@ -54,6 +57,19 @@ Keluar, lalu pilih sesi di layar login. GNOME dan KDE membawa display manager se
 ## VirtualBox
 
 Tipe *Debian (64-bit)*, RAM 4 GB, 2 CPU, disk 25 GB, *Graphics Controller* VMSVGA, memori video 128 MB.
+
+## Kembali ke kondisi sebelum update
+
+NEX Update membuat titik pulih sebelum memasang apa pun, dan menyimpan tiga yang terakhir. Untuk kembali, buka **Restore Points** di menu, atau:
+
+```bash
+nex backup list
+nex backup restore NAMA
+```
+
+Program dan setelan sistem kembali ke saat itu, lalu komputer restart. Isi folder home tidak berubah. Kalau sistem tidak bisa menyala, boot dari USB NEX OS, buka **Timeshift**, pilih disk NEX OS, lalu pulihkan dari sana.
+
+Titik pulih disimpan di disk yang sama, jadi bukan pengganti cadangan dokumen. Yang pertama butuh ruang sekitar sebesar sistem (4 GB lebih), berikutnya hanya selisihnya.
 
 ## Bila bermasalah
 

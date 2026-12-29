@@ -1,0 +1,14 @@
+# Sourced by /etc/X11/Xsession: the language chosen in NEX Welcome, if any.
+nex_language=$(sed -n 's/^language = "\(en\|id\)"$/\1/p' "${XDG_CONFIG_HOME:-$HOME/.config}/nex/settings.toml" 2>/dev/null || true)
+case "$nex_language" in
+  id) LANG=id_ID.UTF-8 LANGUAGE=id:en ;;
+  en) LANG=en_US.UTF-8 LANGUAGE=en ;;
+esac
+if [ -n "$nex_language" ]; then
+    unset LC_ALL LC_MESSAGES
+    export LANG LANGUAGE
+    if command -v dbus-update-activation-environment >/dev/null; then
+        dbus-update-activation-environment --systemd LANG LANGUAGE || true
+    fi
+fi
+unset nex_language

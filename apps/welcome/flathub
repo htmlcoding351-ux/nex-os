@@ -1,0 +1,15 @@
+#!/bin/bash
+# Let Flatpak and the app store download from Flathub, after asking.
+set -u
+url=https://dl.flathub.org/repo/flathub.flatpakrepo
+case ${LANGUAGE:-${LANG:-}} in id*)
+  a="Flathub adalah toko aplikasi pihak ketiga. Sebagian aplikasinya bukan open source." q="Nyalakan Flathub? [y/N] "
+  b="Flathub menyala. Buka toko aplikasi untuk melihat isinya." n="Tidak ada yang diubah." h="Flathub sudah menyala." c="Flathub belum menyala. Cek koneksi internet." ;;
+*)
+  a="Flathub is an app store run by others. Some of its apps are not open source." q="Turn on Flathub? [y/N] "
+  b="Flathub is on. Open the app store to see its apps." n="Nothing was changed." h="Flathub is already on." c="Flathub is not on. Check the internet connection." ;; esac
+if flatpak remotes --columns=name | grep -qx flathub; then echo "$h"; exit 0; fi
+printf '%s\n%s\n' "$a" "$url"
+read -r -p "$q" r
+[[ ${r,,} == y || ${r,,} == yes || ${r,,} == ya ]] || { echo "$n"; exit 0; }
+if sudo flatpak remote-add --if-not-exists flathub "$url"; then echo "$b"; else echo "$c"; exit 1; fi

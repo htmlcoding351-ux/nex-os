@@ -1,0 +1,208 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: NEX OS\n"
+"Language: id\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Welcome to NEX OS"
+msgstr "Selamat datang di NEX OS"
+
+msgid "Back"
+msgstr "Kembali"
+
+msgid "Next"
+msgstr "Lanjut"
+
+msgid "Finish"
+msgstr "Selesai"
+
+msgid "This setting could not be changed"
+msgstr "Setelan ini tidak bisa diubah"
+
+msgid "A few choices, and you are ready to code. You can change all of them later."
+msgstr "Beberapa pilihan, lalu kamu siap ngoding. Semuanya bisa diubah lagi nanti."
+
+msgid "Language of the menus and programs"
+msgstr "Bahasa menu dan aplikasi"
+
+msgid "As chosen during installation"
+msgstr "Sesuai pilihan saat instalasi"
+
+msgid "Other programs use the new language after you log in again."
+msgstr "Aplikasi lain memakai bahasa baru setelah kamu login ulang."
+
+msgid "Look"
+msgstr "Tampilan"
+
+msgid "Changes are visible immediately."
+msgstr "Perubahan langsung terlihat."
+
+msgid "Dark"
+msgstr "Gelap"
+
+msgid "Light"
+msgstr "Terang"
+
+msgid "Performance mode: no visual effects, for older computers"
+msgstr "Mode performa: tanpa efek visual, untuk komputer lawas"
+
+msgid "Ask about code, errors, Git and Linux. It cannot run commands or open files by itself: you approve every command and choose every file."
+msgstr "Tanya soal kode, error, Git, dan Linux. Asisten tidak bisa menjalankan perintah atau membuka berkas sendiri: kamu yang menyetujui setiap perintah dan memilih setiap berkas."
+
+msgid "An AI model is already set up."
+msgstr "Model AI sudah diatur."
+
+msgid "Choose who answers: sign in to a provider, enter an API key, or use a model on your own computer. With an online provider, your questions are sent to that provider."
+msgstr "Pilih siapa yang menjawab: masuk ke penyedia, masukkan API key, atau pakai model di komputermu sendiri. Kalau memakai penyedia online, pertanyaanmu dikirim ke penyedia itu."
+
+msgid "Choose AI model"
+msgstr "Pilih model AI"
+
+msgid "Restore points"
+msgstr "Titik pulih"
+
+msgid "Before every update, NEX OS saves the state of the system. If an update causes trouble, you can go back. Your own files are not touched."
+msgstr "Sebelum setiap update, NEX OS menyimpan kondisi sistem. Kalau update bermasalah, kamu bisa kembali. Berkas pribadimu tidak disentuh."
+
+msgid "This is not a backup of your documents: it is stored on the same disk. Copy important files to another disk too."
+msgstr "Ini bukan cadangan dokumenmu, karena disimpan di disk yang sama. Salin juga berkas penting ke disk lain."
+
+msgid "Available after NEX OS is installed."
+msgstr "Tersedia setelah NEX OS dipasang."
+
+msgid "Create a restore point now"
+msgstr "Buat titik pulih sekarang"
+
+msgid "Show restore points"
+msgstr "Lihat titik pulih"
+
+msgid "To go back, open Restore Points in the menu. If the system does not start, start the NEX OS USB drive and open Timeshift."
+msgstr "Untuk kembali, buka Titik Pulih di menu. Kalau sistem tidak bisa menyala, nyalakan dari USB NEX OS lalu buka Timeshift."
+
+msgid "Apps and coding tools"
+msgstr "Aplikasi dan alat coding"
+
+msgid "Git, GCC, CMake, Python and rustup are already here. Choose what else you need."
+msgstr "Git, GCC, CMake, Python, dan rustup sudah ada. Pilih yang lain sesuai kebutuhan."
+
+msgid "Containers, works with Dockerfiles"
+msgstr "Container, bisa memakai Dockerfile"
+
+msgid "Light code editor"
+msgstr "Editor kode ringan"
+
+msgid "Install selected tools"
+msgstr "Pasang yang dipilih"
+
+msgid "More apps, such as VSCodium, are on Flathub. Turning it on lets the app store download from flathub.org, which is not run by NEX OS or Debian."
+msgstr "Aplikasi lain seperti VSCodium ada di Flathub. Kalau dinyalakan, toko aplikasi bisa mengunduh dari flathub.org, yang tidak dikelola NEX OS maupun Debian."
+
+msgid "Turn on Flathub"
+msgstr "Nyalakan Flathub"
+
+msgid "Open the app store"
+msgstr "Buka toko aplikasi"
+
+msgid "Ready"
+msgstr "Siap"
+
+msgid "Useful to know:"
+msgstr "Yang perlu kamu tahu:"
+
+msgid "Open the menu"
+msgstr "Buka menu"
+
+msgid "Open a terminal"
+msgstr "Buka terminal"
+
+msgid "Review and install updates"
+msgstr "Tinjau dan pasang update"
+
+msgid "Find problems"
+msgstr "Cari masalah"
+
+msgid "Manage restore points"
+msgstr "Kelola titik pulih"
+
+msgid "You can open this window again from the menu: NEX Welcome."
+msgstr "Jendela ini bisa dibuka lagi dari menu: NEX Welcome."
+
+msgid "Powered by Hermes Agent"
+msgstr "Memakai Hermes Agent"
+
+msgid "New conversation"
+msgstr "Percakapan baru"
+
+msgid "Dock to the right"
+msgstr "Tempel di kanan"
+
+msgid "Choose provider and model"
+msgstr "Pilih penyedia dan model"
+
+msgid "Earlier conversations"
+msgstr "Percakapan sebelumnya"
+
+msgid "Approved commands"
+msgstr "Perintah yang disetujui"
+
+msgid "Menu"
+msgstr "Menu"
+
+msgid "Ask about code, Git or Linux"
+msgstr "Tanya soal kode, Git, atau Linux"
+
+msgid "Attach a text file. Only files you choose are sent"
+msgstr "Lampirkan berkas teks. Hanya berkas pilihanmu yang dikirim"
+
+msgid "Send"
+msgstr "Kirim"
+
+msgid "Stop"
+msgstr "Stop"
+
+msgid "How can I help? I can explain errors, write scripts and guide you through Linux and Git."
+msgstr "Ada yang bisa dibantu? Saya bisa menjelaskan error, menulis skrip, dan memandu soal Linux dan Git."
+
+msgid "I cannot run commands or open files myself. You choose what to attach and approve every command."
+msgstr "Saya tidak bisa menjalankan perintah atau membuka berkas sendiri. Kamu yang memilih lampiran dan menyetujui setiap perintah."
+
+msgid "Hermes Agent is missing. It can be downloaded from pypi.org."
+msgstr "Hermes Agent tidak ada. Bisa diunduh dari pypi.org."
+
+msgid "Install Hermes Agent"
+msgstr "Pasang Hermes Agent"
+
+msgid "One step left: choose the AI model that answers. Sign in to a provider, enter an API key, or use a model on your own computer."
+msgstr "Tinggal satu langkah: pilih model AI yang menjawab. Masuk ke penyedia, masukkan API key, atau pakai model di komputermu sendiri."
+
+msgid "Review and run"
+msgstr "Tinjau dan jalankan"
+
+msgid "Attach a text file"
+msgstr "Lampirkan berkas teks"
+
+msgid "Attach"
+msgstr "Lampirkan"
+
+msgid "Cancel"
+msgstr "Batal"
+
+msgid "Remove"
+msgstr "Hapus"
+
+msgid "Attached:"
+msgstr "Lampiran:"
+
+msgid "Thinking…"
+msgstr "Berpikir…"
+
+msgid "Stopped."
+msgstr "Dihentikan."
+
+msgid "The assistant did not answer."
+msgstr "Asisten tidak menjawab."
+
+msgid "The answer could not be read."
+msgstr "Jawabannya tidak bisa dibaca."

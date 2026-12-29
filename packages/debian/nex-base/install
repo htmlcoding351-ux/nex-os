@@ -18,3 +18,7 @@ configs/system/60-nex.pref /etc/apt/preferences.d/60-nex.pref
 configs/system/nex-archive-keyring.asc /usr/share/keyrings/nex-archive-keyring.asc
 configs/system/update-notify /usr/lib/nex/update-notify 755
 configs/system/nex-update-notify.desktop /etc/xdg/autostart/nex-update-notify.desktop
+configs/system/56nex-language /etc/X11/Xsession.d/56nex-language
+configs/system/nex-backup.desktop /usr/share/applications/nex-backup.desktop
+configs/system/restore-points /usr/lib/nex/restore-points 755
+configs/system/hold /usr/lib/nex/hold 755

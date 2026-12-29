@@ -16,6 +16,8 @@ sans=$(font 'Inter:style=Regular'); mono=$(font 'DejaVu Sans Mono')
 for s in 14 18; do grub-mkfont -n "NEX Sans" -s $s -r 0x20-0x24f,0x2010-0x2027 -o "build/grub-slices/nex-sans-$s.pf2" "$sans"; done
 grub-mkfont -n "NEX Mono" -s 16 -r 0x20-0x24f,0x2500-0x259f,0x2190-0x2193 -o build/grub-slices/nex-mono-16.pf2 "$mono"
 
+msgfmt -o build/nex-os.mo apps/po/id.po
+
 say "Rust tools"
 (cd packages/rust && RUSTFLAGS="--remap-path-prefix=$NEX_ROOT=/nex --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo" cargo build --release --locked)
 say "C tools"

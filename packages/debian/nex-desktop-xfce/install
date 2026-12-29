@@ -11,3 +11,4 @@ desktops/xfce/dock/dock.theme /usr/share/plank/themes/NEX/dock.theme
 desktops/xfce/dock/60_nex-dock.gschema.override /usr/share/glib-2.0/schemas/60_nex-dock.gschema.override
 desktops/xfce/dock/nex-dock.desktop /etc/xdg/autostart/nex-dock.desktop
 desktops/xfce/dock/nex-apps.desktop /usr/share/applications/nex-apps.desktop
+apps/store/60_nex-store.gschema.override /usr/share/glib-2.0/schemas/60_nex-store.gschema.override

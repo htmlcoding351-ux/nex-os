@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Install NEX OS
+Name[id]=Pasang NEX OS
 Comment=Install NEX OS on this computer
+Comment[id]=Pasang NEX OS di komputer ini
 Exec=nex-installer
 Icon=nex-install
 Terminal=false

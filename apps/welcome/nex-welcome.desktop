@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NEX Welcome
+Comment=Language, look, assistant and coding tools
+Comment[id]=Bahasa, tampilan, asisten, dan alat coding
+Exec=nex-welcome
+Icon=nex-logo
+Terminal=false
+Categories=Settings;
+StartupWMClass=nex-welcome

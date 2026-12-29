@@ -1,0 +1,15 @@
+#!/bin/sh
+# Menu entry "Restore Points": list them, then restore the one that is typed in.
+case ${LANGUAGE:-${LANG:-}} in
+  id*) t="Titik pulih NEX OS" q="Ketik nama titik pulih untuk kembali ke sana, atau tekan Enter untuk keluar: " e="Tekan Enter untuk menutup " ;;
+  *) t="NEX OS restore points" q="Type a name to return to it, or press Enter to leave: " e="Press Enter to close " ;;
+esac
+printf '%s\n\n' "$t"
+nex-backup list
+printf '\n%s' "$q"
+read -r name
+if [ -n "$name" ]; then
+    nex-backup restore -- "$name"
+    printf '\n%s' "$e"
+    read -r _
+fi

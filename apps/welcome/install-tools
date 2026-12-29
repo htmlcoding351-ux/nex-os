@@ -1,0 +1,9 @@
+#!/bin/bash
+# Install Debian packages chosen in NEX Welcome. APT lists them and asks first.
+set -u
+case ${LANGUAGE:-${LANG:-}} in id*) a="Memasang dari Debian:" b="Selesai." c="Belum terpasang. Baca pesan di atas." ;;
+*) a="Installing from Debian:" b="Done." c="Not installed. See the message above." ;; esac
+for p in "$@"; do [[ $p =~ ^[a-z0-9][a-z0-9.+-]+$ ]] || { echo "not a package name: $p" >&2; exit 2; }; done
+(($#)) || exit 2
+echo "$a $*"
+if sudo apt-get update -q && sudo apt-get install "$@"; then echo "$b"; else echo "$c"; exit 1; fi

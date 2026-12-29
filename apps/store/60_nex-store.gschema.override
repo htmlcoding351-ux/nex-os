@@ -1,0 +1,6 @@
+# NEX Update installs updates, after a restore point. The store only adds and removes apps.
+[org.gnome.software]
+allow-updates=false
+download-updates=false
+download-updates-notify=false
+first-run=false

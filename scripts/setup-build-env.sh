@@ -12,7 +12,7 @@ say "Host: $(. /etc/os-release; echo "$PRETTY_NAME"), $(nproc) CPUs, ${mem_gb} G
 ((mem_gb >= 3)) || die "4 GiB of RAM is required"
 
 missing=()
-for c in debootstrap:debootstrap rsvg-convert:librsvg2-bin python3:python3 gcc:gcc make:make grub-mkfont:grub-common fc-match:fontconfig; do
+for c in debootstrap:debootstrap rsvg-convert:librsvg2-bin python3:python3 gcc:gcc make:make msgfmt:gettext grub-mkfont:grub-common fc-match:fontconfig; do
   command -v "${c%%:*}" >/dev/null || missing+=("${c##*:}")
 done
 [[ -r /usr/share/keyrings/debian-archive-keyring.gpg ]] || missing+=(debian-archive-keyring)

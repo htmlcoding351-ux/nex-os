@@ -2,7 +2,8 @@
 Type=Application
 Name=NEX Doctor
 Comment=Check system health
-Exec=sh -c "nex-doctor; printf \"\\\\nPress Enter to close \"; read -r _"
+Comment[id]=Periksa kesehatan sistem
+Exec=/usr/lib/nex/hold nex-doctor
 Icon=nex-doctor
 Terminal=true
 Categories=System;Monitor;

@@ -1,6 +1,6 @@
 //! Read-only health checks. Never changes the system and never needs root.
 use clap::Parser;
-use nex_common::{disk_usage, exec, human_bytes, meminfo, style};
+use nex_common::{disk_usage, exec, human_bytes, i18n::tr, meminfo, style};
 use serde::Serialize;
 use std::{fs, net::ToSocketAddrs, path::Path, process::ExitCode, sync::mpsc, time::Duration};
 
@@ -64,8 +64,8 @@ fn disks() -> Vec<Check> {
             continue;
         }
         if let Ok((total, free)) = disk_usage(Path::new(dir)) {
-            out.push(check("Disk space", free_level(free, total, 15, 5), format!("{dir}: {} free of {}", human_bytes(free), human_bytes(total)),
-                Some("Remove unused files, or run: sudo apt clean")));
+            out.push(check("Disk space", free_level(free, total, 15, 5), format!("{dir}: {} {} {}", human_bytes(free), tr("free of", "kosong dari"), human_bytes(total)),
+                Some(tr("Remove unused files, or run: sudo apt clean", "Hapus berkas yang tidak dipakai, atau jalankan: sudo apt clean"))));
         }
     }
     out
@@ -74,25 +74,25 @@ fn disks() -> Vec<Check> {
 fn memory() -> Check {
     let t = fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let (total, avail) = (meminfo(&t, "MemTotal").unwrap_or(0), meminfo(&t, "MemAvailable").unwrap_or(0));
-    check("Memory", free_level(avail, total, 15, 5), format!("{} available of {}", human_bytes(avail), human_bytes(total)),
-        Some("Close unused programs, or turn on performance mode: nex settings set performance_mode on"))
+    check("Memory", free_level(avail, total, 15, 5), format!("{} {} {}", human_bytes(avail), tr("available of", "tersedia dari"), human_bytes(total)),
+        Some(tr("Close unused programs, or turn on performance mode: nex settings set performance_mode on", "Tutup program yang tidak dipakai, atau nyalakan mode performa: nex settings set performance_mode on")))
 }
 
 fn smart() -> Check {
     // SMART access needs root. Report it instead of silently asking for a password.
-    check("Disk health", Level::Skipped, "SMART needs administrator rights; run: sudo smartctl -H /dev/sdX", None)
+    check("Disk health", Level::Skipped, tr("SMART needs administrator rights; run: sudo smartctl -H /dev/sdX", "SMART perlu hak administrator; jalankan: sudo smartctl -H /dev/sdX"), None)
 }
 
 fn packages() -> Vec<Check> {
     let t = Duration::from_secs(90);
     let audit = match exec::capture("dpkg", &["--audit"], t) {
-        Ok(o) if o.ok() && o.stdout.trim().is_empty() => check("Packages", Level::Ok, "no half-installed packages", None),
-        Ok(o) => check("Packages", Level::Failure, o.stdout.lines().next().unwrap_or("dpkg reported a problem"), Some("sudo dpkg --configure -a")),
+        Ok(o) if o.ok() && o.stdout.trim().is_empty() => check("Packages", Level::Ok, tr("no half-installed packages", "tidak ada paket yang setengah terpasang"), None),
+        Ok(o) => check("Packages", Level::Failure, o.stdout.lines().next().unwrap_or(tr("dpkg reported a problem", "dpkg melaporkan masalah")), Some("sudo dpkg --configure -a")),
         Err(e) => check("Packages", Level::Skipped, e.to_string(), None),
     };
     let deps = match exec::capture("apt-get", &["-o", "Debug::NoLocking=1", "check"], t) {
-        Ok(o) if o.ok() => check("Dependencies", Level::Ok, "all dependencies satisfied", None),
-        Ok(o) => check("Dependencies", Level::Failure, o.stderr.lines().next().unwrap_or("unmet dependencies"), Some("sudo apt --fix-broken install")),
+        Ok(o) if o.ok() => check("Dependencies", Level::Ok, tr("all dependencies satisfied", "semua dependensi terpenuhi"), None),
+        Ok(o) => check("Dependencies", Level::Failure, o.stderr.lines().next().unwrap_or(tr("unmet dependencies", "dependensi belum terpenuhi")), Some("sudo apt --fix-broken install")),
         Err(e) => check("Dependencies", Level::Skipped, e.to_string(), None),
     };
     let updates = match exec::capture("apt-get", &["-s", "-o", "Debug::NoLocking=1", "dist-upgrade"], t) {
@@ -100,7 +100,8 @@ fn packages() -> Vec<Check> {
             let all = o.stdout.lines().filter(|l| l.starts_with("Inst ")).count();
             let sec = o.stdout.lines().filter(|l| l.starts_with("Inst ") && l.contains("-security")).count();
             let lvl = if sec > 0 { Level::Warning } else { Level::Ok };
-            check("Updates", lvl, format!("{all} available, {sec} security (from the last package list refresh)"), Some("nex update"))
+            check("Updates", lvl, if nex_common::i18n::is_indonesian() { format!("{all} tersedia, {sec} keamanan (menurut daftar paket terakhir)") }
+                else { format!("{all} available, {sec} security (from the last package list refresh)") }, Some("nex update"))
         }
         Ok(o) => check("Updates", Level::Warning, o.stderr.lines().next().unwrap_or("apt failed"), Some("nex update")),
         Err(e) => check("Updates", Level::Skipped, e.to_string(), None),
@@ -118,9 +119,9 @@ fn has_default_route(table: &str) -> bool {
 fn network(offline: bool) -> Vec<Check> {
     let route = has_default_route(&fs::read_to_string("/proc/net/route").unwrap_or_default());
     let mut v = vec![check("Network", if route { Level::Ok } else { Level::Warning },
-        if route { "default route present" } else { "no default route" }, Some("Connect using the network icon, or run: nmtui"))];
+        if route { tr("default route present", "ada rute internet") } else { tr("no default route", "tidak ada rute internet") }, Some(tr("Connect using the network icon, or run: nmtui", "Sambungkan lewat ikon jaringan, atau jalankan: nmtui")))];
     if offline || !route {
-        v.push(check("DNS", Level::Skipped, "not tested", None));
+        v.push(check("DNS", Level::Skipped, tr("not tested", "tidak diuji"), None));
         return v;
     }
     // The resolver has no timeout argument, so wait on a channel instead.
@@ -128,7 +129,7 @@ fn network(offline: bool) -> Vec<Check> {
     std::thread::spawn(move || tx.send(("deb.debian.org", 443).to_socket_addrs().is_ok_and(|mut a| a.next().is_some())));
     let ok = rx.recv_timeout(Duration::from_secs(6)).unwrap_or(false);
     v.push(check("DNS", if ok { Level::Ok } else { Level::Warning },
-        if ok { "deb.debian.org resolves" } else { "deb.debian.org does not resolve" }, Some("Check the DNS settings of the active connection")));
+        if ok { tr("deb.debian.org resolves", "deb.debian.org ditemukan") } else { tr("deb.debian.org does not resolve", "deb.debian.org tidak ditemukan") }, Some(tr("Check the DNS settings of the active connection", "Periksa setelan DNS di koneksi yang aktif"))));
     v
 }
 
@@ -137,10 +138,10 @@ fn services() -> Vec<Check> {
     let failed = match exec::capture("systemctl", &["list-units", "--failed", "--plain", "--no-legend"], t) {
         Ok(o) if o.ok() => {
             let units: Vec<&str> = o.stdout.lines().filter_map(|l| l.split_whitespace().next()).collect();
-            if units.is_empty() { check("Services", Level::Ok, "no failed services", None) }
-            else { check("Services", Level::Failure, format!("failed: {}", units.join(", ")), Some("systemctl status <service>")) }
+            if units.is_empty() { check("Services", Level::Ok, tr("no failed services", "tidak ada layanan yang gagal"), None) }
+            else { check("Services", Level::Failure, format!("{} {}", tr("failed:", "gagal:"), units.join(", ")), Some("systemctl status <service>")) }
         }
-        Ok(_) => check("Services", Level::Skipped, "systemd is not running", None),
+        Ok(_) => check("Services", Level::Skipped, tr("systemd is not running", "systemd tidak berjalan"), None),
         Err(e) => check("Services", Level::Skipped, e.to_string(), None),
     };
     if failed.level == Level::Skipped {
@@ -149,10 +150,27 @@ fn services() -> Vec<Check> {
     let mut v = vec![failed];
     for (unit, name) in [("NetworkManager.service", "Network service"), ("nex-firewall.service", "Firewall")] {
         let state = exec::capture("systemctl", &["is-active", unit], t).map(|o| o.stdout.trim().to_string()).unwrap_or_default();
-        v.push(check(name, if state == "active" { Level::Ok } else { Level::Warning }, format!("{unit} is {state}"),
+        v.push(check(name, if state == "active" { Level::Ok } else { Level::Warning }, format!("{unit}: {state}"),
             Some(if name == "Firewall" { "sudo systemctl enable --now nex-firewall" } else { "sudo systemctl enable --now NetworkManager" })));
     }
     v
+}
+
+/// Names stay English in the JSON output, which scripts read.
+fn shown(name: &str) -> &str {
+    let id = match name {
+        "Disk space" => "Ruang disk",
+        "Disk health" => "Kesehatan disk",
+        "Memory" => "Memori",
+        "Packages" => "Paket",
+        "Dependencies" => "Dependensi",
+        "Updates" => "Update",
+        "Network" => "Jaringan",
+        "Services" => "Layanan",
+        "Network service" => "Layanan jaringan",
+        other => other,
+    };
+    tr(name, id)
 }
 
 fn main() -> anyhow::Result<ExitCode> {
@@ -174,9 +192,9 @@ fn main() -> anyhow::Result<ExitCode> {
                 Level::Ok => ("  ok  ", style::EMERALD), Level::Skipped => (" skip ", style::DIM),
                 Level::Warning => (" warn ", style::YELLOW), Level::Failure => (" FAIL ", style::RED),
             };
-            println!("[{}] {:<15} {}", style::paint(color, mark), c.name, nex_common::validate::printable(&c.detail));
+            println!("[{}] {:<17} {}", style::paint(color, mark), shown(c.name), nex_common::validate::printable(&c.detail));
             if let Some(f) = c.fix {
-                println!("{:25}Fix: {f}", "");
+                println!("{:27}{}: {f}", "", tr("Fix", "Solusi"));
             }
         }
     }

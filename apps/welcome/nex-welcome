@@ -1,0 +1,270 @@
+#!/usr/bin/python3 -I
+"""First steps on NEX OS: language, look, assistant, restore points and coding tools.
+
+The window changes nothing on the system by itself. Settings go through
+nex-settings; everything that needs administrator rights opens a terminal that
+shows what will happen and asks first.
+"""
+import os
+import signal
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexui  # noqa: E402
+from nexui import GLib, Gtk, _, label, open_terminal  # noqa: E402
+from gi.repository import GdkPixbuf  # noqa: E402
+
+DONE = os.path.join(GLib.get_user_config_dir(), "nex", "welcome-done")
+WALLPAPERS = ["nex-cyber-core", "nex-neon-grid", "nex-midnight", "nex-emerald", "nex-minimal"]
+
+
+def N_(text):  # marks text that is translated where it is shown
+    return text
+
+
+# Name, what it is, program that proves it is installed, Debian packages
+TOOLS = [
+    ("Node.js", "JavaScript, npm", "node", ["nodejs", "npm"]),
+    ("PHP", "PHP, Composer", "php", ["php-cli", "php-sqlite3", "php-mbstring", "php-xml", "php-curl", "composer"]),
+    ("Java", "OpenJDK", "javac", ["default-jdk"]),
+    ("Go", "Go", "go", ["golang-go"]),
+    ("SQLite", "SQLite, DB Browser", "sqlitebrowser", ["sqlite3", "sqlitebrowser"]),
+    ("Podman", N_("Containers, works with Dockerfiles"), "podman", ["podman", "podman-docker", "passt", "uidmap"]),
+    ("GitHub CLI", "gh", "gh", ["gh"]),
+    ("Geany", N_("Light code editor"), "geany", ["geany"]),
+]
+CSS = b"""
+.nex-title { font-size: 170%; font-weight: bold; }
+.nex-dim { color: #93A0AF; }
+.nex-ok { color: #00FFAA; }
+.nex-wall { padding: 4px; border-radius: 10px; }
+.nex-wall:checked { background: #00E5FF; }
+"""
+
+
+def settings(*args):
+    r = subprocess.run(["/usr/bin/nex-settings", *args], capture_output=True, text=True, timeout=30)
+    return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr).strip()
+
+
+def live():
+    with open("/proc/cmdline", encoding="utf-8") as f:
+        return "boot=live" in f.read().split()
+
+
+class Window(Gtk.ApplicationWindow):
+    PAGES = ("language", "look", "assistant", "backup", "tools", "finish")
+
+    def __init__(self, app):
+        super().__init__(application=app, title="NEX Welcome", icon_name="nex-logo")
+        self.set_default_size(760, min(560, nexui.free_height(self)))
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.page, self.new_language = 0, False
+        self.build()
+
+    def build(self):
+        """Create all widgets; called again after the language changed."""
+        if self.get_child():
+            self.get_child().destroy()
+        self.set_title(_("Welcome to NEX OS"))
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, vexpand=True)
+        for name in self.PAGES:
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=28, margin_bottom=12)
+            getattr(self, f"page_{name}")(box)
+            scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            scroll.add(box)
+            self.stack.add_named(scroll, name)
+        self.back = Gtk.Button(label=_("Back"))
+        self.back.connect("clicked", lambda *_a: self.go(-1))
+        self.step = label("", "nex-dim")
+        self.next = Gtk.Button()
+        self.next.get_style_context().add_class("suggested-action")
+        self.next.connect("clicked", lambda *_a: self.go(1))
+        bar = Gtk.Box(spacing=12, margin=16)
+        bar.pack_start(self.back, False, False, 0)
+        bar.set_center_widget(self.step)
+        bar.pack_end(self.next, False, False, 0)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        page.add(self.stack)
+        page.add(bar)
+        self.add(page)
+        self.show_all()
+        self.go(0)
+
+    def go(self, by):
+        if self.page + by == len(self.PAGES):
+            os.makedirs(os.path.dirname(DONE), mode=0o700, exist_ok=True)
+            open(DONE, "w", encoding="utf-8").close()
+            self.close()
+            return
+        self.page = max(0, self.page + by)
+        self.stack.set_visible_child_name(self.PAGES[self.page])
+        self.back.set_sensitive(self.page > 0)
+        self.step.set_text(f"{self.page + 1} / {len(self.PAGES)}")
+        self.next.set_label(_("Finish") if self.page == len(self.PAGES) - 1 else _("Next"))
+        self.next.grab_focus()
+
+    def head(self, box, title, text):
+        box.add(label(title, "nex-title"))
+        box.add(label(text))
+
+    def button(self, box, text, action):
+        b = Gtk.Button(label=text, halign=Gtk.Align.START)
+        b.connect("clicked", action)
+        box.add(b)
+        return b
+
+    def problem(self, text):
+        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
+                              buttons=Gtk.ButtonsType.CLOSE, text=_("This setting could not be changed"), secondary_text=text)
+        d.run()
+        d.destroy()
+
+    # ---- Pages
+    def page_language(self, box):
+        self.head(box, _("Welcome to NEX OS"), _("A few choices, and you are ready to code. You can change all of them later."))
+        box.add(label(_("Language of the menus and programs")))
+        current, group = settings("get", "language")[1], None
+        for code, name in (("system", _("As chosen during installation")), ("id", "Bahasa Indonesia"), ("en", "English")):
+            r = Gtk.RadioButton.new_with_label_from_widget(group, name)
+            group = group or r
+            r.set_active(code == current)
+            r.connect("toggled", self.on_language, code)
+            box.add(r)
+        if self.new_language:
+            box.add(label(_("Other programs use the new language after you log in again."), "nex-ok"))
+
+    def on_language(self, radio, code):
+        if not radio.get_active():
+            return
+        ok, text = settings("set", "language", code)
+        if not ok:
+            self.problem(text)
+            return
+        nexui.use_language(code)
+        self.new_language = True
+        GLib.idle_add(self.build)
+
+    def page_look(self, box):
+        self.head(box, _("Look"), _("Changes are visible immediately."))
+        row = Gtk.Box(spacing=18)
+        current, group = settings("get", "variant")[1], None
+        for code, name in (("dark", _("Dark")), ("light", _("Light"))):
+            r = Gtk.RadioButton.new_with_label_from_widget(group, name)
+            group = group or r
+            r.set_active(code == current)
+            r.connect("toggled", lambda w, c=code: w.get_active() and self.change("variant", c))
+            row.add(r)
+        box.add(row)
+        grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, min_children_per_line=2,
+                           row_spacing=8, column_spacing=8, homogeneous=True)
+        current, group = settings("get", "wallpaper")[1], None
+        for name in WALLPAPERS:
+            r = Gtk.RadioButton.new_from_widget(group)
+            group = group or r
+            r.set_mode(False)  # looks like a button
+            r.set_tooltip_text(name.removeprefix("nex-").replace("-", " ").title())
+            r.get_accessible().set_name(r.get_tooltip_text())
+            r.get_style_context().add_class("nex-wall")
+            try:
+                r.add(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                    f"/usr/share/backgrounds/nex/{name}/{name}-dark-1366x768.png", 196, 110, True)))
+            except GLib.Error:
+                r.add(Gtk.Label(label=r.get_tooltip_text()))
+            r.set_active(name == current)
+            r.connect("toggled", lambda w, n=name: w.get_active() and self.change("wallpaper", n))
+            grid.add(r)
+        box.add(grid)
+        perf = Gtk.CheckButton(label=_("Performance mode: no visual effects, for older computers"))
+        perf.set_active(settings("get", "performance_mode")[1] == "true")
+        perf.connect("toggled", lambda w: self.change("performance_mode", "on" if w.get_active() else "off"))
+        box.add(perf)
+
+    def change(self, key, value):
+        ok, text = settings("set", key, value)
+        if not ok:
+            self.problem(text)
+
+    def page_assistant(self, box):
+        self.head(box, "NEX Assistant", _("Ask about code, errors, Git and Linux. It cannot run commands or open files by itself: "
+                                          "you approve every command and choose every file."))
+        if nexui.assistant_has_model():
+            box.add(label(_("An AI model is already set up."), "nex-ok"))
+        box.add(label(_("Choose who answers: sign in to a provider, enter an API key, or use a model on your own computer. "
+                        "With an online provider, your questions are sent to that provider.")))
+        self.button(box, _("Choose AI model"), lambda *_a: open_terminal("/usr/bin/nex-agent", "setup"))
+
+    def page_backup(self, box):
+        self.head(box, _("Restore points"), _("Before every update, NEX OS saves the state of the system. If an update causes trouble, "
+                                              "you can go back. Your own files are not touched."))
+        box.add(label(_("This is not a backup of your documents: it is stored on the same disk. Copy important files to another disk too.")))
+        if live():
+            box.add(label(_("Available after NEX OS is installed."), "nex-dim"))
+            return
+        self.button(box, _("Create a restore point now"), lambda *_a: open_terminal("/usr/bin/nex-backup", "create"))
+        self.button(box, _("Show restore points"), lambda *_a: open_terminal("/usr/bin/nex-backup", "list"))
+        box.add(label(_("To go back, open Restore Points in the menu. If the system does not start, start the NEX OS USB drive and open Timeshift."), "nex-dim"))
+
+    def page_tools(self, box):
+        self.head(box, _("Apps and coding tools"), _("Git, GCC, CMake, Python and rustup are already here. Choose what else you need."))
+        self.choices = []
+        grid = Gtk.Grid(column_spacing=24, row_spacing=6, column_homogeneous=True)
+        for i, (name, what, program, packages) in enumerate(TOOLS):
+            c = Gtk.CheckButton(label=f"{name}  ({_(what)})")
+            if GLib.find_program_in_path(program):
+                c.set_active(True)
+                c.set_sensitive(False)
+            else:
+                self.choices.append((c, packages))
+            grid.attach(c, i % 2, i // 2, 1, 1)
+        box.add(grid)
+        self.button(box, _("Install selected tools"), self.on_tools)
+        box.add(label(_("More apps, such as VSCodium, are on Flathub. Turning it on lets the app store download from flathub.org, "
+                        "which is not run by NEX OS or Debian.")))
+        row = Gtk.Box(spacing=10)
+        self.button(row, _("Turn on Flathub"), lambda *_a: open_terminal("/usr/lib/nex/flathub"))
+        self.button(row, _("Open the app store"), lambda *_a: subprocess.Popen(["gtk-launch", "org.gnome.Software"], start_new_session=True))
+        box.add(row)
+
+    def on_tools(self, *_a):
+        packages = [p for c, ps in self.choices if c.get_active() for p in ps]
+        if packages:
+            open_terminal("/usr/lib/nex/install-tools", *packages)
+
+    def page_finish(self, box):
+        self.head(box, _("Ready"), _("Useful to know:"))
+        for keys, text in (("Super + Space", _("Open the menu")), ("Super + T", _("Open a terminal")), ("Super + A", "NEX Assistant"),
+                           ("nex update", _("Review and install updates")), ("nex doctor", _("Find problems")),
+                           ("nex backup", _("Manage restore points"))):
+            row = Gtk.Box(spacing=16)
+            k = label(keys, "nex-ok")
+            k.set_size_request(130, -1)
+            row.add(k)
+            row.add(label(text))
+            box.add(row)
+        box.add(label(_("You can open this window again from the menu: NEX Welcome."), "nex-dim"))
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="id.nexos.Welcome")
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        nexui.style(CSS)
+        nexui.use_language(settings("get", "language")[1])
+
+    def do_activate(self):
+        (self.get_active_window() or Window(self)).present()
+
+
+if __name__ == "__main__":
+    if os.geteuid() == 0:
+        sys.exit("NEX Welcome must not run as root")
+    if "--first-login" in sys.argv:
+        sys.argv.remove("--first-login")
+        if os.path.exists(DONE) or live():
+            sys.exit(0)
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    sys.exit(App().run(sys.argv))

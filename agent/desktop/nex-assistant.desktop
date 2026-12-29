@@ -2,6 +2,7 @@
 Type=Application
 Name=NEX Assistant
 Comment=Ask for help with code, Git and Linux
+Comment[id]=Bantuan soal kode, Git, dan Linux
 Exec=nex-assistant
 Icon=nex-assistant
 Terminal=false

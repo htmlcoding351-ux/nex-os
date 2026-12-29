@@ -1,7 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Performance Mode
+Name[id]=Mode Performa
 Comment=Turn visual effects on or off
+Comment[id]=Nyalakan atau matikan efek visual
 Exec=nex-settings toggle-performance
 Icon=nex-performance
 Terminal=false

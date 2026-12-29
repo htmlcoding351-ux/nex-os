@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=NEX Welcome
+Exec=nex-welcome --first-login
+OnlyShowIn=XFCE;MATE;X-Cinnamon;GNOME;KDE;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

@@ -7,7 +7,7 @@ mod safety;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
-use nex_common::{config::Settings, is_root, paths, style, validate};
+use nex_common::{i18n::tr, config::Settings, is_root, paths, style, validate};
 use std::{
     io::{IsTerminal, Read, Write},
     os::unix::{fs::OpenOptionsExt, process::CommandExt},
@@ -115,21 +115,21 @@ fn gate(command: &str) -> Result<ExitCode> {
     if validate::printable(command) != command {
         bail!("refused: the command contains hidden control characters");
     }
-    println!("\n{}", style::paint(style::CYAN, "Suggested command"));
+    println!("\n{}", style::paint(style::CYAN, tr("Suggested command", "Perintah yang disarankan")));
     for l in command.lines() {
         println!("  {} {l}", style::paint(style::PURPLE, "│"));
     }
     for r in safety::command_risks(command) {
         println!("  {} this {r}", style::paint(style::YELLOW, "!"));
     }
-    if !style::confirm("Run it as your user?") {
+    if !style::confirm(tr("Run it as your user?", "Jalankan sebagai penggunamu?")) {
         audit(command, "declined", None)?;
-        println!("Not run.");
+        println!("{}", tr("Not run.", "Tidak dijalankan."));
         return Ok(ExitCode::SUCCESS);
     }
     // Record the approval first, so a crash cannot hide it.
     audit(command, "approved", None)?;
-    println!("{}", style::paint(style::DIM, "Press Ctrl+C to stop."));
+    println!("{}", style::paint(style::DIM, tr("Press Ctrl+C to stop.", "Tekan Ctrl+C untuk berhenti.")));
     let mut child = Command::new("bash");
     child.args(["--noprofile", "--norc", "-c", command]);
     // SAFETY: signal() is async-signal-safe; the child gets default Ctrl+C handling back.

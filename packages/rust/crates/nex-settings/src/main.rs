@@ -1,7 +1,7 @@
 //! Reads, validates, stores and applies NEX OS desktop settings.
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
-use nex_common::{config::Settings, exec};
+use nex_common::{config::Settings, exec, i18n::tr};
 use std::{path::{Path, PathBuf}, time::Duration};
 
 #[derive(Parser)]
@@ -156,14 +156,16 @@ fn main() -> Result<()> {
             s.set(&key, &value)?;
             s.save(&path)?;
             log::info!("set {key}={value}");
-            if !key.starts_with("assistant.") {
+            if key == "language" {
+                println!("{}", tr("The new language is used after you log in again.", "Bahasa baru dipakai setelah kamu login ulang."));
+            } else if !key.starts_with("assistant.") {
                 apply(&s).context("saved, but not applied")?;
             }
         }
         Cmd::TogglePerformance => {
             s.performance_mode = !s.performance_mode;
             s.save(&path)?;
-            println!("performance mode is {}", if s.performance_mode { "on" } else { "off" });
+            println!("{} {}", tr("performance mode is", "mode performa"), if s.performance_mode { tr("on", "menyala") } else { tr("off", "mati") });
             apply(&s).context("saved, but not applied")?;
         }
         Cmd::Apply => apply(&s)?,

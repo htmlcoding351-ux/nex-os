@@ -15,6 +15,8 @@ pub struct Settings {
     pub variant: String,
     /// Integer interface scale, 1 or 2.
     pub scale: u8,
+    /// `system`, `en` or `id`; used from the next login.
+    pub language: String,
     pub assistant: Assistant,
 }
 
@@ -34,7 +36,7 @@ impl Default for Assistant {
 }
 impl Default for Settings {
     fn default() -> Self {
-        Self { performance_mode: false, wallpaper: WALLPAPERS[0].into(), variant: "dark".into(), scale: 1, assistant: Assistant::default() }
+        Self { performance_mode: false, wallpaper: WALLPAPERS[0].into(), variant: "dark".into(), scale: 1, language: "system".into(), assistant: Assistant::default() }
     }
 }
 
@@ -47,8 +49,8 @@ fn boolean(v: &str) -> Result<bool> {
 }
 
 impl Settings {
-    pub const KEYS: [&'static str; 6] =
-        ["performance_mode", "wallpaper", "variant", "scale", "assistant.max_file_kib", "assistant.offline_only"];
+    pub const KEYS: [&'static str; 7] =
+        ["performance_mode", "wallpaper", "variant", "scale", "language", "assistant.max_file_kib", "assistant.offline_only"];
 
     pub fn path() -> PathBuf {
         crate::paths::config_dir().join("settings.toml")
@@ -76,6 +78,9 @@ impl Settings {
         if !(1..=2).contains(&self.scale) {
             bail!("scale must be 1 or 2");
         }
+        if !matches!(self.language.as_str(), "system" | "en" | "id") {
+            bail!("language must be system, en or id");
+        }
         // One prompt argument is limited to 128 KiB by the kernel.
         if !(1..=96).contains(&self.assistant.max_file_kib) {
             bail!("assistant.max_file_kib must be between 1 and 96");
@@ -99,6 +104,7 @@ impl Settings {
             "wallpaper" => self.wallpaper.clone(),
             "variant" => self.variant.clone(),
             "scale" => self.scale.to_string(),
+            "language" => self.language.clone(),
             "assistant.max_file_kib" => self.assistant.max_file_kib.to_string(),
             "assistant.offline_only" => self.assistant.offline_only.to_string(),
             _ => bail!("unknown setting {key:?}; known: {}", Self::KEYS.join(", ")),
@@ -113,6 +119,7 @@ impl Settings {
             "wallpaper" => next.wallpaper = value.into(),
             "variant" => next.variant = value.into(),
             "scale" => next.scale = value.parse().context("scale must be a number")?,
+            "language" => next.language = value.into(),
             "assistant.max_file_kib" => next.assistant.max_file_kib = value.parse().context("expected a number")?,
             "assistant.offline_only" => next.assistant.offline_only = boolean(value)?,
             _ => bail!("unknown setting {key:?}; known: {}", Self::KEYS.join(", ")),
@@ -130,7 +137,7 @@ mod tests {
     #[test]
     fn rejects_bad_values_without_changing_state() {
         let mut s = Settings::default();
-        for (k, v) in [("wallpaper", "../../etc/passwd"), ("scale", "9"), ("variant", "blue"), ("nope", "1"), ("performance_mode", "maybe")] {
+        for (k, v) in [("wallpaper", "../../etc/passwd"), ("scale", "9"), ("variant", "blue"), ("language", "xx; rm"), ("nope", "1"), ("performance_mode", "maybe")] {
             assert!(s.set(k, v).is_err(), "{k}={v}");
         }
         assert_eq!(s, Settings::default());

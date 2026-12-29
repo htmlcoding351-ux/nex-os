@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Restore Points
+Name[id]=Titik Pulih
+Comment=See restore points and return the system to one of them
+Comment[id]=Lihat titik pulih dan kembalikan sistem ke salah satunya
+Exec=/usr/lib/nex/restore-points
+Icon=nex-backup
+Terminal=true
+Categories=System;

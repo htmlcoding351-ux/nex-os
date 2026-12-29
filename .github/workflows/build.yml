@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cd packages/rust && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
       - run: make -C packages/c/nex-hwinfo check
+      - run: python3 tests/check-translations.py
   iso:
     concurrency: publish   # one at a time, also after a double click
     # Large and slow: start it by hand from the Actions tab.

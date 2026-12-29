@@ -12,6 +12,7 @@ tile = lambda b: svg(64, 64, f'<rect x="3" y="3" width="58" height="58" rx="14" 
 apps = {
     "nex-start": svg(64, 64, logo_group(4, 4, 56)),
     "nex-assistant": tile(f'<path d="M16 18h32a3 3 0 013 3v17a3 3 0 01-3 3H30l-9 8v-8h-5a3 3 0 01-3-3V21a3 3 0 013-3z" {S}/><path d="M23 30h.1M32 30h.1M41 30h.1" {E}/>'),
+    "nex-backup": tile(f'<path d="M17 27a16 16 0 11-.6 9" {S}/><path d="M16 16v11h11" {S}/><path d="M32 24v9l6 4" {E}/>'),
     "nex-update": tile(f'<path d="M47 27a16 16 0 10.6 9" {S}/><path d="M48 16v11H37" {S}/><path d="M32 25v13M27 33l5 5 5-5" {E}/>'),
     "nex-doctor": tile(f'<path d="M12 34h10l5-13 9 24 5-11h11" {S}/>'),
     "nex-performance": tile(f'<path d="M35 11L18 35h12l-3 18 18-25H33z" {S}/>'),

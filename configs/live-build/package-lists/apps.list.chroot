@@ -1,0 +1,11 @@
+# App store and restore points (nex-desktop-xfce depends on them)
+gnome-software
+gnome-software-plugin-deb
+gnome-software-plugin-flatpak
+flatpak
+packagekit
+appstream
+timeshift
+# Indonesian; most programs bring their own translations
+firefox-esr-l10n-id
+nex-welcome

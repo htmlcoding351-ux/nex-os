@@ -4,7 +4,7 @@
 //! confirmation, a progress line and a log. Repository signatures stay under APT's control.
 use anyhow::{bail, Context, Result};
 use clap::Parser;
-use nex_common::{exec, is_root, paths, style, validate};
+use nex_common::{exec, i18n::{is_indonesian, tr}, is_root, paths, style, validate};
 use std::{
     fs::File,
     io::{BufRead, BufReader, IsTerminal, Read, Write},
@@ -25,6 +25,9 @@ struct Cli {
     /// Install without asking. Refused when packages would be removed
     #[arg(short, long)]
     yes: bool,
+    /// Do not create a restore point first
+    #[arg(long)]
+    no_backup: bool,
     #[arg(short, long)]
     verbose: bool,
 }
@@ -142,12 +145,21 @@ fn apt(args: &[&str], log: &mut File) -> Result<()> {
 
 fn show(plan: &Plan) {
     for c in &plan.install {
-        let tag = if c.security { style::paint(style::YELLOW, " security") } else { String::new() };
-        println!("  {} {} -> {}{tag}", style::paint(style::CYAN, &format!("{:<32}", c.name)), c.from.as_deref().unwrap_or("new"), c.to);
+        let tag = if c.security { style::paint(style::YELLOW, tr(" security", " keamanan")) } else { String::new() };
+        println!("  {} {} -> {}{tag}", style::paint(style::CYAN, &format!("{:<32}", c.name)), c.from.as_deref().unwrap_or(tr("new", "baru")), c.to);
     }
     for r in &plan.remove {
-        println!("  {} will be REMOVED", style::paint(style::RED, &format!("{r:<32}")));
+        println!("  {} {}", style::paint(style::RED, &format!("{r:<32}")), tr("will be REMOVED", "akan DIHAPUS"));
     }
+}
+
+/// Create a restore point. True when there is one, or when none can exist here.
+fn backup() -> bool {
+    let live = std::fs::read_to_string("/proc/cmdline").is_ok_and(|c| c.contains("boot=live"));
+    if live || exec::which("timeshift").is_none() {
+        return true;
+    }
+    Command::new("nex-backup").args(["create", "--before-update"]).status().is_ok_and(|s| s.success())
 }
 
 fn run(cli: &Cli) -> Result<ExitCode> {
@@ -156,10 +168,10 @@ fn run(cli: &Cli) -> Result<ExitCode> {
     let log_path = dir.join(format!("update-{}.log", paths::now()));
     let mut log = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&log_path)?;
     if !cli.no_refresh && !cli.check {
-        println!("Refreshing package lists");
+        println!("{}", tr("Refreshing package lists", "Memperbarui daftar paket"));
         // One unreachable repository must not hold back updates from the others.
         if let Err(e) = apt(&["update"], &mut log) {
-            eprintln!("{} some package lists could not be refreshed:\n{e:#}\n", style::paint(style::YELLOW, "warning:"));
+            eprintln!("{} {}:\n{e:#}\n", style::paint(style::YELLOW, "!"), tr("some package lists could not be refreshed", "sebagian daftar paket tidak bisa diperbarui"));
         }
     }
     let sim = exec::capture("apt-get", &["-s", "-o", "Debug::NoLocking=1", "dist-upgrade"], Duration::from_secs(120))?;
@@ -168,22 +180,36 @@ fn run(cli: &Cli) -> Result<ExitCode> {
     }
     let plan = parse_plan(&sim.stdout);
     if plan.install.is_empty() && plan.remove.is_empty() {
-        println!("NEX OS is up to date.");
+        println!("{}", tr("NEX OS is up to date.", "NEX OS sudah versi terbaru."));
         return Ok(ExitCode::SUCCESS);
     }
     show(&plan);
-    println!("\n{} to install or upgrade, {} to remove.", plan.install.len(), plan.remove.len());
+    let (i, r) = (plan.install.len(), plan.remove.len());
+    if is_indonesian() {
+        println!("\n{i} dipasang atau diperbarui, {r} dihapus.");
+    } else {
+        println!("\n{i} to install or upgrade, {r} to remove.");
+    }
     if cli.check {
         return Ok(ExitCode::SUCCESS);
     }
     if cli.yes && !plan.remove.is_empty() {
         bail!("packages would be removed; run without --yes to review and approve this");
     }
-    if !cli.yes && !style::confirm("Install these changes?") {
-        println!("Nothing was changed.");
+    if !cli.yes && !style::confirm(tr("Install these changes?", "Pasang perubahan ini?")) {
+        println!("{}", tr("Nothing was changed.", "Tidak ada yang diubah."));
         return Ok(ExitCode::SUCCESS);
     }
     log::info!("approved: {} upgrades, {} removals", plan.install.len(), plan.remove.len());
+    if !cli.no_backup && !backup() {
+        if cli.yes {
+            bail!("no restore point could be made; add --no-backup to update without one");
+        }
+        if !style::confirm(tr("Update without a restore point?", "Update tanpa titik pulih?")) {
+            println!("{}", tr("Nothing was changed.", "Tidak ada yang diubah."));
+            return Ok(ExitCode::SUCCESS);
+        }
+    }
     // Keep locally edited configuration files; new defaults are saved as *.dpkg-dist.
     let mut args = vec!["-y", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold"];
     if plan.remove.is_empty() {
@@ -191,9 +217,9 @@ fn run(cli: &Cli) -> Result<ExitCode> {
     }
     args.push("dist-upgrade");
     apt(&args, &mut log).with_context(|| format!("update failed; full log: {}", log_path.display()))?;
-    println!("Update finished. Log: {}", log_path.display());
+    println!("{} {}", tr("Update finished. Log:", "Update selesai. Log:"), log_path.display());
     if std::path::Path::new("/run/reboot-required").exists() || plan.install.iter().any(|c| c.name.starts_with("linux-image")) {
-        println!("Restart the computer to finish updating.");
+        println!("{}", tr("Restart the computer to finish updating.", "Restart komputer untuk menyelesaikan update."));
     }
     Ok(ExitCode::SUCCESS)
 }
