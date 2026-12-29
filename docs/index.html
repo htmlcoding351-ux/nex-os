@@ -15,7 +15,9 @@ body { margin:0; background:var(--bg); color:var(--text); font:17px/1.6 Inter, s
 a { color:var(--cyan); }
 a:focus-visible, button:focus-visible, summary:focus-visible { outline:3px solid var(--green); outline-offset:3px; border-radius:6px; }
 header { display:flex; align-items:center; justify-content:space-between; padding:18px 0; }
-.brand { display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:.14em; color:var(--text); text-decoration:none; }
+nav { display:flex; gap:16px; }
+nav a { padding:10px 0; }
+.brand { white-space:nowrap;  display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:.14em; color:var(--text); text-decoration:none; }
 .brand img { width:32px; height:32px; }
 .hero { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,6fr); gap:44px; align-items:center; padding:44px 0 64px; }
 h1 { font-size:clamp(2.1rem,5vw,3.3rem); line-height:1.1; letter-spacing:-.02em; margin:0 0 16px; text-wrap:balance; }
@@ -42,8 +44,20 @@ pre { margin:8px 0; padding:12px; background:#030406; border:1px solid var(--lin
 .copy { font:inherit; font-size:.9rem; min-height:44px; padding:6px 16px; color:var(--text); background:transparent; border:1px solid #3A4B5E; border-radius:8px; cursor:pointer; }
 .cols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:44px; }
 ol, .plain { padding-left:22px; margin:14px 0 0; } li { margin-bottom:8px; }
+.steps { list-style:none; margin:28px 0 0; padding:0; }
+.step { position:relative; margin:0; padding:0 0 30px 34px; }
+.step::before { content:""; position:absolute; left:0; top:7px; width:15px; height:15px; border-radius:50%; border:2px solid #4A5B6E; background:var(--bg); z-index:1; }
+.step:not(:last-child)::after { content:""; position:absolute; left:7px; top:14px; bottom:-14px; width:1px; background:#33414F; }
+.step.done::before { background:var(--green); border-color:var(--green); }
+.step.next::before { border-color:var(--cyan); }
+.step ul { margin:8px 0 0; padding-left:20px; color:var(--dim); }
+.step li { margin-bottom:4px; }
+.step .tag { color:var(--dim); }
+.step.done .tag { color:var(--green); }
+.step.next .tag { color:var(--cyan); }
 .warn { border:1px solid #6B5520; background:#0F0C06; border-radius:12px; padding:16px 20px; margin:0 0 24px; }
 footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim); }
+@media (max-width:420px) { .brand { letter-spacing:.04em; } nav { font-size:.92rem; gap:12px; } }
 @media (max-width:800px) { .hero, .cols { grid-template-columns:minmax(0,1fr); gap:30px; } .hero { padding:24px 0 44px; } .rel { grid-template-columns:minmax(0,1fr); } .btn { width:100%; } section { padding:40px 0; } }
 </style>
 </head>
@@ -51,7 +65,7 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
 <div class="wrap">
 <header>
   <a class="brand" href="#"><img src="images/logo.svg" alt="">NEX OS</a>
-  <a href="https://github.com/htmlcoding351-ux/nex-os">GitHub</a>
+  <nav><a href="#versi">Download</a><a href="#perjalanan">Rencana</a><a href="https://github.com/htmlcoding351-ux/nex-os">GitHub</a></nav>
 </header>
 <main>
 <div class="hero">
@@ -72,6 +86,37 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
       <div><h3>NEX OS 0.3.0<span class="tag">Terbaru</span></h3><div class="dim small">28 Desember 2026, 1,67 GB</div></div>
       <a class="btn" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.3.0/nex-os-0.3.0-alpha-xfce-amd64.iso">Download .iso</a>
       <details><summary>Checksum SHA-256</summary><pre><code>b829ecff5a8b4ea6c0b751fd328d3ca0a7a2abd35cf65beb56814fc82815c272</code></pre></details>
+    </li>
+  </ol>
+</section>
+
+<section id="perjalanan">
+  <h2>Perjalanan versi</h2>
+  <p class="dim">Dari 0.3 sampai versi stabil. Isi versi yang belum rilis masih bisa berubah, dan tanggalnya belum ditentukan.</p>
+  <ol class="steps">
+    <li class="step done" data-version="0.3.0">
+      <h3>Alpha 0.3<span class="tag">Sudah rilis</span></h3>
+      <ul><li>Update lewat NEX Update, dengan paket bertanda tangan</li><li>Asisten AI Hermes langsung ada di dalam ISO</li><li>Dock di bawah dan panel tipis di atas</li><li>Installer dengan pilihan enkripsi disk</li></ul>
+    </li>
+    <li class="step next" data-version="0.4.0">
+      <h3>Alpha 0.4<span class="tag">Segera rilis</span></h3>
+      <ul><li>NEX Welcome: atur bahasa, tampilan, model AI, dan alat coding saat pertama masuk</li><li>Toko aplikasi, dengan pilihan menyalakan Flathub</li><li>Titik pulih otomatis sebelum setiap update</li><li>Menu dan aplikasi NEX dalam bahasa Indonesia</li></ul>
+    </li>
+    <li class="step plan" data-version="0.5.0">
+      <h3>Alpha 0.5<span class="tag">Direncanakan</span></h3>
+      <ul><li>Tiga pilihan taskbar: Floating Pill, Dual-Bar Split, dan Edge-to-Edge</li><li>Quick Settings: Wi-Fi, Bluetooth, suara, baterai, dan kecerahan di satu tempat</li><li>Penanda aplikasi aktif dan penunjuk workspace</li><li>Latar taskbar transparan dengan blur, kalau cukup ringan untuk laptop lama</li></ul>
+    </li>
+    <li class="step plan">
+      <h3>Beta<span class="tag">Direncanakan</span></h3>
+      <ul><li>Diuji di laptop fisik: Wi-Fi, Bluetooth, suspend, dan webcam</li><li>Pilih desktop lain saat instalasi: MATE, Cinnamon, KDE, atau GNOME</li></ul>
+    </li>
+    <li class="step plan">
+      <h3>Kandidat rilis<span class="tag">Direncanakan</span></h3>
+      <ul><li>Pemeriksaan keamanan menyeluruh</li><li>Installer dalam bahasa Indonesia</li><li>Hanya perbaikan bug, tanpa fitur baru</li></ul>
+    </li>
+    <li class="step plan">
+      <h3>Stabil<span class="tag">Tujuan akhir</span></h3>
+      <ul><li>Bukan alpha lagi: siap dipakai di komputer utama</li><li>Dukungan mengikuti masa dukungan Debian 13</li></ul>
     </li>
   </ol>
 </section>
@@ -111,6 +156,7 @@ const REPO = "htmlcoding351-ux/nex-os";
 const CHANGES = {
   "0.3.0": ["Update lewat aplikasi NEX Update, dengan paket bertanda tangan", "Asisten AI Hermes sudah ada di dalam ISO", "Dock di bawah layar seperti Mac"],
   "0.4.0": ["Panduan saat pertama menyala: bahasa, tampilan, dan model AI", "Toko aplikasi", "Bahasa Indonesia", "Titik pulih sebelum setiap update"],
+  "0.4.1": ["Perbaikan: isi toko aplikasi langsung diunduh begitu komputer online"],
 };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const size = b => (b / 1e9).toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " GB";
@@ -153,6 +199,12 @@ function card(r, isLatest) {
     if (!list.length) return;
     const latest = list.find(r => !r.test) || list[0];
     document.getElementById("list").replaceChildren(...list.map(r => card(r, r === latest)));
+    for (const r of list) {
+      const step = document.querySelector(`.step[data-version="${CSS.escape(r.version)}"]`);
+      if (!step || r.test) continue;
+      step.className = "step done";
+      step.querySelector(".tag").textContent = "Sudah rilis";
+    }
     const b = document.getElementById("latest");
     b.href = latest.iso.browser_download_url;
     b.textContent = "Download versi " + latest.version;

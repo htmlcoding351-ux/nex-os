@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Alpha 0.1 | ISO XFCE, branding, installer, utilitas, NEX Assistant | selesai, lihat hasil uji di README |
 | Alpha 0.3 | Repository APT NEX OS bertanda tangan | terbit |
-| Alpha 0.4 | NEX Welcome, toko aplikasi, bahasa Indonesia, titik pulih | kode selesai, menunggu rilis |
+| Alpha 0.4 | NEX Welcome, toko aplikasi, bahasa Indonesia, titik pulih | terbit; 0.4.1 menunggu rilis |
 | Alpha 0.5 | Tiga layout taskbar dan Quick Settings | direncanakan |
 | Berikutnya | Uji di laptop fisik | belum |
 | Beta | Pilihan desktop di Calamares, uji penuh MATE, Cinnamon, KDE, GNOME | belum |
