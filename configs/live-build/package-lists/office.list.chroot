@@ -1,0 +1,18 @@
+# School and office: documents, printing and scanning
+libreoffice-writer
+libreoffice-calc
+libreoffice-impress
+libreoffice-gtk3
+libreoffice-l10n-id
+hunspell-id
+hunspell-en-us
+# Same letter widths as Calibri, Cambria, Arial and Times New Roman
+fonts-crosextra-carlito
+fonts-crosextra-caladea
+fonts-liberation
+cups
+system-config-printer
+printer-driver-gutenprint
+ipp-usb
+simple-scan
+sane-airscan

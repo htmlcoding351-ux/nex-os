@@ -21,8 +21,8 @@ msgstr "Selesai"
 msgid "This setting could not be changed"
 msgstr "Setelan ini tidak bisa diubah"
 
-msgid "A few choices, and you are ready to code. You can change all of them later."
-msgstr "Beberapa pilihan, lalu kamu siap ngoding. Semuanya bisa diubah lagi nanti."
+msgid "A few choices, and your computer is ready for school, work and everything else. You can change all of them later."
+msgstr "Beberapa pilihan, lalu komputermu siap untuk sekolah, kerja, dan sehari-hari. Semuanya bisa diubah lagi nanti."
 
 msgid "Language of the menus and programs"
 msgstr "Bahasa menu dan aplikasi"
@@ -81,11 +81,11 @@ msgstr "Lihat titik pulih"
 msgid "To go back, open Restore Points in the menu. If the system does not start, start the NEX OS USB drive and open Timeshift."
 msgstr "Untuk kembali, buka Titik Pulih di menu. Kalau sistem tidak bisa menyala, nyalakan dari USB NEX OS lalu buka Timeshift."
 
-msgid "Apps and coding tools"
-msgstr "Aplikasi dan alat coding"
+msgid "Apps"
+msgstr "Aplikasi"
 
-msgid "Git, GCC, CMake, Python and rustup are already here. Choose what else you need."
-msgstr "Git, GCC, CMake, Python, dan rustup sudah ada. Pilih yang lain sesuai kebutuhan."
+msgid "Ticked apps are already here. Choose what else you need."
+msgstr "Yang sudah tercentang berarti sudah terpasang. Pilih yang lain sesuai kebutuhan."
 
 msgid "Containers, works with Dockerfiles"
 msgstr "Container, bisa memakai Dockerfile"
@@ -93,7 +93,7 @@ msgstr "Container, bisa memakai Dockerfile"
 msgid "Light code editor"
 msgstr "Editor kode ringan"
 
-msgid "Install selected tools"
+msgid "Install selected apps"
 msgstr "Pasang yang dipilih"
 
 msgid "More apps, such as VSCodium, are on Flathub. Turning it on lets the app store download from flathub.org, which is not run by NEX OS or Debian."
@@ -206,3 +206,39 @@ msgstr "Asisten tidak menjawab."
 
 msgid "The answer could not be read."
 msgstr "Jawabannya tidak bisa dibaca."
+
+msgid "School and office"
+msgstr "Sekolah dan kantor"
+
+msgid "Every day"
+msgstr "Sehari-hari"
+
+msgid "Coding"
+msgstr "Coding"
+
+msgid "Documents, spreadsheets, slides"
+msgstr "Dokumen, tabel, presentasi"
+
+msgid "Email and calendar"
+msgstr "Email dan kalender"
+
+msgid "Handwritten notes, write on PDFs"
+msgstr "Catatan tulis tangan, coret PDF"
+
+msgid "Printers and scanners"
+msgstr "Printer dan scanner"
+
+msgid "Videos and music"
+msgstr "Video dan musik"
+
+msgid "Photo editing"
+msgstr "Edit foto"
+
+msgid "Password manager, stored on this computer"
+msgstr "Penyimpan password, tersimpan di komputer ini"
+
+msgid "Screen recording"
+msgstr "Rekam layar"
+
+msgid "Check the protections"
+msgstr "Periksa keamanan"

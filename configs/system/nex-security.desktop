@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=NEX Security
+Name[id]=Keamanan NEX
+Comment=Check the firewall, updates, disk encryption and screen lock
+Comment[id]=Periksa firewall, update, enkripsi disk, dan kunci layar
+Exec=/usr/lib/nex/hold nex-doctor --security
+Icon=nex-doctor
+Terminal=true
+Categories=System;Security;
+Keywords=security;firewall;encryption;keamanan;enkripsi;

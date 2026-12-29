@@ -14,6 +14,9 @@ struct Cli {
     /// Skip checks that use the network
     #[arg(long)]
     offline: bool,
+    /// Check only the protections: firewall, updates, encryption, screen lock
+    #[arg(long)]
+    security: bool,
 }
 
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -156,6 +159,33 @@ fn services() -> Vec<Check> {
     v
 }
 
+/// Protections that are on, or that the user can turn on.
+fn security() -> Vec<Check> {
+    let t = Duration::from_secs(10);
+    let run = |p: &str, a: &[&str]| exec::capture(p, a, t).map(|o| o.stdout).unwrap_or_default();
+    let encrypted = run("lsblk", &["-rno", "TYPE,MOUNTPOINT"]).lines().any(|l| l == "crypt /");
+    let updates = run("systemctl", &["is-enabled", "apt-daily-upgrade.timer"]).trim() == "enabled";
+    let secure = fs::read("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c").ok().map(|v| v.last() == Some(&1));
+    let lock = !run("pgrep", &["-x", "light-locker"]).is_empty();
+    let apparmor = fs::read_to_string("/sys/module/apparmor/parameters/enabled").is_ok_and(|s| s.trim() == "Y");
+    let mut v: Vec<Check> = services().into_iter().filter(|c| c.name == "Firewall").collect();
+    v.push(check("Security updates", if updates { Level::Ok } else { Level::Warning },
+        if updates { tr("installed automatically every day", "dipasang otomatis setiap hari") } else { tr("not automatic", "tidak otomatis") },
+        Some("sudo systemctl enable --now apt-daily-upgrade.timer")));
+    v.push(check("Disk encryption", if encrypted { Level::Ok } else { Level::Skipped },
+        if encrypted { tr("on", "menyala") } else { tr("off; it can only be chosen during installation", "mati; hanya bisa dipilih saat instalasi") }, None));
+    v.push(match secure {
+        Some(true) => check("Secure Boot", Level::Ok, tr("on", "menyala"), None),
+        Some(false) => check("Secure Boot", Level::Skipped, tr("off; turn it on in the UEFI settings", "mati; nyalakan di setelan UEFI"), None),
+        None => check("Secure Boot", Level::Skipped, tr("not available with legacy BIOS", "tidak tersedia di BIOS lama"), None),
+    });
+    v.push(check("Program limits", if apparmor { Level::Ok } else { Level::Warning },
+        if apparmor { tr("AppArmor is on", "AppArmor menyala") } else { tr("AppArmor is off", "AppArmor mati") }, None));
+    v.push(check("Screen lock", if lock { Level::Ok } else { Level::Warning },
+        if lock { tr("on", "menyala") } else { tr("not running in this session", "tidak berjalan di sesi ini") }, Some("light-locker &")));
+    v
+}
+
 /// Names stay English in the JSON output, which scripts read.
 fn shown(name: &str) -> &str {
     let id = match name {
@@ -167,22 +197,31 @@ fn shown(name: &str) -> &str {
         "Updates" => "Update",
         "Network" => "Jaringan",
         "Services" => "Layanan",
+        "Security updates" => "Update keamanan",
+        "Disk encryption" => "Enkripsi disk",
+        "Program limits" => "Batas program",
+        "Screen lock" => "Kunci layar",
         "Network service" => "Layanan jaringan",
         other => other,
     };
     tr(name, id)
 }
 
-fn main() -> anyhow::Result<ExitCode> {
-    let cli = Cli::parse();
+fn everything(offline: bool) -> Vec<Check> {
     let mut all = disks();
     all.push(smart());
     all.push(memory());
     let (net, pkg, svc) = std::thread::scope(|s| {
-        let (n, p, v) = (s.spawn(|| network(cli.offline)), s.spawn(packages), s.spawn(services));
+        let (n, p, v) = (s.spawn(|| network(offline)), s.spawn(packages), s.spawn(services));
         (n.join().unwrap_or_default(), p.join().unwrap_or_default(), v.join().unwrap_or_default())
     });
     all.extend(net.into_iter().chain(pkg).chain(svc));
+    all
+}
+
+fn main() -> anyhow::Result<ExitCode> {
+    let cli = Cli::parse();
+    let all = if cli.security { security() } else { everything(cli.offline) };
     let worst = all.iter().map(|c| c.level).max().unwrap_or(Level::Ok);
     if cli.json {
         println!("{}", serde_json::to_string_pretty(&all)?);

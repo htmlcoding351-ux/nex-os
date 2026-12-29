@@ -23,16 +23,32 @@ def N_(text):  # marks text that is translated where it is shown
     return text
 
 
-# Name, what it is, program that proves it is installed, Debian packages
+# Group, then: name, what it is, program that proves it is installed, Debian packages
 TOOLS = [
-    ("Node.js", "JavaScript, npm", "node", ["nodejs", "npm"]),
-    ("PHP", "PHP, Composer", "php", ["php-cli", "php-sqlite3", "php-mbstring", "php-xml", "php-curl", "composer"]),
-    ("Java", "OpenJDK", "javac", ["default-jdk"]),
-    ("Go", "go, gofmt", "go", ["golang-go"]),
-    ("SQLite", "SQLite, DB Browser", "sqlitebrowser", ["sqlite3", "sqlitebrowser"]),
-    ("Podman", N_("Containers, works with Dockerfiles"), "podman", ["podman", "podman-docker", "passt", "uidmap"]),
-    ("GitHub CLI", "gh", "gh", ["gh"]),
-    ("Geany", N_("Light code editor"), "geany", ["geany"]),
+    (N_("School and office"), [
+        ("LibreOffice", N_("Documents, spreadsheets, slides"), "libreoffice",
+         ["libreoffice-writer", "libreoffice-calc", "libreoffice-impress", "libreoffice-gtk3", "libreoffice-l10n-id", "hunspell-id",
+          "fonts-crosextra-carlito", "fonts-crosextra-caladea", "fonts-liberation"]),
+        ("Thunderbird", N_("Email and calendar"), "thunderbird", ["thunderbird", "thunderbird-l10n-id"]),
+        ("Xournal++", N_("Handwritten notes, write on PDFs"), "xournalpp", ["xournalpp"]),
+        (N_("Printers and scanners"), "CUPS, SANE", "simple-scan", ["cups", "system-config-printer", "printer-driver-gutenprint", "ipp-usb", "simple-scan", "sane-airscan"]),
+    ]),
+    (N_("Every day"), [
+        ("VLC", N_("Videos and music"), "vlc", ["vlc"]),
+        ("GIMP", N_("Photo editing"), "gimp", ["gimp"]),
+        ("KeePassXC", N_("Password manager, stored on this computer"), "keepassxc", ["keepassxc"]),
+        ("OBS Studio", N_("Screen recording"), "obs", ["obs-studio"]),
+    ]),
+    (N_("Coding"), [
+        ("Node.js", "JavaScript, npm", "node", ["nodejs", "npm"]),
+        ("PHP", "PHP, Composer", "php", ["php-cli", "php-sqlite3", "php-mbstring", "php-xml", "php-curl", "composer"]),
+        ("Java", "OpenJDK", "javac", ["default-jdk"]),
+        ("Go", "go, gofmt", "go", ["golang-go"]),
+        ("SQLite", "SQLite, DB Browser", "sqlitebrowser", ["sqlite3", "sqlitebrowser"]),
+        ("Podman", N_("Containers, works with Dockerfiles"), "podman", ["podman", "podman-docker", "passt", "uidmap"]),
+        ("GitHub CLI", "gh", "gh", ["gh"]),
+        ("Geany", N_("Light code editor"), "geany", ["geany"]),
+    ]),
 ]
 CSS = b"""
 .nex-title { font-size: 170%; font-weight: bold; }
@@ -128,7 +144,7 @@ class Window(Gtk.ApplicationWindow):
 
     # ---- Pages
     def page_language(self, box):
-        self.head(box, _("Welcome to NEX OS"), _("A few choices, and you are ready to code. You can change all of them later."))
+        self.head(box, _("Welcome to NEX OS"), _("A few choices, and your computer is ready for school, work and everything else. You can change all of them later."))
         box.add(label(_("Language of the menus and programs")))
         current, group = settings("get", "language")[1], None
         for code, name in (("system", _("As chosen during installation")), ("id", "Bahasa Indonesia"), ("en", "English")):
@@ -212,19 +228,22 @@ class Window(Gtk.ApplicationWindow):
         box.add(label(_("To go back, open Restore Points in the menu. If the system does not start, start the NEX OS USB drive and open Timeshift."), "nex-dim"))
 
     def page_tools(self, box):
-        self.head(box, _("Apps and coding tools"), _("Git, GCC, CMake, Python and rustup are already here. Choose what else you need."))
+        self.head(box, _("Apps"), _("Ticked apps are already here. Choose what else you need."))
         self.choices = []
-        grid = Gtk.Grid(column_spacing=24, row_spacing=6, column_homogeneous=True)
-        for i, (name, what, program, packages) in enumerate(TOOLS):
-            c = Gtk.CheckButton(label=f"{name}  ({_(what)})")
-            if GLib.find_program_in_path(program):
-                c.set_active(True)
-                c.set_sensitive(False)
-            else:
-                self.choices.append((c, packages))
-            grid.attach(c, i % 2, i // 2, 1, 1)
-        box.add(grid)
-        self.button(box, _("Install selected tools"), self.on_tools)
+        for group, tools in TOOLS:
+            box.add(label(_(group), "nex-ok"))
+            grid = Gtk.Grid(column_spacing=24, row_spacing=6, column_homogeneous=True)
+            for i, (name, what, program, packages) in enumerate(tools):
+                c = Gtk.CheckButton()
+                c.add(label(f"{_(name)}  ({_(what)})"))
+                if GLib.find_program_in_path(program):
+                    c.set_active(True)
+                    c.set_sensitive(False)
+                else:
+                    self.choices.append((c, packages))
+                grid.attach(c, i % 2, i // 2, 1, 1)
+            box.add(grid)
+        self.button(box, _("Install selected apps"), self.on_tools)
         box.add(label(_("More apps, such as VSCodium, are on Flathub. Turning it on lets the app store download from flathub.org, "
                         "which is not run by NEX OS or Debian.")))
         row = Gtk.Box(spacing=10)
@@ -240,11 +259,11 @@ class Window(Gtk.ApplicationWindow):
     def page_finish(self, box):
         self.head(box, _("Ready"), _("Useful to know:"))
         for keys, text in (("Super + Space", _("Open the menu")), ("Super + T", _("Open a terminal")), ("Super + A", "NEX Assistant"),
-                           ("nex update", _("Review and install updates")), ("nex doctor", _("Find problems")),
+                           ("nex update", _("Review and install updates")), ("nex doctor", _("Find problems")), ("nex doctor --security", _("Check the protections")),
                            ("nex backup", _("Manage restore points"))):
             row = Gtk.Box(spacing=16)
             k = label(keys, "nex-ok")
-            k.set_size_request(130, -1)
+            k.set_size_request(190, -1)
             row.add(k)
             row.add(label(text))
             box.add(row)

@@ -11,6 +11,9 @@ configs/system/grub-nex.cfg /etc/default/grub.d/nex.cfg
 configs/system/80-nex-privacy.conf /usr/lib/NetworkManager/conf.d/80-nex-privacy.conf
 configs/system/nex-apply.desktop /etc/xdg/autostart/nex-apply.desktop
 configs/system/nex-update.desktop /usr/share/applications/nex-update.desktop
+configs/system/nex-security.desktop /usr/share/applications/nex-security.desktop
+configs/system/avahi-local.conf /usr/lib/systemd/system/avahi-daemon.service.d/nex.conf
+configs/system/avahi-daemon.conf /etc/nex/avahi-local.conf
 configs/system/nex-doctor.desktop /usr/share/applications/nex-doctor.desktop
 configs/system/nex-performance.desktop /usr/share/applications/nex-performance.desktop
 README.md /usr/share/doc/nex-base/README.md

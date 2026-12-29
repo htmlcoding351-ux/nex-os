@@ -26,8 +26,8 @@ def check(name, ok, detail=""):
     print(f"{'ok  ' if ok else 'FAIL'} {name}{': ' + str(detail).strip()[:300] if detail else ''}", flush=True)
 
 
-def guest(name, script, show=False):
-    code, out = vm.sh(script)
+def guest(name, script, show=False, timeout=60):
+    code, out = vm.sh(script, timeout)
     check(name, code == 0, out if show or code else "")
 
 
@@ -87,6 +87,10 @@ try:
         guest("locales exist", "locale -a | grep -qi id_ID.utf8 && locale -a | grep -qi en_US.utf8")
         c, o = vm.user("gsettings get org.gnome.software allow-updates; gsettings get org.gnome.software download-updates")
         check("the app store leaves updates to NEX Update", o.split() == ["false", "false"], o)
+        guest("LibreOffice makes a PDF", "cd /tmp && echo halo > t.txt && HOME=/tmp timeout 110 soffice --headless --convert-to pdf t.txt >/dev/null 2>&1 && head -c4 t.pdf | grep -q %PDF", timeout=130)
+        guest("printing is local only", "! ss -Hltnu | awk '{print $5}' | grep ':631$' | grep -vE '^(127[.]|[[]::1[]])' || { ss -ltnup; false; }")
+        c, o = vm.user("LANG=id_ID.UTF-8 nex-doctor --security")
+        check("security check", "Firewall" in o and "Enkripsi disk" in o, o)
         guest("restore points are refused in live mode", "nex-backup create 2>&1 | grep -q 'live mode'")
         guest("developer tools", "for x in git curl wget python3 gcc g++ make cmake ssh rustup; do command -v $x >/dev/null || { echo missing $x; exit 1; }; done; printf '#include <stdio.h>\\nint main(void){puts(\"ok\");}' > /tmp/a.c; gcc /tmp/a.c -o /tmp/a && /tmp/a", True)
         guest("installer launcher is on the desktop", "test -x /home/nex/Desktop/nex-installer.desktop")
