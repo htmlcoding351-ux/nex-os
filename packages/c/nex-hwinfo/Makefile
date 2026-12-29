@@ -1,5 +1,5 @@
 CC      ?= gcc
-VERSION ?= 0.6.1
+VERSION ?= 0.6.2
 CFLAGS  ?= -O2 -g0
 HARDEN   = -std=gnu17 -Wall -Wextra -Wpedantic -Wformat=2 -Wconversion -Wshadow -Werror \
            -fstack-protector-strong -fstack-clash-protection -fcf-protection -fPIE
