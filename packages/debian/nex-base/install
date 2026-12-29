@@ -32,3 +32,4 @@ configs/system/nex-gpu /usr/bin/nex-gpu 755
 configs/system/nex-desktop /usr/bin/nex-desktop 755
 configs/system/nex-gpu.desktop /usr/share/applications/nex-gpu.desktop
 configs/system/nex-nvidia.sources /usr/share/nex/nex-nvidia.sources
+configs/system/motd /usr/share/nex/motd

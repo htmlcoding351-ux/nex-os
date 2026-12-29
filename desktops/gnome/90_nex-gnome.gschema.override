@@ -14,3 +14,6 @@ accent-color='teal'
 icon-theme='NEX-Cyber'
 font-name='Inter 11'
 monospace-font-name='JetBrains Mono 11'
+
+[org.gnome.shell:GNOME-Greeter]
+enabled-extensions=['nex-login@nexos']

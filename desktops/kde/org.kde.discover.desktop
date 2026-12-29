@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Software
+Name[id]=Perangkat Lunak
+Comment=The pinned app store of the KDE panel. KDE Discover takes its place once it is installed.
+Icon=org.gnome.Software
+Exec=gnome-software %U
+TryExec=gnome-software
+NoDisplay=true

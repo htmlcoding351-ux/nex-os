@@ -3,8 +3,9 @@ set -e
 # The wallpaper: XFCE draws this file on every screen without a chosen one, at the
 # first login and on a newly connected monitor. Show the NEX OS wallpaper there.
 # light-locker: see the program that takes its place.
+# debsearch.xml: Debian's package search in the search engines of Firefox.
 if [ "$1" = install ] || [ "$1" = upgrade ]; then
-    for f in /usr/share/backgrounds/xfce/xfce-x.svg /usr/bin/light-locker; do
+    for f in /usr/share/backgrounds/xfce/xfce-x.svg /usr/bin/light-locker /usr/share/firefox-esr/distribution/searchplugins/common/debsearch.xml; do
         dpkg-divert --package nex-desktop-xfce --add --rename --divert "$f.xfce" "$f"
     done
 fi

@@ -1,0 +1,8 @@
+{
+  "uuid": "nex-login@nexos",
+  "name": "NEX Login",
+  "description": "NEX OS look for the login screen. It changes only colours, wallpaper and positions.",
+  "shell-version": ["48"],
+  "session-modes": ["gdm"],
+  "version": 1
+}

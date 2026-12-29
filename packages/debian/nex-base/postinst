@@ -1,6 +1,10 @@
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
+    # Shown after a text login. Replace it only while it is still Debian's own text.
+    if cmp -s /etc/motd /usr/share/base-files/motd; then
+        cp /usr/share/nex/motd /etc/motd
+    fi
     systemctl enable nex-firewall.service nex-first-lists.timer >/dev/null 2>&1 || true
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload || true

@@ -1,3 +1,4 @@
 desktops/kde/NEXCyber.colors /usr/share/color-schemes/NEXCyber.colors
 desktops/kde/kdeglobals /etc/xdg/nex-kde/kdeglobals
 desktops/kde/55nex-kde.sh /etc/xdg/plasma-workspace/env/55nex-kde.sh
+desktops/kde/org.kde.discover.desktop /usr/share/nex/kde/applications/org.kde.discover.desktop
