@@ -21,8 +21,7 @@ from vm import VM  # noqa: E402
 import windows  # noqa: E402
 
 LOG = "/root/.cache/calamares/session.log"
-NEXT, INSTALL_NOW = (889, 579), (691, 297)
-ORIGIN = [171, 80]  # of the installer window, measured when it is open
+ORIGIN, SIZE = [171, 80], [1024, 600]  # of the installer window, see measure()
 PASSWORD, PASSPHRASE = "nextest2026", "luks2026nex"
 
 ap = argparse.ArgumentParser()
@@ -50,6 +49,20 @@ def check(label, ok, detail=""):
 def guest(label, script, show=False, timeout=60):
     code, out = vm.sh(script, timeout)
     return check(label, code == 0, out if show or code else "")
+
+
+def measure():
+    """Find the installer window; it grows when a page needs more room."""
+    # xdotool counts the title bar twice for some windows; xwininfo does not.
+    c, o = vm.user("xwininfo -id $(xdotool search --onlyvisible --class calamares | tail -1)")
+    place = dict(line.strip().split(":", 1) for line in o.splitlines() if ":" in line)
+    ORIGIN[:] = int(place["Absolute upper-left X"]), int(place["Absolute upper-left Y"])
+    SIZE[:] = int(place["Width"]), int(place["Height"])
+
+
+def press_next():
+    measure()
+    press(SIZE[0] - 135, SIZE[1] - 21)
 
 
 def press(x, y):
@@ -86,10 +99,11 @@ def page(number, label, click=True):
     y = 106 + 39 * number
     for attempt in range(4):
         if click:
-            press(*NEXT)
+            press_next()
         end = time.time() + 40
         while time.time() < end:
             time.sleep(1.5)
+            measure()
             with Image.open(vm.shot("now")) as im:
                 rgb = crop(im, "RGB", 29, y - 12, 169, y + 12)
             if any(r < 90 and g > 190 and b > 200 for r, g, b in zip(rgb[::3], rgb[1::3], rgb[2::3])):
@@ -166,12 +180,8 @@ try:
         vm.shot("not-started")
         (vm.out / f"{name}-calamares.log").write_text(vm.sh(f"uptime; pgrep -af calamares; cat {LOG}")[1])
         raise AssertionError("the installer did not start")
-    # xdotool counts the title bar twice for some windows; xwininfo does not.
-    c, o = vm.user("xwininfo -id $(xdotool search --onlyvisible --class calamares | tail -1)")
-    place = dict(line.strip().split(":", 1) for line in o.splitlines() if ":" in line)
-    size = place.get("Width", "").strip(), place.get("Height", "").strip()
-    check("installer window fits", size == ("1024", "600"), size)
-    ORIGIN[:] = int(place["Absolute upper-left X"]), int(place["Absolute upper-left Y"])
+    measure()
+    check("installer window fits", SIZE == [1024, 600], SIZE)
     if a.door:
         guest("only the installer is open", "! pgrep -x xfce4-panel && ! pgrep -x plank && ! pgrep -x nex-welcome")
     page(0, "1-welcome", click=False)
@@ -197,12 +207,13 @@ try:
     settle()
     vm.shot("5-users")
     page(5, "6-summary")
-    press(*NEXT)
+    check("the summary fits on the screen", ORIGIN[1] > 0 and ORIGIN[1] + SIZE[1] <= 768 - 60, f"{ORIGIN}, {SIZE}")
+    press_next()
     time.sleep(3)
     settle()
     vm.shot("6-confirm")
     for attempt in range(4):
-        press(*INSTALL_NOW)
+        press(SIZE[0] // 2 + 179, SIZE[1] // 2 - 3)
         if started := vm.wait_for(f"grep -q 'Starting job' {LOG}", 25):
             break
         vm.shot(f"6-confirm-retry-{attempt}")
