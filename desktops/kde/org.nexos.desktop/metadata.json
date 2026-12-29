@@ -1,0 +1,10 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{"Name": "NEX OS Project"}],
+        "Description": "The NEX OS look for KDE Plasma",
+        "Id": "org.nexos.desktop",
+        "License": "GPL-3.0-or-later",
+        "Name": "NEX OS"
+    }
+}

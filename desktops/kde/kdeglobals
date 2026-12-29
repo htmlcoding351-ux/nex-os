@@ -7,4 +7,4 @@ fixed=JetBrains Mono,10,-1,5,50,0,0,0,0,0
 Theme=NEX-Cyber
 
 [KDE]
-LookAndFeelPackage=org.kde.breezedark.desktop
+LookAndFeelPackage=org.nexos.desktop

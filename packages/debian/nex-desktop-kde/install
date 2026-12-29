@@ -2,3 +2,5 @@ desktops/kde/NEXCyber.colors /usr/share/color-schemes/NEXCyber.colors
 desktops/kde/kdeglobals /etc/xdg/nex-kde/kdeglobals
 desktops/kde/55nex-kde.sh /etc/xdg/plasma-workspace/env/55nex-kde.sh
 desktops/kde/org.kde.discover.desktop /usr/share/nex/kde/applications/org.kde.discover.desktop
+desktops/kde/org.nexos.desktop /usr/share/plasma/look-and-feel/org.nexos.desktop
+desktops/kde/kscreenlockerrc /etc/xdg/nex-kde/kscreenlockerrc
