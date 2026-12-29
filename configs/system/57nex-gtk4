@@ -4,3 +4,5 @@
 if [ -z "$GSK_RENDERER" ]; then
     export GSK_RENDERER=cairo
 fi
+# The app store is started by D-Bus, which does not see this shell's variables.
+dbus-update-activation-environment --systemd GSK_RENDERER >/dev/null 2>&1 || true

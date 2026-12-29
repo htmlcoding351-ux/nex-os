@@ -110,7 +110,7 @@ try:
         vm.sh("pkill -x nex-welcome")
         env = "/proc/$(pgrep -u nex -x plank)/environ"
         guest("GTK 4 programs draw without OpenGL", f"tr '\\0' '\\n' < {env} | grep -x GSK_RENDERER=cairo")
-        opens("app store opens", "env GSK_RENDERER=cairo gtk-launch org.gnome.Software", "org.gnome.Software", "store", 25)
+        opens("app store opens", "gtk-launch org.gnome.Software", '"gnome-software"', "store", 25)
         check("app store keeps running", vm.sh("pgrep -x gnome-software")[0] == 0)
     vm.sh("systemctl --no-block poweroff")
     check("shutdown", vm.wait_exit(150))

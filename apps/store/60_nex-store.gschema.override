@@ -4,3 +4,7 @@ allow-updates=false
 download-updates=false
 download-updates-notify=false
 first-run=false
+
+# GTK 4 programs follow this setting instead of the GTK theme. nex-settings changes it.
+[org.gnome.desktop.interface:XFCE]
+color-scheme='prefer-dark'
