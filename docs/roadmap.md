@@ -5,7 +5,7 @@
 | Alpha 0.1 | ISO XFCE, branding, installer, utilitas, NEX Assistant | selesai, lihat hasil uji di README |
 | Alpha 0.3 | Repository APT NEX OS bertanda tangan | terbit |
 | Alpha 0.4 | NEX Welcome, toko aplikasi, bahasa Indonesia, titik pulih | terbit; 0.4.1 menunggu rilis |
-| Alpha 0.5 | Tiga layout taskbar dan Quick Settings | direncanakan |
+| Alpha 0.5 | Siap sekolah dan kantor, pusat keamanan, tiga layout taskbar, Quick Settings | direncanakan |
 | Berikutnya | Uji di laptop fisik | belum |
 | Beta | Pilihan desktop di Calamares, uji penuh MATE, Cinnamon, KDE, GNOME | belum |
 | RC | Audit keamanan, terjemahan installer | belum |
@@ -16,6 +16,13 @@
 1. **Laptop fisik.** Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, dan monitor eksternal tidak bisa diuji di QEMU.
 2. **Desktop tambahan.** Dependensinya terverifikasi, tampilannya belum diuji.
 3. **Toggle grafis untuk `nex-settings`.**
+
+## Rencana 0.5: sekolah, kantor, dan keamanan
+
+- LibreOffice (Writer, Calc, Impress), kamus Indonesia bila ada di Debian, printer, dan scanner di dalam ISO. Ukuran ISO harus tetap di bawah 2 GiB, batas berkas GitHub Releases.
+- NEX Welcome mengelompokkan aplikasi: sekolah dan kantor, sehari-hari, coding.
+- Pusat keamanan: status firewall, update, enkripsi disk, Secure Boot, kunci layar, dan titik pulih, dengan tombol untuk memperbaikinya.
+- Layanan printer hanya mendengar di komputer sendiri. Printer jaringan dinyalakan pengguna.
 
 ## Rencana 0.5: taskbar
 

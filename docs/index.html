@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Download NEX OS</title>
-<meta name="description" content="Download ISO NEX OS, sistem operasi berbasis Debian untuk coding dan pemakaian harian.">
+<meta name="description" content="Download ISO NEX OS, sistem operasi berbasis Debian untuk sehari-hari, sekolah, kantor, dan coding.">
 <meta name="theme-color" content="#030406">
 <link rel="icon" href="images/logo.svg" type="image/svg+xml">
 <style>
@@ -44,6 +44,8 @@ pre { margin:8px 0; padding:12px; background:#030406; border:1px solid var(--lin
 .copy { font:inherit; font-size:.9rem; min-height:44px; padding:6px 16px; color:var(--text); background:transparent; border:1px solid #3A4B5E; border-radius:8px; cursor:pointer; }
 .cols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:44px; }
 ol, .plain { padding-left:22px; margin:14px 0 0; } li { margin-bottom:8px; }
+.uses { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px 44px; margin-top:24px; }
+.uses p { margin:6px 0 0; color:var(--dim); }
 .steps { list-style:none; margin:28px 0 0; padding:0; }
 .step { position:relative; margin:0; padding:0 0 30px 34px; }
 .step::before { content:""; position:absolute; left:0; top:7px; width:15px; height:15px; border-radius:50%; border:2px solid #4A5B6E; background:var(--bg); z-index:1; }
@@ -58,7 +60,7 @@ ol, .plain { padding-left:22px; margin:14px 0 0; } li { margin-bottom:8px; }
 .warn { border:1px solid #6B5520; background:#0F0C06; border-radius:12px; padding:16px 20px; margin:0 0 24px; }
 footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim); }
 @media (max-width:420px) { .brand { letter-spacing:.04em; } nav { font-size:.92rem; gap:12px; } }
-@media (max-width:800px) { .hero, .cols { grid-template-columns:minmax(0,1fr); gap:30px; } .hero { padding:24px 0 44px; } .rel { grid-template-columns:minmax(0,1fr); } .btn { width:100%; } section { padding:40px 0; } }
+@media (max-width:800px) { .hero, .cols, .uses { grid-template-columns:minmax(0,1fr); gap:30px; } .hero { padding:24px 0 44px; } .rel { grid-template-columns:minmax(0,1fr); } .btn { width:100%; } section { padding:40px 0; } }
 </style>
 </head>
 <body>
@@ -70,8 +72,8 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
 <main>
 <div class="hero">
   <div>
-    <h1>Sistem operasi untuk coding.</h1>
-    <p class="dim">NEX OS dibangun dari Debian 13. Git, GCC, CMake, Python, dan asisten AI sudah terpasang, dan bisa dicoba dari USB tanpa menghapus apa pun.</p>
+    <h1>Satu sistem untuk sekolah, kerja, dan coding.</h1>
+    <p class="dim">NEX OS dibangun dari Debian 13, dengan browser, toko aplikasi, asisten AI, dan alat coding. Coba dulu dari USB tanpa menghapus apa pun.</p>
     <p><a class="btn" id="latest" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.3.0/nex-os-0.3.0-alpha-xfce-amd64.iso">Download versi 0.3.0</a></p>
     <p class="dim small" id="latest-info">File .iso, 1,67 GB, untuk laptop dan PC 64-bit (Intel atau AMD)</p>
   </div>
@@ -90,6 +92,16 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
   </ol>
 </section>
 
+<section>
+  <h2>Untuk apa saja</h2>
+  <div class="uses">
+    <div><h3>Sehari-hari</h3><p>Firefox berbahasa Indonesia, pemutar video, penampil foto dan PDF, dan toko aplikasi untuk sisanya.</p></div>
+    <div><h3>Sekolah dan kantor</h3><p>LibreOffice bisa dipasang dari toko aplikasi. Mulai 0.5, LibreOffice serta dukungan printer dan scanner sudah ada sejak awal.</p></div>
+    <div><h3>Coding</h3><p>Git, GCC, CMake, dan Python sudah terpasang. Node.js, PHP, Java, dan Go tinggal dicentang.</p></div>
+    <div><h3>Keamanan</h3><p>Firewall aktif, pembaruan keamanan otomatis, enkripsi disk saat instalasi, titik pulih sebelum update, dan tanpa telemetry dari NEX OS.</p></div>
+  </div>
+</section>
+
 <section id="perjalanan">
   <h2>Perjalanan versi</h2>
   <p class="dim">Dari 0.3 sampai versi stabil. Isi versi yang belum rilis masih bisa berubah, dan tanggalnya belum ditentukan.</p>
@@ -104,7 +116,7 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
     </li>
     <li class="step plan" data-version="0.5.0">
       <h3>Alpha 0.5<span class="tag">Direncanakan</span></h3>
-      <ul><li>Tiga pilihan taskbar: Floating Pill, Dual-Bar Split, dan Edge-to-Edge</li><li>Quick Settings: Wi-Fi, Bluetooth, suara, baterai, dan kecerahan di satu tempat</li><li>Penanda aplikasi aktif dan penunjuk workspace</li><li>Latar taskbar transparan dengan blur, kalau cukup ringan untuk laptop lama</li></ul>
+      <ul><li>Siap untuk sekolah dan kantor: LibreOffice, printer, dan scanner sudah terpasang</li><li>Pusat keamanan: lihat firewall, update, enkripsi, dan kunci layar di satu tempat</li><li>Tiga pilihan taskbar: Floating Pill, Dual-Bar Split, dan Edge-to-Edge</li><li>Quick Settings: Wi-Fi, Bluetooth, suara, baterai, dan kecerahan di satu tempat</li><li>Penanda aplikasi aktif dan penunjuk workspace</li><li>Latar taskbar transparan dengan blur, kalau cukup ringan untuk laptop lama</li></ul>
     </li>
     <li class="step plan">
       <h3>Beta<span class="tag">Direncanakan</span></h3>
