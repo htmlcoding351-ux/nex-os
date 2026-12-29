@@ -95,16 +95,23 @@ try:
         c, o = vm.user("xfconf-query -c xfwm4 -p /general/use_compositing")
         check("performance mode turns off compositing", o.strip() == "false", o)
         vm.user("nex-settings set performance_mode off")
-        vm.user("setsid xfce4-terminal --command 'bash -c \"nex fetch; exec bash\"' >/dev/null 2>&1 & setsid nex-assistant >/dev/null 2>&1 & sleep 25")
-        check("assistant window opens", vm.user("pgrep -f /usr/bin/nex-assistant")[0] == 0)
-        vm.shot("apps")
-        vm.user("pkill -f nex-assistant; pkill xfce4-terminal; setsid nex-welcome >/dev/null 2>&1 & sleep 20")
-        check("welcome window opens", vm.user("pgrep -f /usr/bin/nex-welcome")[0] == 0)
-        vm.shot("welcome")
-        vm.user("pkill -f nex-welcome; setsid gtk-launch org.gnome.Software >/dev/null 2>&1 & sleep 1")
-        check("app store opens", vm.wait_for("xprop -version >/dev/null 2>&1; runuser -u nex -- env DISPLAY=:0 XAUTHORITY=/home/nex/.Xauthority xwininfo -root -tree | grep -qi 'org.gnome.Software'", 120))
-        time.sleep(15)
-        vm.shot("store")
+        # Look for real windows: a process name also matches the command that searches for it.
+        def opens(name, launch, window, shot, wait=6):
+            vm.user(f"setsid {launch} >/dev/null 2>&1 & sleep 0.5")
+            ok = vm.wait_for(f"runuser -u nex -- env DISPLAY=:0 XAUTHORITY=/home/nex/.Xauthority xwininfo -root -tree | grep -F '{window}'", 150)
+            time.sleep(wait)
+            check(name, ok)
+            vm.shot(shot)
+
+        opens("terminal opens", "xfce4-terminal --command 'bash -c \"nex fetch; exec bash\"'", '"Terminal', "terminal")
+        opens("assistant window opens", "nex-assistant", '"NEX Assistant"', "apps")
+        vm.sh("pkill -x nex-assistant; pkill -x xfce4-terminal")
+        opens("welcome window opens", "nex-welcome", '"Welcome to NEX OS"', "welcome")
+        vm.sh("pkill -x nex-welcome")
+        env = "/proc/$(pgrep -u nex -x plank)/environ"
+        guest("GTK 4 programs draw without OpenGL", f"tr '\\0' '\\n' < {env} | grep -x GSK_RENDERER=cairo")
+        opens("app store opens", "env GSK_RENDERER=cairo gtk-launch org.gnome.Software", "org.gnome.Software", "store", 25)
+        check("app store keeps running", vm.sh("pgrep -x gnome-software")[0] == 0)
     vm.sh("systemctl --no-block poweroff")
     check("shutdown", vm.wait_exit(150))
 finally:

@@ -1,0 +1,6 @@
+# GTK 4 programs such as the app store crash in Mesa's software OpenGL on
+# computers and virtual machines without a usable GPU. Drawing with Cairo works
+# everywhere. Set GSK_RENDERER in ~/.xsessionrc to choose another renderer.
+if [ -z "$GSK_RENDERER" ]; then
+    export GSK_RENDERER=cairo
+fi

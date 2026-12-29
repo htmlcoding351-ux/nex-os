@@ -28,7 +28,7 @@ TOOLS = [
     ("Node.js", "JavaScript, npm", "node", ["nodejs", "npm"]),
     ("PHP", "PHP, Composer", "php", ["php-cli", "php-sqlite3", "php-mbstring", "php-xml", "php-curl", "composer"]),
     ("Java", "OpenJDK", "javac", ["default-jdk"]),
-    ("Go", "Go", "go", ["golang-go"]),
+    ("Go", "go, gofmt", "go", ["golang-go"]),
     ("SQLite", "SQLite, DB Browser", "sqlitebrowser", ["sqlite3", "sqlitebrowser"]),
     ("Podman", N_("Containers, works with Dockerfiles"), "podman", ["podman", "podman-docker", "passt", "uidmap"]),
     ("GitHub CLI", "gh", "gh", ["gh"]),

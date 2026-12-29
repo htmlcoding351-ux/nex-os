@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download NEX OS</title>
+<meta name="description" content="Download ISO NEX OS, sistem operasi berbasis Debian untuk coding dan pemakaian harian.">
+<meta name="theme-color" content="#0A0E13">
+<link rel="icon" href="images/logo.svg" type="image/svg+xml">
+<style>
+:root { color-scheme: dark; --bg:#0A0E13; --card:#121922; --line:#233040; --text:#E8EEF4; --dim:#9BA9B8; --cyan:#00E5FF; --green:#00FFAA; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:17px/1.6 Inter, system-ui, "Segoe UI", Roboto, sans-serif; }
+.wrap { max-width:1080px; margin:0 auto; padding:0 20px; }
+a { color:var(--cyan); }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline:3px solid var(--green); outline-offset:3px; border-radius:6px; }
+header { display:flex; align-items:center; justify-content:space-between; padding:18px 0; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:.14em; color:var(--text); text-decoration:none; }
+.brand img { width:32px; height:32px; }
+.hero { display:grid; grid-template-columns:minmax(0,5fr) minmax(0,6fr); gap:44px; align-items:center; padding:44px 0 64px; }
+h1 { font-size:clamp(2.1rem,5vw,3.3rem); line-height:1.1; letter-spacing:-.02em; margin:0 0 16px; text-wrap:balance; }
+h2 { font-size:1.6rem; margin:0 0 6px; letter-spacing:-.01em; }
+h3 { margin:0; font-size:1.2rem; }
+p { margin:0 0 16px; }
+.dim { color:var(--dim); }
+.shot { width:100%; height:auto; display:block; border:1px solid var(--line); border-radius:12px; }
+.btn { display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:10px 22px; border-radius:10px; font-weight:650; text-decoration:none; background:var(--cyan); color:#03222A; }
+.btn:hover { background:#5CEEFF; }
+.btn.alt { background:transparent; color:var(--text); border:1px solid #3A4B5E; }
+.btn.alt:hover { border-color:var(--cyan); background:transparent; }
+.small { font-size:.92rem; }
+section { padding:52px 0; border-top:1px solid var(--line); }
+.list { list-style:none; margin:24px 0 0; padding:0; display:grid; gap:14px; }
+.rel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 24px; align-items:center; }
+.rel ul { margin:8px 0 0; padding-left:20px; color:var(--dim); }
+.tag { font-size:.8rem; font-weight:650; color:var(--green); border:1px solid currentColor; border-radius:6px; padding:2px 8px; margin-left:8px; vertical-align:middle; }
+.tag.test { color:#FFC857; }
+details { grid-column:1/-1; }
+summary { cursor:pointer; color:var(--dim); padding:6px 0; width:fit-content; }
+code { font-family:"JetBrains Mono", ui-monospace, Consolas, monospace; font-size:.88em; overflow-wrap:anywhere; }
+pre { margin:8px 0; padding:12px; background:#0A0E13; border:1px solid var(--line); border-radius:8px; white-space:pre-wrap; }
+.copy { font:inherit; font-size:.9rem; min-height:44px; padding:6px 16px; color:var(--text); background:transparent; border:1px solid #3A4B5E; border-radius:8px; cursor:pointer; }
+.cols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:44px; }
+ol, .plain { padding-left:22px; margin:14px 0 0; } li { margin-bottom:8px; }
+.warn { border:1px solid #6B5520; background:#1B1710; border-radius:12px; padding:16px 20px; margin:0 0 24px; }
+footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim); }
+@media (max-width:800px) { .hero, .cols { grid-template-columns:minmax(0,1fr); gap:30px; } .hero { padding:24px 0 44px; } .rel { grid-template-columns:minmax(0,1fr); } .btn { width:100%; } section { padding:40px 0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="brand" href="#"><img src="images/logo.svg" alt="">NEX OS</a>
+  <a href="https://github.com/htmlcoding351-ux/nex-os">GitHub</a>
+</header>
+<main>
+<div class="hero">
+  <div>
+    <h1>Sistem operasi untuk coding.</h1>
+    <p class="dim">NEX OS dibangun dari Debian 13. Git, GCC, CMake, Python, dan asisten AI sudah terpasang, dan bisa dicoba dari USB tanpa menghapus apa pun.</p>
+    <p><a class="btn" id="latest" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.3.0/nex-os-0.3.0-alpha-xfce-amd64.iso">Download versi 0.3.0</a></p>
+    <p class="dim small" id="latest-info">File .iso, 1,67 GB, untuk laptop dan PC 64-bit (Intel atau AMD)</p>
+  </div>
+  <img class="shot" src="images/desktop.png" width="1366" height="768" alt="Desktop NEX OS dengan dock di bawah">
+</div>
+
+<section id="versi">
+  <h2>Semua versi</h2>
+  <p class="dim" id="status">Dari yang terbaru sampai rilis publik pertama.</p>
+  <ol class="list" id="list" reversed>
+    <li class="rel">
+      <div><h3>NEX OS 0.3.0<span class="tag">Terbaru</span></h3><div class="dim small">28 Desember 2026, 1,67 GB</div></div>
+      <a class="btn" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.3.0/nex-os-0.3.0-alpha-xfce-amd64.iso">Download .iso</a>
+      <details><summary>Checksum SHA-256</summary><pre><code>b829ecff5a8b4ea6c0b751fd328d3ca0a7a2abd35cf65beb56814fc82815c272</code></pre></details>
+    </li>
+  </ol>
+</section>
+
+<section>
+  <p class="warn">NEX OS masih versi alpha. Coba dulu di mesin virtual atau USB, dan jangan pasang di komputer utama. Salin file pentingmu sebelum memasang.</p>
+  <div class="cols">
+    <div>
+      <h2>Cara mencoba</h2>
+      <ol>
+        <li>Download file .iso di atas.</li>
+        <li><strong>VirtualBox:</strong> buat mesin Debian 64-bit, pilih file .iso, lalu nyalakan.</li>
+        <li><strong>USB:</strong> tulis file .iso dengan balenaEtcher, atau Rufus dalam mode DD Image. Isi USB akan terhapus.</li>
+        <li>Nyalakan dan pilih Start NEX OS. Isi laptopmu tidak berubah selama belum membuka Install NEX OS.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Yang dibutuhkan</h2>
+      <ul class="plain">
+        <li>Prosesor Intel atau AMD 64-bit</li>
+        <li>RAM minimal 2 GB, disarankan 4 GB</li>
+        <li>Disk 20 GB kalau mau dipasang, lebih enak 40 GB</li>
+        <li>UEFI atau BIOS lama (MBR), dua-duanya bisa</li>
+      </ul>
+      <p style="margin-top:16px"><a href="https://github.com/htmlcoding351-ux/nex-os/blob/main/docs/installation.md">Panduan instalasi lengkap</a></p>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="small">NEX OS memakai paket dari Debian dan tidak berafiliasi dengan Debian. Kode sumbernya terbuka di <a href="https://github.com/htmlcoding351-ux/nex-os">GitHub</a>.</footer>
+</div>
+<script>
+"use strict";
+// The list comes from GitHub Releases, so a new version appears here by itself.
+// The HTML above is what visitors see when GitHub cannot be reached.
+const REPO = "htmlcoding351-ux/nex-os";
+const CHANGES = {
+  "0.3.0": ["Update lewat aplikasi NEX Update, dengan paket bertanda tangan", "Asisten AI Hermes sudah ada di dalam ISO", "Dock di bawah layar seperti Mac"],
+  "0.4.0": ["Panduan saat pertama menyala: bahasa, tampilan, dan model AI", "Toko aplikasi", "Bahasa Indonesia", "Titik pulih sebelum setiap update"],
+};
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const size = b => (b / 1e9).toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " GB";
+const date = d => new Date(d).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+
+function card(r, isLatest) {
+  const title = el("h3", {}, "NEX OS " + r.version);
+  if (isLatest) title.append(el("span", { className: "tag" }, "Terbaru"));
+  else if (r.test) title.append(el("span", { className: "tag test" }, "Uji coba"));
+  const info = el("div", {}, title, el("div", { className: "dim small" }, `${date(r.date)}, ${size(r.iso.size)}`));
+  if (CHANGES[r.version]) info.append(el("ul", { className: "small" }, ...CHANGES[r.version].map(t => el("li", {}, t))));
+  const li = el("li", { className: "rel" }, info,
+    el("a", { className: isLatest ? "btn" : "btn alt", href: r.iso.browser_download_url, ariaLabel: `Download NEX OS ${r.version}` }, "Download .iso"));
+  const sha = /^sha256:([0-9a-f]{64})$/.exec(r.iso.digest || "");
+  if (sha) {
+    const copy = el("button", { className: "copy", type: "button" }, "Salin");
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(sha[1]); copy.textContent = "Tersalin"; } catch { copy.textContent = "Tidak bisa menyalin"; }
+      setTimeout(() => { copy.textContent = "Salin"; }, 2000);
+    };
+    li.append(el("details", {}, el("summary", {}, "Checksum SHA-256"), el("pre", {}, el("code", {}, sha[1])), copy));
+  }
+  return li;
+}
+
+(async () => {
+  try {
+    const found = [];
+    for (let page = 1; ; page++) {
+      const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=100&page=${page}`);
+      if (!res.ok) throw new Error(res.status);
+      const part = await res.json();
+      found.push(...part);
+      if (part.length < 100) break;
+    }
+    const list = found.filter(r => !r.draft).map(r => ({
+      version: r.tag_name.replace(/^v/, ""), date: r.published_at, test: r.prerelease,
+      iso: r.assets.find(a => a.name.endsWith(".iso") && a.state === "uploaded" && a.browser_download_url.startsWith(`https://github.com/${REPO}/`)),
+    })).filter(r => r.iso).sort((a, b) => new Date(b.date) - new Date(a.date));
+    if (!list.length) return;
+    const latest = list.find(r => !r.test) || list[0];
+    document.getElementById("list").replaceChildren(...list.map(r => card(r, r === latest)));
+    const b = document.getElementById("latest");
+    b.href = latest.iso.browser_download_url;
+    b.textContent = "Download versi " + latest.version;
+    document.getElementById("latest-info").textContent = `File .iso, ${size(latest.iso.size)}, untuk laptop dan PC 64-bit (Intel atau AMD)`;
+  } catch {
+    document.getElementById("status").innerHTML = 'Daftar terbaru tidak bisa dimuat. Lihat semua versi di <a href="https://github.com/htmlcoding351-ux/nex-os/releases">GitHub Releases</a>.';
+  }
+})();
+</script>
+</body>
+</html>

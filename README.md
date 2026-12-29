@@ -29,7 +29,7 @@ Butuh Debian 13 atau Ubuntu 24.04, 20 GB disk kosong, dan Rust. Rincian ada di [
 
 ## Unduh
 
-[ISO terbaru ada di Releases](https://github.com/htmlcoding351-ux/nex-os/releases/latest): pilih berkas `.iso`. Berkas lain di sana dipakai oleh NEX Update.
+Halaman download ada di `docs/index.html` (untuk GitHub Pages). [ISO terbaru ada di Releases](https://github.com/htmlcoding351-ux/nex-os/releases/latest): pilih berkas `.iso`. Berkas lain di sana dipakai oleh NEX Update.
 
 ## Hasil uji
 
