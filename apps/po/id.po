@@ -458,3 +458,30 @@ msgstr "Pakai"
 
 msgid "Install"
 msgstr "Pasang"
+
+msgid "One rounded bar that floats at the bottom"
+msgstr "Satu bar membulat yang melayang di bawah"
+
+msgid "Menu and clock at the top, programs at the bottom"
+msgstr "Menu dan jam di atas, aplikasi di bawah"
+
+msgid "One bar across the whole bottom edge"
+msgstr "Satu bar penuh di sepanjang tepi bawah"
+
+msgid "Bar at the top and a dock at the bottom, like a Mac"
+msgstr "Bar di atas dan dock di bawah, seperti Mac"
+
+msgid "The taskbar can only be changed on the XFCE desktop."
+msgstr "Taskbar hanya bisa diubah di desktop XFCE."
+
+msgid "Click a layout. Changes that you made to the panel yourself are replaced."
+msgstr "Klik salah satu bentuk. Perubahan panel yang kamu buat sendiri akan diganti."
+
+msgid "Performance mode is on, so there is no blur."
+msgstr "Mode performa menyala, jadi blur tidak dipakai."
+
+msgid "Changing the taskbar…"
+msgstr "Mengganti taskbar…"
+
+msgid "Done."
+msgstr "Selesai."

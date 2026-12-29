@@ -1,0 +1,194 @@
+#!/usr/bin/python3 -I
+"""Taskbar page of the Settings window: choose a layout from small pictures.
+
+The work is done by "nex-settings taskbar" and "nex-settings blur".
+"""
+import math
+import os
+import subprocess
+import sys
+import threading
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexui  # noqa: E402
+from nexui import GLib, Gtk, _, label  # noqa: E402
+
+
+def N_(text):  # marks text that is translated where it is shown
+    return text
+
+
+LAYOUTS = [
+    ("pill", "Floating Pill", N_("One rounded bar that floats at the bottom")),
+    ("dual", "Dual-Bar", N_("Menu and clock at the top, programs at the bottom")),
+    ("edge", "Edge-to-Edge", N_("One bar across the whole bottom edge")),
+    ("classic", N_("Classic with dock"), N_("Bar at the top and a dock at the bottom, like a Mac")),
+]
+CSS = b"""
+.nex-title { font-size: 150%; font-weight: 700; }
+.nex-dim { color: #A3AFBD; }
+.nex-name { font-weight: 700; }
+.nex-card { padding: 12px; border-radius: 14px; background: #131A23; border: 2px solid #1F2A37; }
+.nex-card:hover { border-color: #3A4A5C; }
+.nex-card:checked { border-color: #00E5FF; }
+.nex-card:focus { outline: 2px solid #A3AFBD; outline-offset: 2px; }
+"""
+WIDTH, HEIGHT = 264, 148
+APPS = [(1, .76, .03), (1, .45, .1), (.1, .55, .95), (.45, .5, .56), (.85, .87, .9)]
+
+
+def settings(*args):
+    try:
+        r = subprocess.run(["/usr/bin/nex-settings", *args], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+    return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr).strip()
+
+
+def draw(_area, cr, code):
+    """A small desktop with the taskbar where the layout really puts it."""
+    def box(x, y, w, h, radius):
+        cr.new_sub_path()
+        for cx, cy, a in ((x + w - radius, y + radius, -90), (x + w - radius, y + h - radius, 0),
+                          (x + radius, y + h - radius, 90), (x + radius, y + radius, 180)):
+            cr.arc(cx, cy, radius, math.radians(a), math.radians(a + 90))
+        cr.close_path()
+
+    def bar(x, y, w, h, radius):
+        box(x, y, w, h, radius)
+        cr.set_source_rgb(.07, .1, .14)
+        cr.fill_preserve()
+        cr.set_source_rgba(0, .9, 1, .55)
+        cr.set_line_width(1)
+        cr.stroke()
+
+    def dot(x, y, size, color):
+        box(x - size / 2, y - size / 2, size, size, size / 4)
+        cr.set_source_rgb(*color)
+        cr.fill()
+
+    def menu(x, y):
+        dot(x, y, 8, (0, .95, .8))
+
+    def programs(x, y):
+        for i, c in enumerate(APPS):
+            dot(x + i * 16, y, 10, c)
+
+    def clock(x, y):
+        dot(x - 26, y, 4, (.64, .69, .74))
+        dot(x - 18, y, 4, (.64, .69, .74))
+        box(x - 11, y - 2, 18, 4, 2)
+        cr.fill()
+
+    w, h = WIDTH, HEIGHT
+    box(0, 0, w, h, 8)
+    cr.clip()
+    cr.set_source_rgb(.02, .14, .18)
+    cr.paint()
+    box(72, 38, 120, 62, 5)
+    cr.set_source_rgb(.05, .07, .1)
+    cr.fill()
+    if code == "pill":
+        bar(48, h - 26, 168, 20, 10)
+        menu(62, h - 16)
+        programs(80, h - 16)
+        clock(202, h - 16)
+    elif code == "edge":
+        bar(-2, h - 20, w + 4, 24, 0)
+        menu(12, h - 9)
+        programs(30, h - 9)
+        clock(w - 14, h - 9)
+    else:
+        bar(*((3, 3, w - 6, 14, 7) if code == "dual" else (-2, -2, w + 4, 17, 0)))
+        menu(14, 9 if code == "dual" else 7)
+        clock(w - 16, 9 if code == "dual" else 7)
+        bar(82, h - 26, 100, 20, 10 if code == "dual" else 5)
+        programs(100, h - 16)
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=_("Taskbar"), icon_name="preferences-desktop", resizable=False,
+                         window_position=Gtk.WindowPosition.CENTER)  # clear of a bar at the top
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=24)
+        self.add(page)
+        page.add(label(_("Taskbar"), "nex-title"))
+        self.status = label("", "nex-dim")
+        ok, self.now = settings("taskbar")
+        if not ok:
+            page.add(label(_("The taskbar can only be changed on the XFCE desktop."), "nex-dim"))
+            self.show_all()
+            return
+        page.add(label(_("Click a layout. Changes that you made to the panel yourself are replaced."), "nex-dim"))
+        self.cards, self.busy, group = {}, False, None
+        grid = Gtk.Grid(row_spacing=14, column_spacing=14)
+        for i, (code, name, about) in enumerate(LAYOUTS):
+            card = Gtk.RadioButton.new_from_widget(group)
+            group = group or card
+            card.set_mode(False)
+            card.get_style_context().add_class("nex-card")
+            inside = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            picture = Gtk.DrawingArea(width_request=WIDTH, height_request=HEIGHT)
+            picture.connect("draw", draw, code)
+            text = label(_(about), "nex-dim")
+            text.set_max_width_chars(34)
+            for w in (picture, label(_(name), "nex-name"), text):
+                inside.add(w)
+            card.add(inside)
+            card.set_active(code == self.now)
+            card.get_accessible().set_name(_(name))
+            card.connect("toggled", self.choose, code)
+            self.cards[code] = card
+            grid.attach(card, i % 2, i // 2, 1, 1)
+        self.grid = grid
+        page.add(grid)
+        self.blur = Gtk.CheckButton(label=_("Blur behind the taskbar, for faster computers"))
+        self.blur.set_active(settings("blur")[1] == "on")
+        self.blur.connect("toggled", self.set_blur)
+        page.add(self.blur)
+        if settings("get", "performance_mode")[1] == "true":
+            self.blur.set_sensitive(False)
+            page.add(label(_("Performance mode is on, so there is no blur."), "nex-dim"))
+        page.add(self.status)
+        self.show_all()
+
+    def choose(self, card, code):
+        if card.get_active() and not self.busy and code != self.now:
+            self.work(("taskbar", code), code)
+
+    def set_blur(self, button):
+        if not self.busy:
+            self.work(("blur", "on" if button.get_active() else "off"), None)
+
+    def work(self, args, code):
+        """The taskbar needs a few seconds to restart; the window stays alive meanwhile."""
+        self.busy = True
+        self.grid.set_sensitive(False)
+        self.blur.set_sensitive(False)
+        self.status.set_text(_("Changing the taskbar…"))
+        threading.Thread(target=lambda: GLib.idle_add(self.done, code, *settings(*args)), daemon=True).start()
+
+    def done(self, code, ok, text):
+        if ok and code:
+            self.now = code
+        self.cards[self.now].set_active(True)
+        if not ok:
+            self.blur.set_active(settings("blur")[1] == "on")
+        self.grid.set_sensitive(True)
+        self.blur.set_sensitive(settings("get", "performance_mode")[1] != "true")
+        self.status.set_text(_("Done.") if ok else text)
+        self.busy = False
+
+
+def main():
+    if os.geteuid() == 0:
+        sys.exit("nex-taskbar must not run as root")
+    GLib.set_prgname("nex-taskbar")
+    app = Gtk.Application(application_id="org.nexos.Taskbar")
+    app.connect("startup", lambda _a: nexui.style(CSS))
+    app.connect("activate", lambda a: (a.get_active_window() or Window(a)).present())
+    return app.run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

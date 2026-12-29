@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Taskbar
+Comment=Choose how the taskbar looks
+Comment[id]=Pilih bentuk taskbar
+Exec=nex-taskbar
+Icon=preferences-desktop
+OnlyShowIn=XFCE;
+Categories=XFCE;GTK;Settings;DesktopSettings;X-XFCE-SettingsDialog;X-XFCE-PersonalSettings;
+Keywords=panel;dock;blur;pill;layout;tampilan;bar;
+StartupWMClass=nex-taskbar
