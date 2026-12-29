@@ -124,14 +124,14 @@ def check_windows():
     code, now = vm.sh(f"mkdir -p /tmp/w; ntfs-3g -o ro {part} /tmp/w && cd /tmp/w && find . -type f -exec sha256sum {{}} + | sort -k2; cd /; umount /tmp/w", 300)
     check("every Windows file is unchanged", now == files, f"{files.count(chr(10)) + 1} files")
     guest("the recovery partition is still there", "blkid -t LABEL=Recovery", True)
-    guest("the boot menu has NEX OS and Windows", "grep -o \"^menuentry '[^']*'\" /boot/grub/grub.cfg | tee /dev/stderr | grep -q Windows && grep -q \"^menuentry 'NEX OS\" /boot/grub/grub.cfg", True)
+    guest("the boot menu has NEX OS and Windows", "grep -o \"^menuentry '[^']*'\" /boot/grub/grub.cfg && grep -q \"^menuentry .Windows\" /boot/grub/grub.cfg && grep -q \"^menuentry 'NEX OS\" /boot/grub/grub.cfg", True)
     guest("the hardware clock is local time, as in Windows", "timedatectl show -p LocalRTC --value | grep -qx yes")
     if vm.sh("timedatectl show -p NTPSynchronized --value")[1] == "yes":
         off = abs(int(vm.sh("date +%s")[1]) - time.time())
         check("the time is right", off < 120, f"{off:.0f} s off")
     if a.firmware != "bios":
         guest("Windows' own boot files are unchanged", "cd /boot/efi/EFI && cmp Microsoft/Boot/bootmgfw.efi Boot/bootx64.efi && ! ls Boot | grep before-nex && ls nex")
-        guest("firmware menu starts nex first and keeps Windows", "efibootmgr | tee /dev/stderr | grep -q 'Windows Boot Manager' && first=$(efibootmgr | sed -n 's/^BootOrder: \\([0-9A-F]*\\).*/\\1/p') && efibootmgr | grep -i \"^Boot$first.* nex\"", True)
+        guest("firmware menu starts nex first and keeps Windows", "efibootmgr && efibootmgr | grep -q 'Windows Boot Manager' && first=$(efibootmgr | sed -n 's/^BootOrder: \\([0-9A-F]*\\).*/\\1/p') && efibootmgr | grep -i \"^Boot$first.* nex\"", True)
 
 
 def start_windows():
