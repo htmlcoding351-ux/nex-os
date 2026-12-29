@@ -43,7 +43,7 @@ class Window(Gtk.ApplicationWindow):
         for text, action in ((_("Dock to the right"), "win.dock"), (_("Choose provider and model"), "win.setup"),
                              (_("Earlier conversations"), "win.history"), (_("Approved commands"), "win.audit")):
             self.menu.append(text, action)
-        for name, fn in (("dock", self.on_dock), ("setup", lambda *_: open_terminal(AGENT, "setup")),
+        for name, fn in (("dock", self.on_dock), ("setup", lambda *_: self.choose_model()),
                          ("history", lambda *_: open_terminal(AGENT, "history")), ("audit", lambda *_: open_terminal(AGENT, "audit"))):
             a = Gio.SimpleAction.new(name, None)
             a.connect("activate", fn)
@@ -86,17 +86,21 @@ class Window(Gtk.ApplicationWindow):
         self.add_message(_("How can I help? I can explain errors, write scripts and guide you through Linux and Git.") + "\n\n" +
                          _("I cannot run commands or open files myself. You choose what to attach and approve every command."), "nex-bot")
         if not self.installed():
-            self.offer(_("Hermes Agent is missing. It can be downloaded from pypi.org."), _("Install Hermes Agent"), "install")
+            self.offer(_("Hermes Agent is missing. It can be downloaded from pypi.org."), _("Install Hermes Agent"), lambda *_a: open_terminal(AGENT, "install"))
         elif not nexui.assistant_has_model():
             self.offer(_("One step left: choose the AI model that answers. Sign in to a provider, enter an API key, "
-                         "or use a model on your own computer."), _("Choose AI model"), "setup")
+                         "or use a model on your own computer."), _("Choose AI model"), lambda *_a: self.choose_model())
 
-    def offer(self, text, button, command):
+    def offer(self, text, button, action):
         box = self.add_message(text, "nex-bot")
         b = Gtk.Button(label=button, halign=Gtk.Align.START)
-        b.connect("clicked", lambda *_: open_terminal(AGENT, command))
+        b.connect("clicked", action)
         box.add(b)
         box.show_all()
+
+    @staticmethod
+    def choose_model():
+        subprocess.Popen(["/usr/bin/nex-ai-model"], start_new_session=True)
 
     @staticmethod
     def installed():

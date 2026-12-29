@@ -6,7 +6,7 @@ NEX Assistant memakai [Hermes Agent](https://hermes-agent.nousresearch.com/docs)
 
 Sejak 0.2, paket `nex-hermes` memasang Hermes di `/usr/lib/nex/hermes`, jadi tersedia di mode live dan setelah instalasi tanpa mengunduh apa pun. Isinya paket asli dari PyPI; setiap file dicocokkan dengan hash SHA-256 di `agent/hermes-requirements.txt` saat paket dibangun. Folder itu milik root dan hanya bisa dibaca pengguna. Prosesnya tetap berjalan sebagai pengguna yang login, tidak pernah sebagai root.
 
-Yang tidak ikut adalah **model AI**. Klik **Choose AI model** di NEX Assistant atau jalankan `nex agent setup`, lalu masuk ke provider, isi API key, atau pakai model lokal. NEX OS tidak menyertakan akun atau API key.
+Yang tidak ikut adalah **model AI**. Klik **Choose AI model** di NEX Assistant (atau **AI Model** di Settings), lalu isi base URL, API key, dan model. Provider apa saja yang kompatibel dengan API OpenAI bisa dipakai, juga Ollama dan LM Studio di komputer sendiri. Untuk masuk dengan akun provider, pilih **Sign in with an account instead** atau jalankan `nex agent setup`. NEX OS tidak menyertakan akun atau API key.
 
 Hermes tidak menerima pembaruan keamanan dari Debian. Versi barunya datang bersama rilis NEX OS. `nex agent install` memasang salinan terpisah di `~/.local/share/nex/hermes` dan salinan itu didahulukan.
 
@@ -15,6 +15,7 @@ Hermes tidak menerima pembaruan keamanan dari Debian. Versi barunya datang bersa
 ```bash
 nex agent setup                              # provider dan model lewat menu Hermes
 nex agent setup --local http://127.0.0.1:11434/v1 --model NAMA   # server lokal, misalnya Ollama
+nex agent setup --url https://api.example.com/v1 --model NAMA --key-stdin < file-key   # provider sendiri
 nex agent                                    # percakapan
 nex agent ask "jelaskan error ini" --file src/main.rs
 cargo build 2>&1 | nex agent ask "mengapa gagal?"
@@ -32,7 +33,8 @@ Jendela desktop: menu **NEX Assistant** atau `Super+A`.
 | Setiap perintah disetujui manusia | Satu gerbang di `nex-agent execute`: tampilkan, peringatkan risiko, tanya, catat. Tanpa terminal, jawabannya selalu tidak. |
 | File hanya dibaca bila dipilih | Symlink diikuti dahulu. Kunci SSH, `.env`, profil browser, dan teks berpola token ditolak. |
 | Tidak berjalan sebagai root | `nex-agent` dan jendela desktop menolak root. |
-| API key tidak ada di kode | Hermes menyimpannya di `~/.hermes`. Token disamarkan di log audit. |
+| API key tidak ada di kode | Hermes menyimpannya di `~/.hermes`. Key untuk base URL sendiri ada di `~/.hermes/.env`, hanya terbaca pemiliknya, dan tidak pernah menjadi argumen proses. Token disamarkan di log audit. |
+| Key tidak bocor ke provider lain | Key lama dihapus sebelum alamat baru disimpan. `http://` hanya diterima untuk komputer ini dan jaringan lokal. |
 | Bisa dihentikan | Tombol **Stop** mengakhiri seluruh grup proses; `Ctrl+C` di terminal. |
 | Mode offline | `nex settings set assistant.offline_only on` menolak model yang tidak berada di localhost. |
 

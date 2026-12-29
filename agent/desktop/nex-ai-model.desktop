@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AI Model
+Name[id]=Model AI
+Comment=Base URL, API key and model for NEX Assistant
+Comment[id]=Base URL, API key, dan model untuk NEX Assistant
+Exec=nex-ai-model
+Icon=nex-assistant
+Categories=XFCE;GTK;Settings;X-XFCE-SettingsDialog;X-XFCE-PersonalSettings;
+Keywords=ai;api;key;url;model;openai;ollama;gemini;asisten;
+StartupWMClass=nex-ai-model
