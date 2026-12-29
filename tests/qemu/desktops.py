@@ -6,8 +6,10 @@ desktops.py DISK VARS {mate|cinnamon|kde|gnome}
 DISK is a disk made by install.py, with the update source already set. It is not
 changed: the test writes to a copy-on-write disk next to it.
 """
+import base64
 import subprocess
 import sys
+import textwrap
 import time
 from pathlib import Path
 
@@ -36,10 +38,13 @@ vm = VM(f"desktop-{desktop}", "uefi", disk=disk, ram=3584, vars_file=own)
 try:
     vm.wait_shell(300)
     vm.wait_for("systemctl is-active -q network-online.target || ip route | grep -q default", 60)
+    # Test the program as it is in the source tree now.
+    tool = base64.b64encode(Path("configs/system/nex-desktop").read_bytes()).decode()
+    vm.sh(f"base64 -d > /usr/bin/nex-desktop <<'X'\n{textwrap.fill(tool, 900)}\nX")
     # Restore points have their own test and are slow here; administrator questions need a person.
     vm.sh("printf '#!/bin/sh\\necho test: no restore point\\n' > /usr/local/bin/nex-backup; chmod +x /usr/local/bin/nex-backup; "
           "echo 'next ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/test; chmod 440 /etc/sudoers.d/test")
-    vm.sh(f"nohup runuser -u next -- env HOME=/home/next LANG=id_ID.UTF-8 script -qec 'yes | head -3 | nex desktop install {desktop}; echo RESULT=$?' /var/tmp/d.log >/dev/null 2>&1 &")
+    vm.sh(f"nohup runuser -u next -- env HOME=/home/next LANG=id_ID.UTF-8 script -qec 'yes 2>/dev/null | nex desktop install {desktop}; echo RESULT=$?' /var/tmp/d.log >/dev/null 2>&1 &")
     end = time.time() + 2400
     while time.time() < end and vm.sh("grep -q RESULT= /var/tmp/d.log")[0]:
         time.sleep(10)

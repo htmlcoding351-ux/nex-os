@@ -50,7 +50,7 @@ add() {
     local plan download
     say "Looking up ${title[$1]}..." "Mencari ${title[$1]}..."
     sudo apt-get update -q >/dev/null || die "Download failed. Check the connection." "Gagal mengunduh. Periksa koneksi."
-    plan=$(LC_ALL=C apt-get install --no-install-recommends --assume-no "nex-desktop-$1" 2>&1)
+    plan=$(sudo LC_ALL=C apt-get install --no-install-recommends --assume-no "nex-desktop-$1" 2>&1)
     download=$(grep -oP 'Need to get \K[0-9.,]+ .?B' <<< "$plan")
     [[ -n $download ]] || { printf '%s\n' "$plan" | tail -5; die "${title[$1]} cannot be installed now." "${title[$1]} belum bisa dipasang."; }
     ! grep -q 'will be REMOVED' <<< "$plan" || { printf '%s\n' "$plan"; die "This would remove other programs, so nothing was changed." "Ini akan menghapus program lain, jadi tidak ada yang diubah."; }
