@@ -46,7 +46,7 @@ try:
           "echo 'next ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/test; chmod 440 /etc/sudoers.d/test")
     vm.sh(f"nohup runuser -u next -- env HOME=/home/next LANG=id_ID.UTF-8 script -qec 'yes 2>/dev/null | nex desktop install {desktop}; echo RESULT=$?' /var/tmp/d.log >/dev/null 2>&1 &")
     end = time.time() + 2400
-    while time.time() < end and vm.sh("grep -q RESULT= /var/tmp/d.log")[0]:
+    while time.time() < end and vm.sh("grep -aq '^RESULT=[0-9]' /var/tmp/d.log")[0]:
         time.sleep(10)
     log = vm.sh("tr -d '\\r' < /var/tmp/d.log | tail -n 14 | cut -c1-200")[1]
     if not check("desktop installs", "RESULT=0" in log, log):
