@@ -50,6 +50,14 @@ TOOLS = [
         ("Geany", N_("Light code editor"), "geany", ["geany"]),
     ]),
 ]
+# Name for nex-desktop, title, what it is like, download in MB
+DESKTOPS = [
+    ("xfce", "XFCE", N_("Light and fast, also on old laptops"), 0),
+    ("mate", "MATE", N_("Classic with panels, light"), 80),
+    ("cinnamon", "Cinnamon", N_("Familiar if you know Windows"), 120),
+    ("kde", "KDE Plasma", N_("Many options, for newer laptops"), 260),
+    ("gnome", "GNOME", N_("Modern and simple, for newer laptops"), 220),
+]
 CSS = b"""
 .nex-title { font-size: 170%; font-weight: bold; }
 .nex-dim { color: #93A0AF; }
@@ -70,7 +78,7 @@ def live():
 
 
 class Window(Gtk.ApplicationWindow):
-    PAGES = ("language", "look", "assistant", "backup", "tools", "finish")
+    PAGES = ("language", "look", "desktop", "assistant", "backup", "tools", "finish")
 
     def __init__(self, app):
         super().__init__(application=app, title="NEX Welcome", icon_name="nex-logo")
@@ -226,6 +234,26 @@ class Window(Gtk.ApplicationWindow):
         ok, text = settings("set", key, value)
         if not ok:
             self.problem(text)
+
+    def page_desktop(self, box):
+        self.head(box, _("Desktop"), _("NEX OS uses XFCE. You can add another desktop: it is downloaded, and XFCE stays. "
+                                       "A terminal shows what will be installed and asks first."))
+        out = subprocess.run(["/usr/bin/nex-desktop", "list"], capture_output=True, text=True, timeout=30).stdout
+        have = {line.split()[0] for line in out.splitlines() if not line.endswith(" -")}
+        grid = Gtk.Grid(column_spacing=16, row_spacing=10)
+        for i, (key, title, what, size) in enumerate(DESKTOPS):
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+            text.add(label(title, *(["nex-ok"] if key in have else [])))
+            text.add(label(_(what) + ("" if key in have else ", " + _("about {} MB").format(size)), "nex-dim"))
+            grid.attach(text, 0, i, 1, 1)
+            b = Gtk.Button(label=_("Use") if key in have else _("Install"), valign=Gtk.Align.CENTER)
+            b.get_accessible().set_name(f"{b.get_label()} {title}")
+            b.set_sensitive(not live())
+            b.connect("clicked", lambda _w, k=key, a="use" if key in have else "install": open_terminal("/usr/bin/nex-desktop", a, k))
+            grid.attach(b, 1, i, 1, 1)
+        box.add(grid)
+        if live():
+            box.add(label(_("Available after NEX OS is installed."), "nex-dim"))
 
     def page_assistant(self, box):
         self.head(box, "NEX Assistant", _("Ask about code, errors, Git and Linux. It cannot run commands or open files by itself: "

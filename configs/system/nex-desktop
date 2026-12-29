@@ -1,0 +1,90 @@
+#!/bin/bash
+# Add, choose or remove another desktop. XFCE always stays as the way back.
+set -u
+case ${LANGUAGE:-${LANG:-}} in id*) id=1 ;; *) id= ;; esac
+say() { if [[ $id ]]; then echo "$2"; else echo "$1"; fi; }
+die() { say "$1" "$2" >&2; exit 1; }
+ask() { local r; read -r -p "$(say "$1" "$2") [y/N] " r; [[ ${r,,} == y || ${r,,} == yes || ${r,,} == ya ]]; }
+
+names=(xfce mate cinnamon kde gnome)
+declare -A session=([xfce]=xfce [mate]=mate [cinnamon]=cinnamon [kde]=plasma [gnome]=gnome)
+declare -A title=([xfce]=XFCE [mate]=MATE [cinnamon]=Cinnamon [kde]="KDE Plasma" [gnome]=GNOME)
+
+known() { [[ -n ${1:-} && -n ${session[$1]:-} ]] || die "Choose one of: ${names[*]}" "Pilih salah satu: ${names[*]}"; }
+installed() { [[ $(dpkg-query -W -f '${db:Status-Status}' "nex-desktop-$1" 2>/dev/null) == installed ]]; }
+
+list() {
+    local n
+    for n in "${names[@]}"; do
+        if installed "$n"; then printf '%-10s %s\n' "$n" "$(say installed terpasang)"; else printf '%-10s -\n' "$n"; fi
+    done
+}
+
+# The login screen remembers this choice for the current user only.
+choose() {
+    local user=/org/freedesktop/Accounts/User$UID to
+    for to in SetSession SetXSession; do
+        busctl call org.freedesktop.Accounts "$user" org.freedesktop.Accounts.User "$to" s "${session[$1]}" >/dev/null 2>&1 || return 1
+    done
+}
+
+use() {
+    installed "$1" || die "${title[$1]} is not installed: nex desktop install $1" "${title[$1]} belum terpasang: nex desktop install $1"
+    if choose "$1"; then say "Log out and log in again: ${title[$1]} opens." "Keluar lalu masuk lagi: ${title[$1]} akan terbuka."
+    else say "Log out and choose ${title[$1]} on the login screen." "Keluar, lalu pilih ${title[$1]} di layar login."; fi
+}
+
+# GNOME can lock the screen only with its own login screen, the others work with LightDM.
+login_screen() {
+    local path; path=$(command -v "$1" || echo "/usr/sbin/$1")
+    [[ -x $path ]] || return 1
+    echo "$1 shared/default-x-display-manager select $1" | sudo debconf-set-selections
+    echo "$path" | sudo tee /etc/X11/default-display-manager >/dev/null
+    sudo ln -sfn "/usr/lib/systemd/system/$1.service" /etc/systemd/system/display-manager.service
+    sudo systemctl daemon-reload
+}
+
+add() {
+    [[ ! -e /run/live/medium ]] || die "Install NEX OS first; the live session forgets new programs." "Pasang NEX OS dulu; mode coba tidak menyimpan program baru."
+    if installed "$1"; then use "$1"; return; fi
+    local plan download
+    say "Looking up ${title[$1]}..." "Mencari ${title[$1]}..."
+    sudo apt-get update -q >/dev/null || die "Download failed. Check the connection." "Gagal mengunduh. Periksa koneksi."
+    plan=$(LC_ALL=C apt-get install --no-install-recommends --assume-no "nex-desktop-$1" 2>&1)
+    download=$(grep -oP 'Need to get \K[0-9.,]+ .?B' <<< "$plan")
+    [[ -n $download ]] || { printf '%s\n' "$plan" | tail -5; die "${title[$1]} cannot be installed now." "${title[$1]} belum bisa dipasang."; }
+    ! grep -q 'will be REMOVED' <<< "$plan" || { printf '%s\n' "$plan"; die "This would remove other programs, so nothing was changed." "Ini akan menghapus program lain, jadi tidak ada yang diubah."; }
+    say "${title[$1]}: $download to download, $(grep -oP '[0-9.,]+ .?B(?= of additional disk space)' <<< "$plan") on the disk." "${title[$1]}: unduh $download, memakai disk $(grep -oP '[0-9.,]+ .?B(?= of additional disk space)' <<< "$plan")."
+    say "A restore point is made first. XFCE stays, and your files are not touched." "Titik pulih dibuat dulu. XFCE tetap ada, dan file kamu tidak disentuh."
+    [[ $1 != gnome ]] || say "GNOME also brings its own login screen, which replaces the current one." "GNOME juga membawa layar login sendiri, yang menggantikan layar login sekarang."
+    ask "Install ${title[$1]}?" "Pasang ${title[$1]}?" || { say "Nothing was changed." "Tidak ada yang diubah."; exit 0; }
+    if ! nex-backup create --comment "Before ${title[$1]}"; then
+        ask "No restore point was made. Continue without one?" "Titik pulih gagal dibuat. Lanjut tanpa titik pulih?" || exit 1
+    fi
+    # Answer the login screen question of gdm3 in advance.
+    printf '%s shared/default-x-display-manager select lightdm\n' lightdm gdm3 | sudo debconf-set-selections
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "nex-desktop-$1" ||
+        die "Not installed. See the message above." "Belum terpasang. Baca pesan di atas."
+    [[ $1 != gnome ]] || login_screen gdm3
+    echo
+    [[ $1 != gnome ]] || say "Restart the computer once for the new login screen." "Mulai ulang komputer sekali untuk layar login yang baru."
+    use "$1"
+}
+
+drop() {
+    [[ $1 != xfce ]] || die "XFCE stays: it is the way back when another desktop has a problem." "XFCE tidak bisa dihapus: ini jalan kembali kalau desktop lain bermasalah."
+    installed "$1" || die "${title[$1]} is not installed." "${title[$1]} belum terpasang."
+    [[ ${XDG_SESSION_DESKTOP:-}:${DESKTOP_SESSION:-} != *"${session[$1]}"* ]] || die "Log in to XFCE first." "Masuk ke XFCE dulu."
+    choose xfce
+    [[ $1 != gnome ]] || login_screen lightdm
+    # APT shows the list and asks again.
+    sudo apt-get remove --autoremove "nex-desktop-$1"
+}
+
+case ${1:-list} in
+    list) list ;;
+    install) known "${2:-}"; add "$2" ;;
+    use) known "${2:-}"; use "$2" ;;
+    remove) known "${2:-}"; drop "$2" ;;
+    *) say "Usage: nex desktop [list | install NAME | use NAME | remove NAME]" "Cara pakai: nex desktop [list | install NAMA | use NAMA | remove NAMA]"; [[ $1 == -h || $1 == --help ]] || exit 2 ;;
+esac

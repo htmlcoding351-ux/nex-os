@@ -3,8 +3,8 @@ Architecture: all
 Section: metapackages
 Priority: optional
 Maintainer: NEX OS Project <maintainers@nexos.invalid>
-Depends: nex-base, nex-assistant, kde-plasma-desktop, plasma-nm, plasma-pa, powerdevil, sddm
+Depends: nex-base, nex-assistant, kde-plasma-desktop, plasma-nm, plasma-pa, powerdevil, kscreen, xdg-desktop-portal-kde, breeze-gtk-theme, kde-config-gtk-style, lightdm, slick-greeter
 Description: NEX OS desktop based on KDE Plasma
  Optional NEX OS desktop, full-featured and customisable, with NEX
- wallpaper, colours, fonts and icons. Install it after NEX OS and choose the
+ wallpaper, colours, fonts and icons. Add it in NEX Welcome and choose the
  session on the login screen.

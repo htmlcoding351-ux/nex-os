@@ -1,7 +1,7 @@
 //! `nex <tool> [args]` - replaces itself with the matching `nex-*` program.
 use std::{os::unix::process::CommandExt, process::{Command, ExitCode}};
 
-const TOOLS: [(&str, &str, &str); 9] = [
+const TOOLS: [(&str, &str, &str); 10] = [
     ("fetch", "nex-fetch", "show a system summary"),
     ("doctor", "nex-doctor", "check system health (read-only)"),
     ("update", "nex-update", "review and install updates"),
@@ -10,6 +10,7 @@ const TOOLS: [(&str, &str, &str); 9] = [
     ("settings", "nex-settings", "change NEX OS settings"),
     ("hwinfo", "nex-hwinfo", "show low-level hardware details"),
     ("gpu", "nex-gpu", "show graphics cards and manage drivers"),
+    ("desktop", "nex-desktop", "add or choose another desktop"),
     ("check", "nex-check", "try the hardware of this laptop and write a report"),
 ];
 

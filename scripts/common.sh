@@ -2,7 +2,7 @@
 # Shared settings for the NEX OS build scripts.
 set -euo pipefail
 NEX_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-NEX_VERSION=0.5.0
+NEX_VERSION=0.6.0
 NEX_SUITE=trixie
 # The commit time (or a fixed date) makes repeated builds produce the same files.
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$NEX_ROOT" log -1 --format=%ct 2>/dev/null || echo 1767225600)}

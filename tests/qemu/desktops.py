@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Add another desktop with "nex desktop" on an installed system, log in to it and lock it.
+
+desktops.py DISK VARS {mate|cinnamon|kde|gnome}
+
+DISK is a disk made by install.py, with the update source already set. It is not
+changed: the test writes to a copy-on-write disk next to it.
+"""
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from vm import VM  # noqa: E402
+
+base, nvram, desktop = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), sys.argv[3]
+SHELL = {"mate": "mate-panel", "cinnamon": "cinnamon", "kde": "plasmashell", "gnome": "gnome-shell"}[desktop]
+SESSION = {"mate": "mate", "cinnamon": "cinnamon", "kde": "plasma", "gnome": "gnome"}[desktop]
+GREETER = "pgrep -u gdm -f gnome-shell || pgrep -u Debian-gdm -f gnome-shell" if desktop == "gnome" else "pgrep -x slick-greeter"
+PASSWORD = "nextest2026"
+disk, own = base.with_name(f"desktop-{desktop}.qcow2"), base.with_name(f"desktop-{desktop}-vars.fd")
+subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-b", str(base), "-F", "qcow2", str(disk)], check=True)
+own.write_bytes(nvram.read_bytes())
+fails = 0
+
+
+def check(label, ok, detail=""):
+    global fails
+    fails += not ok
+    print(f"{'ok  ' if ok else 'FAIL'} {label}{': ' + str(detail).strip()[-600:] if detail and not ok else ''}", flush=True)
+    return ok
+
+
+vm = VM(f"desktop-{desktop}", "uefi", disk=disk, ram=3584, vars_file=own)
+try:
+    vm.wait_shell(300)
+    vm.wait_for("systemctl is-active -q network-online.target || ip route | grep -q default", 60)
+    # Restore points have their own test and are slow here; administrator questions need a person.
+    vm.sh("printf '#!/bin/sh\\necho test: no restore point\\n' > /usr/local/bin/nex-backup; chmod +x /usr/local/bin/nex-backup; "
+          "echo 'next ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/test; chmod 440 /etc/sudoers.d/test")
+    vm.sh(f"nohup runuser -u next -- env HOME=/home/next LANG=id_ID.UTF-8 script -qec 'yes | head -3 | nex desktop install {desktop}; echo RESULT=$?' /var/tmp/d.log >/dev/null 2>&1 &")
+    end = time.time() + 2400
+    while time.time() < end and vm.sh("grep -q RESULT= /var/tmp/d.log")[0]:
+        time.sleep(10)
+    log = vm.sh("tr -d '\\r' < /var/tmp/d.log | tail -n 14 | cut -c1-200")[1]
+    if not check("desktop installs", "RESULT=0" in log, log):
+        raise SystemExit(1)
+    print(vm.sh("grep -aE 'unduh|Pasang' /var/tmp/d.log | head -3; df -h / | tail -1")[1], flush=True)
+    check("packages are consistent", vm.sh("test -z \"$(dpkg --audit)\" && apt-get check -qq")[0] == 0)
+    check("XFCE is still there", vm.sh("dpkg-query -W nex-desktop-xfce xfce4-panel && test -e /usr/share/xsessions/xfce.desktop")[0] == 0)
+    check("nothing listens on the network", vm.sh("x=$(ss -Hltnu | awk '{print $1,$5}' | grep -Ev '127\\.|\\[::1\\]|%lo|:(68|546|5353)$'); test -z \"$x\" || { echo \"$x\"; false; }")[0] == 0,
+          vm.sh("ss -Hltnup")[1])
+    vm.sh("systemctl --no-block reboot")
+    time.sleep(25)
+    vm.wait_shell(400)
+    check("login screen appears", vm.wait_for(GREETER, 240))
+    time.sleep(35)
+    vm.shot("login")
+    if desktop == "gnome":
+        vm.keys("ret")
+        time.sleep(8)
+    vm.type(PASSWORD + "\n")
+    if not check(f"{desktop} opens after login", vm.wait_for(f"pgrep -u next -x {SHELL}", 300)):
+        vm.shot("no-desktop")
+        print(vm.sh("ps -u next -o args | head -30; tail -n 30 /home/next/.xsession-errors; journalctl -b --no-pager -p warning | tail -30")[1])
+    time.sleep(75)
+    vm.shot("desktop")
+    print(vm.sh("loginctl list-sessions --no-legend; ps -u next -o comm= | sort -u | tr '\\n' ' '; free -m | sed -n 2p")[1], flush=True)
+    check("no failed services", vm.sh("x=$(systemctl --failed --plain --no-legend); echo \"$x\"; test -z \"$x\"")[0] == 0, vm.sh("systemctl --failed --plain --no-legend")[1])
+    vm.sh("loginctl lock-sessions")
+    time.sleep(25)
+    vm.shot("locked")
+    check("session says it is locked", "yes" in vm.sh("for s in $(loginctl list-sessions --no-legend | awk '$3 == \"next\" {print $1}'); do loginctl show-session $s -p LockedHint --value; done")[1],
+          "look at the picture")
+finally:
+    vm.close()
+print(f"desktop {desktop}: {'all tests passed' if not fails else str(fails) + ' failed'}")
+sys.exit(bool(fails))

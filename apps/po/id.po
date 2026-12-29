@@ -428,3 +428,33 @@ msgstr "Tersalin. Tempel di pesan atau di GitHub."
 
 msgid "Saved: {}"
 msgstr "Tersimpan: {}"
+
+msgid "Light and fast, also on old laptops"
+msgstr "Ringan dan cepat, juga di laptop lama"
+
+msgid "Classic with panels, light"
+msgstr "Klasik dengan panel, ringan"
+
+msgid "Familiar if you know Windows"
+msgstr "Mirip Windows, gampang dikenali"
+
+msgid "Many options, for newer laptops"
+msgstr "Banyak pengaturan, untuk laptop yang lebih baru"
+
+msgid "Modern and simple, for newer laptops"
+msgstr "Modern dan simpel, untuk laptop yang lebih baru"
+
+msgid "Desktop"
+msgstr "Desktop"
+
+msgid "NEX OS uses XFCE. You can add another desktop: it is downloaded, and XFCE stays. A terminal shows what will be installed and asks first."
+msgstr "NEX OS memakai XFCE. Kamu bisa menambah desktop lain: desktopnya diunduh, dan XFCE tetap ada. Terminal menampilkan apa yang akan dipasang dan bertanya dulu."
+
+msgid "about {} MB"
+msgstr "sekitar {} MB"
+
+msgid "Use"
+msgstr "Pakai"
+
+msgid "Install"
+msgstr "Pasang"
