@@ -119,10 +119,12 @@ try:
         vm.shot("not-started")
         (vm.out / f"{name}-calamares.log").write_text(vm.sh(f"uptime; pgrep -af calamares; cat {LOG}")[1])
         raise AssertionError("the installer did not start")
-    c, o = vm.user("xdotool getwindowgeometry --shell $(xdotool search --onlyvisible --class calamares | tail -1)")
-    place = dict(line.split("=") for line in o.split() if "=" in line)
-    check("installer window fits", place.get("WIDTH") == "1024" and place.get("HEIGHT") == "600", place)
-    ORIGIN[:] = int(place["X"]), int(place["Y"])
+    # xdotool counts the title bar twice for some windows; xwininfo does not.
+    c, o = vm.user("xwininfo -id $(xdotool search --onlyvisible --class calamares | tail -1)")
+    place = dict(line.strip().split(":", 1) for line in o.splitlines() if ":" in line)
+    size = place.get("Width", "").strip(), place.get("Height", "").strip()
+    check("installer window fits", size == ("1024", "600"), size)
+    ORIGIN[:] = int(place["Absolute upper-left X"]), int(place["Absolute upper-left Y"])
     if a.door:
         guest("only the installer is open", "! pgrep -x xfce4-panel && ! pgrep -x plank && ! pgrep -x nex-welcome")
     page(0, "1-welcome", click=False)

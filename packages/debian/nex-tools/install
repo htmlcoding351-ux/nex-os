@@ -1,5 +1,6 @@
 packages/rust/target/release/nex /usr/bin/nex 755
 packages/rust/target/release/nex-fetch /usr/bin/nex-fetch 755
+apps/neofetch /usr/bin/neofetch 755
 packages/rust/target/release/nex-doctor /usr/bin/nex-doctor 755
 packages/rust/target/release/nex-update /usr/bin/nex-update 755
 packages/rust/target/release/nex-settings /usr/bin/nex-settings 755

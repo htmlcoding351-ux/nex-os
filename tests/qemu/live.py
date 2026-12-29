@@ -68,7 +68,7 @@ try:
             print(vm.sh("uptime; tail -n 30 /home/nex/.xsession-errors; ps -u nex -o etimes,args | tail -n 40")[1])
         c, o = vm.user("wpctl status | sed -n '/Audio/,/Video/p' | grep -i -m3 'audio\\|analog'")
         check("sound device", c == 0 and "nalog" in o, o)
-        for tool in ("nex-fetch", "nex-hwinfo --json | python3 -m json.tool >/dev/null", "nex settings list", "nex agent status"):
+        for tool in ("nex-fetch", "neofetch", "nex-hwinfo --json | python3 -m json.tool >/dev/null", "nex settings list", "nex agent status"):
             c, o = vm.user(tool)
             check(f"runs: {tool.split(' |')[0]}", c == 0, o if c else "")
         c, o = vm.user("nex doctor", timeout=150)
