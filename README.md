@@ -50,7 +50,7 @@ Diuji 28 dan 29 Desember 2026 di QEMU, dengan ISO dan paket yang dibangun lokal.
 | Update 0.3 ke 0.4 lewat NEX Update, dengan titik pulih otomatis, lalu restart (UEFI) | 0.4 | lulus |
 | Memulihkan titik pulih setelah sistem dirusak (BIOS dan UEFI) | 0.4 | lulus |
 | Menambahkan Flathub dan mencari aplikasi | 0.4 | lulus |
-| Live BIOS, dan live UEFI dengan safe graphics | 0.3 | lulus; 0.4 sedang diuji |
+| Live BIOS, dan live UEFI dengan safe graphics: Welcome, toko aplikasi, bahasa Indonesia | 0.4 | lulus |
 | Repository update: tanda tangan, dan penolakan daftar yang diubah | 0.3 | lulus |
 | Instalasi BIOS dengan enkripsi disk | 0.2 | lulus |
 | Live dengan RAM 2 GB, dan live dengan Secure Boot | 0.2 | lulus |
