@@ -1001,3 +1001,6 @@ msgstr "Buka foldernya"
 
 msgid "Copy more"
 msgstr "Salin lagi"
+
+msgid "The password was wrong, or was not given."
+msgstr "Kata sandi salah, atau tidak diisi."

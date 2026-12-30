@@ -164,7 +164,15 @@ def repair_windows():
 
 def move_files():
     """The window "Move from Windows", used with the keyboard: every file must arrive unchanged."""
-    vm.user("setsid -f nex-move >/dev/null 2>&1", name="next")
+    # From the menu, like a person: only programs of the session can ask for a password.
+    vm.sh("pkill -f /usr/bin/nex-welcome")
+    time.sleep(2)
+    vm.keys("meta_l-spc")
+    time.sleep(4)
+    vm.type("move from")
+    time.sleep(3)
+    vm.shot("move-0")
+    vm.keys("ret")
     x = "runuser -u next -- env DISPLAY=:0 XAUTHORITY=/home/next/.Xauthority"
     vm.wait_for(f"{x} xdotool search --onlyvisible --class nex-move", 60)
     time.sleep(6)
