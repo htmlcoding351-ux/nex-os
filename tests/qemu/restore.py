@@ -85,7 +85,8 @@ try:
         vm.shot("working")
     else:
         old = bootid()
-        vm.sh(f"nohup script -qec 'echo y | LANG=C.UTF-8 nex-backup restore {point}' /var/tmp/r.log >/dev/null 2>&1 &")
+        # The question is answered on a terminal; a pipe is refused.
+        vm.sh(f"(sleep 5; echo y; sleep 900) | LANG=C.UTF-8 nohup script -qec 'nex-backup restore {point}' /var/tmp/r.log >/dev/null 2>&1 &")
         time.sleep(15)
         print(vm.sh("tail -c 500 /var/tmp/r.log")[1], flush=True)
     begin = time.time()

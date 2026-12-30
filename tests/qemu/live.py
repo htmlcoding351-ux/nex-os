@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+import filebackup  # noqa: E402
 from vm import VM  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -16,7 +17,7 @@ ap.add_argument("--ram", type=int, default=4096)
 ap.add_argument("--quick", action="store_true", help="only check that the desktop starts")
 ap.add_argument("--safe", action="store_true", help="start the safe graphics entry")
 a = ap.parse_args()
-vm = VM(f"live-{a.firmware}" + (f"-{a.ram}" if a.ram != 4096 else "") + ("-safe" if a.safe else ""), a.firmware, iso=a.iso, ram=a.ram)
+vm = VM(f"live-{a.firmware}" + (f"-{a.ram}" if a.ram != 4096 else "") + ("-safe" if a.safe else ""), a.firmware, iso=a.iso, ram=a.ram, usb=0 if a.quick else 2)
 fails = 0
 
 
@@ -130,7 +131,7 @@ try:
         # Look for real windows: a process name also matches the command that searches for it.
         def opens(name, launch, window, shot, wait=6):
             vm.user(f"setsid {launch} >/dev/null 2>&1 & sleep 0.5")
-            ok = vm.wait_for(f"runuser -u nex -- env DISPLAY=:0 XAUTHORITY=/home/nex/.Xauthority xwininfo -root -tree | grep -F '{window}'", 150)
+            ok = vm.wait_for(f"runuser -u nex -- env DISPLAY=:0 XAUTHORITY=/home/nex/.Xauthority xwininfo -root -tree | grep -F '{window}' | grep -v ' 1x1+'", 150)
             time.sleep(wait)
             check(name, ok)
             vm.shot(shot)
@@ -144,10 +145,9 @@ try:
         vm.sh("pkill -f /usr/bin/nex-control")
         opens("move from Windows opens", "nex-move", '"Move from Windows"', "move")
         vm.sh("pkill -f /usr/bin/nex-move")
-        c, o = vm.user("gsettings get org.gnome.DejaDup exclude-list; gsettings get org.gnome.DejaDup backend")
-        check("a backup of files includes Downloads", "DOWNLOAD" not in o and "'drive'" in o, o)
-        opens("backup of files opens", "deja-dup", 'org.gnome.DejaDup', "backup", 10)
-        vm.sh("pkill -x deja-dup")
+        c, o = vm.user("gsettings get org.gnome.DejaDup exclude-list")
+        check("a backup of files includes Downloads", "DOWNLOAD" not in o, o)
+        filebackup.run(vm, check)
         opens("terminal opens", "xfce4-terminal --command 'bash -c \"nex fetch; exec bash\"'", '"Terminal', "terminal")
         opens("assistant window opens", "nex-assistant", '"NEX Assistant"', "apps")
         vm.sh("pkill -x nex-assistant; pkill -x xfce4-terminal")

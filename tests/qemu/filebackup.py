@@ -1,0 +1,92 @@
+"""Back up files to a USB disk with the backup app, the way a user does, and get them back."""
+import time
+
+PASSWORD = "kucing77"
+DISK = "$(readlink -f /dev/disk/by-id/usb-*-0:0)"
+SETTINGS = "gsettings get org.gnome.DejaDup backend; gsettings get org.gnome.DejaDup.Drive name"
+
+
+class Missing(Exception):
+    """A window of the backup app did not come."""
+
+
+def run(vm, check):
+    try:
+        steps(vm, check)
+    except Missing as e:
+        vm.shot("backup-missing")
+        check(f"window '{e}' of the backup app opens", False, vm.user("tail -2 /tmp/deja-dup.log")[1])
+    vm.sh("pkill -x deja-dup")
+
+
+def steps(vm, check):
+    def window(title, timeout=150):
+        """Wait for a visible window; returns its position and width."""
+        end = time.time() + timeout
+        while time.time() < end:
+            out = vm.user(f"for w in $(xdotool search --onlyvisible --name '^{title}$'); do xdotool getwindowgeometry --shell $w; done")[1]
+            g = dict(line.split("=") for line in out.splitlines() if "=" in line)
+            if int(g.get("WIDTH", 0)) > 100:
+                return int(g["X"]), int(g["Y"]), int(g["WIDTH"])
+            time.sleep(1)
+        raise Missing(title)
+
+    def press(x, y, wait):
+        vm.click(x, y, hold=0.4)
+        time.sleep(wait)
+
+    def forward(title, wait):
+        x, y, width = window(title)
+        press(x + width - 111, y + 77, wait)
+
+    alive = lambda: vm.sh("pgrep -x deja-dup")[0] == 0
+
+    code, out = vm.sh(f"d={DISK}; test -b $d && echo 'type=7' | sfdisk -q $d && udevadm settle && mkfs.exfat -L STICK ${{d}}1 && udevadm trigger --settle ${{d}}1")
+    check("USB disk is ready", code == 0, out if code else "")
+    vm.user("mkdir -p ~/Documents/sub ~/Downloads; for i in $(seq 20); do head -c $((i * 9000)) /dev/urandom > ~/Documents/f$i.bin; done; "
+            "echo halo > ~/Documents/sub/'tugas sekolah.txt'; echo unduhan > ~/Downloads/a.txt; "
+            "cd ~; find Documents Downloads -type f -exec md5sum {} + > /tmp/sums")
+    vm.user("GSK_RENDERER=cairo setsid -f deja-dup >/tmp/deja-dup.log 2>&1")
+    first = window("Backups")
+    check("backup app opens", True)
+    time.sleep(6)
+    press(first[0] + first[2] // 2, first[1] + 411, 0)  # Create Your First Backup
+    window("Back Up")
+    time.sleep(6)
+    forward("Back Up", 8)
+    check("backup app reaches the choice of a disk", alive(), vm.user("tail -2 /tmp/deja-dup.log")[1])
+    if not alive():
+        return
+    vm.shot("backup-place")
+    x, y, width = window("Back Up")
+    press(x + 383, y + 180, 4)  # the list of places
+    vm.shot("backup-places")
+    press(x + 408, y + 330, 3)
+    forward("Back Up", 2)
+    out = vm.user(SETTINGS)[1]
+    check("USB disk can be chosen", out.split() == ["'drive'", "'STICK'"], out)
+    asks = window("Require Password\\?", 240)
+    check("a password is offered", True)
+    time.sleep(3)
+    vm.type(PASSWORD)
+    press(asks[0] + 383, asks[1] + 259, 1)
+    vm.type(PASSWORD)
+    time.sleep(2)
+    vm.shot("backup-password")
+    forward("Require Password\\?", 0)
+    done = "test \"$(runuser -u nex -- env HOME=/home/nex XDG_RUNTIME_DIR=/run/user/$(id -u nex) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u nex)/bus gsettings get org.gnome.DejaDup last-backup)\" != \"''\" && ! pgrep -x duplicity"
+    ok = vm.wait_for(done, 300)
+    vm.shot("backup-done")
+    # The app closes the disk when it is done, so that it can be pulled out.
+    vm.wait_for("! grep -q /media/nex/STICK /proc/mounts", 30)
+    vm.sh("mkdir -p /mnt/stick; mount /dev/disk/by-label/STICK /mnt/stick")
+    code, out = vm.sh("ls /mnt/stick/*/duplicity-full.*.gpg")
+    check("backup is on the USB disk, encrypted", ok and code == 0, "" if ok else out)
+    vm.sh("pkill -x deja-dup")
+    get = "d=$(ls -d /mnt/stick/nex-*); PASSPHRASE={} duplicity restore --archive-dir /tmp/arc-{} \"file://$d\" /tmp/back-{} 2>&1 | tail -3"
+    vm.user(get.format("salah", 0, 0), timeout=120)
+    vm.user(get.format(PASSWORD, 1, 1), timeout=240)
+    code, out = vm.sh("cd /tmp/back-1/home/nex && md5sum --quiet -c /tmp/sums && wc -l < /tmp/sums")
+    check("all files come back the same", code == 0 and out == "22", out)
+    check("nothing opens with a wrong password", vm.sh("ls /tmp/back-0/home")[0] != 0)
+    vm.sh("umount /mnt/stick")

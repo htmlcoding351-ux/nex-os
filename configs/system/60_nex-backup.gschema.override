@@ -1,4 +1,4 @@
-# Backups go to an external disk unless another place is chosen, and Downloads is not left out.
+# Downloads is not left out of a backup.
+# Do not set "backend" here: Deja Dup stops when its default place is a drive that nobody has chosen yet.
 [org.gnome.DejaDup]
-backend='drive'
 exclude-list=['$TRASH']

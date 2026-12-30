@@ -107,7 +107,7 @@ Tidak bisa disalin: kata sandi di browser, program Windows, disk yang masih diku
 
 ## Backup file pribadi
 
-Buka **Pusat Kontrol NEX > File saya > Backup file saya**, lalu pilih hardisk eksternal atau USB. Kalau memakai kata sandi, catat: tanpa kata sandi itu backup tidak bisa dibuka. Untuk mengembalikan file, pilih **Kembalikan file yang hilang**.
+Buka **Pusat Kontrol NEX > File saya > Backup file saya**, colok hardisk eksternal atau USB, lalu di **Location** pilih nama disknya (pilihan awalnya Google Drive). Setelah selesai, disk dilepas otomatis dan boleh dicabut. Kalau memakai kata sandi, catat: tanpa kata sandi itu backup tidak bisa dibuka. Untuk mengembalikan file, pilih **Kembalikan file yang hilang**.
 
 ## Kalau NEX OS tidak mau menyala
 

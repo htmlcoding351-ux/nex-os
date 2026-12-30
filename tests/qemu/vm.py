@@ -48,7 +48,7 @@ def serve(folder):
 
 
 class VM:
-    def __init__(self, name, firmware="bios", iso=None, disk=None, ram=4096, out="output/tests", size="1366x768", vars_file=None):
+    def __init__(self, name, firmware="bios", iso=None, disk=None, ram=4096, out="output/tests", size="1366x768", vars_file=None, usb=None):
         self.name, self.out = name, Path(out)
         self.out.mkdir(parents=True, exist_ok=True)
         self.dir = Path(tempfile.mkdtemp(prefix="nex-vm-"))
@@ -77,6 +77,11 @@ class VM:
             a += ["-drive", f"file={disk},if=none,id=d,format=qcow2,cache=unsafe,discard=unmap", "-device", "virtio-blk-pci,drive=d,bootindex=2"]
         if iso:
             a += ["-drive", f"file={iso},if=none,id=c,media=cdrom,readonly=on", "-device", "ide-cd,drive=c,bootindex=1"]
+        if usb:  # an empty USB disk of this many GB
+            stick = self.dir / "usb.img"
+            with open(stick, "wb") as f:
+                f.truncate(usb << 30)
+            a += ["-drive", f"file={stick},if=none,id=u,format=raw", "-device", "usb-storage,drive=u,removable=on"]
         self.log = open(self.out / f"{name}-qemu.log", "w")
         self.p = subprocess.Popen(a, stdout=self.log, stderr=subprocess.STDOUT)
         self.q = self._connect("qmp")
@@ -166,13 +171,13 @@ class VM:
         for ch in text:
             self.keys("shift-" + ch.lower() if ch.isupper() else m.get(ch, ch))
 
-    def click(self, x, y, w=1366, h=768):
+    def click(self, x, y, w=1366, h=768, hold=0.1):
         pos = [{"type": "abs", "data": {"axis": a, "value": int(v * 32767 / m)}} for a, v, m in (("x", x, w), ("y", y, h))]
         self.qmp("input-send-event", events=pos)
         time.sleep(0.15)
         for down in (True, False):
             self.qmp("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": down}}])
-            time.sleep(0.1)
+            time.sleep(hold)
 
     def sh(self, script, timeout=60):
         """Run a root shell script in the guest; returns (status, output)."""
