@@ -7,8 +7,8 @@
 | Alpha 0.4 | NEX Welcome, toko aplikasi, bahasa Indonesia, titik pulih | terbit, terakhir 0.4.1 |
 | Alpha 0.5 | Siap sekolah dan kantor, pusat keamanan, tiga layout taskbar, Quick Settings, menu boot dua pintu | terbit |
 | Alpha 0.6 | Desktop tambahan, NEX Laptop Check, model AI sendiri, dual boot yang aman | terbit, terakhir 0.6.2 |
-| Alpha 0.7 | Pusat Kontrol NEX, `nex boot fix` untuk dual boot, installer berbahasa Indonesia | dibuat |
-| Alpha 0.8 | `nex-move`: pindah dari Windows; backup file pribadi dengan Deja Dup | dibuat |
+| Alpha 0.7 | Pusat Kontrol NEX, `nex boot fix` untuk dual boot, installer berbahasa Indonesia | terbit |
+| Alpha 0.8 | `nex-move`: pindah dari Windows; backup file pribadi dengan Deja Dup | terbit |
 | Alpha 0.9 | Audit keamanan ([security.md](security.md)), NEX OS Recovery di menu boot | dibuat |
 | 1.0 Beta | Hanya perbaikan bug, dan syarat Beta di bawah terpenuhi | belum |
 | RC | Tanpa fitur baru | belum |
