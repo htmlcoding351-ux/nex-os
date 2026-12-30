@@ -56,7 +56,17 @@ def steps(vm, check):
 
     def forward(title, wait):
         x, y, width = window(title)
-        press(x + width - 111, y + 77, wait)
+        for _ in range(3):
+            before = page(x, y, width)
+            press(x + width - 111, y + 77, wait)
+            if not wait or page(x, y, width) != before:  # a click can get lost on a busy machine
+                return
+
+    def page(x, y, width):
+        """What the window shows below its title."""
+        from PIL import Image
+        with Image.open(vm.shot("backup-page")) as im:
+            return im.convert("L").crop((x + 30, y + 120, x + width - 30, y + 330)).point(lambda v: v // 32).tobytes()
 
     alive = lambda: vm.sh("pgrep -x deja-dup")[0] == 0
 

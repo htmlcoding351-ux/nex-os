@@ -111,7 +111,10 @@ def change(name):
     stop_panel(user)
     subprocess.run(["pkill", "-u", user, "-x", "plank"])
     try:
-        for part in ("/panels", "/plugins"):
+        # Only what belongs to the panels: the clipboard history keeps its settings below /plugins too.
+        known = subprocess.run(["xfconf-query", "-c", "xfce4-panel", "-l"], capture_output=True, text=True).stdout.split()
+        plugins = {"/".join(p.split("/")[:3]) for p in known if p.startswith("/plugins/plugin-")}
+        for part in ("/panels", *sorted(plugins)):
             subprocess.run(["xfconf-query", "-c", "xfce4-panel", "-p", part, "-r", "-R"], stderr=subprocess.DEVNULL)
         load(tree)
         style(name)

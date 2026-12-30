@@ -30,10 +30,13 @@ def running():
 def start():
     if running():
         return True
+    # Once first: this says whether the screen has colour tables at all.
+    if subprocess.run(["/usr/bin/redshift", "-c", "/dev/null", "-m", "randr", "-r", "-P", "-O", KELVIN], stdin=subprocess.DEVNULL, capture_output=True, timeout=20).returncode:
+        return False
     # Day and night get the same colour, so the position does not matter.
     subprocess.Popen(["/usr/bin/redshift", "-c", "/dev/null", "-m", "randr", "-r", "-l", "0:0", "-t", f"{KELVIN}:{KELVIN}"], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    time.sleep(1)  # it ends at once when the screen cannot do it
+    time.sleep(2)
     return bool(running())
 
 
