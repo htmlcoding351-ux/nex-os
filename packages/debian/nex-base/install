@@ -35,3 +35,7 @@ configs/system/nex-nvidia.sources /usr/share/nex/nex-nvidia.sources
 configs/system/motd /usr/share/nex/motd
 configs/system/document-portal.conf /usr/lib/systemd/user/xdg-document-portal.service.d/nex.conf
 configs/system/nex-boot /usr/bin/nex-boot 755
+configs/system/rescue /usr/lib/nex/rescue 755
+configs/system/rescue-service.conf /usr/lib/systemd/system/rescue.service.d/nex.conf
+configs/system/rescue-service.conf /usr/lib/systemd/system/emergency.service.d/nex.conf
+configs/system/12_nex_recovery /etc/grub.d/12_nex_recovery 755

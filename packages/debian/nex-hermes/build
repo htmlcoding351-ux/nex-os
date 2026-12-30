@@ -13,7 +13,10 @@ ln -s /usr/bin/python3 "$env/bin/python3"
 find "$env/bin" -type f -delete
 cat > "$env/bin/hermes" <<'P'
 #!/usr/lib/nex/hermes/bin/python3
+import os
 import sys
+# Hermes would download a scanner program by itself. Only the user decides what is downloaded.
+os.environ.setdefault("TIRITH_ENABLED", "false")
 from hermes_cli.main import main
 sys.exit(main())
 P

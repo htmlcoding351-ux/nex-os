@@ -133,6 +133,10 @@ pub fn command() -> Result<Command> {
     let dir = paths::data_dir();
     paths::ensure_private_dir(&dir)?;
     let mut c = Command::new(find()?);
+    // Hermes would download a scanner program by itself. Only the user decides what is downloaded.
+    if std::env::var_os("TIRITH_ENABLED").is_none() {
+        c.env("TIRITH_ENABLED", "false");
+    }
     c.current_dir(dir).env_remove("HERMES_YOLO_MODE").env_remove("HERMES_ACCEPT_HOOKS").env("PYTHONWARNINGS", "ignore");
     Ok(c)
 }

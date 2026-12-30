@@ -14,9 +14,9 @@
 ## 1. Periksa ISO dan buat USB
 
 ```bash
-sha256sum -c nex-os-0.8.0-alpha-xfce-amd64.iso.sha256
+sha256sum -c nex-os-0.9.0-alpha-xfce-amd64.iso.sha256
 lsblk                       # cari nama USB Anda, misalnya /dev/sdX
-sudo dd if=nex-os-0.8.0-alpha-xfce-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=nex-os-0.9.0-alpha-xfce-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 `dd` menghapus seluruh isi USB. Pastikan nama perangkatnya benar. Di Windows, gunakan Rufus dalam mode *DD Image* atau balenaEtcher.
@@ -92,7 +92,7 @@ Titik pulih disimpan di disk yang sama, jadi bukan pengganti cadangan dokumen. Y
 ## Bila bermasalah
 
 - Layar hitam: pilih **Try NEX OS (safe graphics)** atau **Install NEX OS (safe graphics)**.
-- Desktop gagal muncul: pilih **recovery mode**, lalu jalankan `nex doctor`.
+- Desktop gagal muncul: pilih **NEX OS Recovery** di menu boot, lihat di bawah.
 - Membuka port firewall: ubah `/etc/nex/firewall.d/local.nft`, lalu `sudo systemctl reload nex-firewall`.
 
 ## Memperbaiki dual boot
@@ -108,3 +108,7 @@ Tidak bisa disalin: kata sandi di browser, program Windows, disk yang masih diku
 ## Backup file pribadi
 
 Buka **Pusat Kontrol NEX > File saya > Backup file saya**, lalu pilih hardisk eksternal atau USB. Kalau memakai kata sandi, catat: tanpa kata sandi itu backup tidak bisa dibuka. Untuk mengembalikan file, pilih **Kembalikan file yang hilang**.
+
+## Kalau NEX OS tidak mau menyala
+
+Pilih **NEX OS Recovery** di menu boot, lalu ketik kata sandi akunmu (tidak terlihat saat diketik). Menunya bisa kembali ke titik pulih, memperbaiki paket dan file boot, memperbaiki menu boot dan Windows, mengosongkan ruang disk, dan mereset setelan desktop. Dokumenmu tidak dihapus. Menu yang sama muncul sendiri kalau sistem gagal menyala di tengah jalan. Tersedia sejak 0.9.

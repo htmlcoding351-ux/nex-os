@@ -1,0 +1,136 @@
+#!/bin/bash
+# The recovery menu: what "NEX OS Recovery" in the boot menu shows, and what
+# appears by itself when the system cannot start. Debian's own rescue shell needs
+# a password for root, which NEX OS does not have, so nobody could get in.
+# The password of an administrator is checked by PAM, as everywhere else.
+set -u
+lost=0  # failed reads: the keyboard is gone
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root
+[[ -r /etc/default/locale ]] && . /etc/default/locale
+export LANG=${LANG:-C.UTF-8} LANGUAGE=${LANGUAGE:-}
+case ${LANGUAGE:-$LANG} in id*) id=1 ;; *) id= ;; esac
+say() { if [[ $id ]]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
+ask() { if [[ $id ]]; then printf '%s' "$2"; else printf '%s' "$1"; fi; IFS= read -r reply || { reply=; ((++lost < 20)) || exit 0; }; }
+line() { printf '\033[36m%s\033[0m\n' "------------------------------------------------------------"; }
+yes() { ask "$1 [y/N] " "$2 [y/T] "; [[ $reply == [yY]* ]]; }
+
+admins() {  # accounts that may use sudo and have a password
+    local u
+    for u in $(getent group sudo | cut -d: -f4 | tr , ' '); do
+        [[ $(passwd -S "$u" 2>/dev/null | cut -d' ' -f2) == P ]] && echo "$u"
+    done
+}
+
+login() {
+    local -a users
+    mapfile -t users < <(admins)
+    if ((${#users[@]} == 0)); then
+        say "There is no administrator account with a password." "Tidak ada akun administrator yang punya kata sandi."
+        return 1
+    fi
+    local user=${users[0]} try u known
+    if ((${#users[@]} > 1)); then
+        say "Administrators: ${users[*]}" "Administrator: ${users[*]}"
+        ask "Name [$user]: " "Nama [$user]: "
+        known=
+        for u in "${users[@]}"; do [[ $u == "$reply" ]] && known=1; done
+        [[ $known ]] && user=$reply
+    fi
+    for try in 1 2 3 4 5; do
+        say "Password of $user (nothing is shown while you type)" "Kata sandi $user (tidak terlihat saat diketik)"
+        # Root may become anyone without a password; "nobody" may not, so su asks PAM.
+        runuser -u nobody -- su "$user" -s /bin/true -c true && return 0
+        sleep "$try"
+    done
+    return 1
+}
+
+free_space() {
+    df -h / | tail -1 | awk '{print $4 " / " $2}'
+    say "Removes downloaded packages and old system logs. Your files stay." "Menghapus paket unduhan dan log sistem lama. File kamu tetap ada."
+    yes "Go on?" "Lanjutkan?" || return
+    apt-get clean
+    journalctl --vacuum-size=50M 2>&1 | tail -1
+    df -h / | tail -1 | awk '{print $4 " / " $2}'
+}
+
+packages() {
+    say "Finishes interrupted installations, then writes the start files again." "Menyelesaikan instalasi yang terputus, lalu menulis ulang file boot."
+    yes "Go on?" "Lanjutkan?" || return
+    export DEBIAN_FRONTEND=noninteractive
+    dpkg --configure -a --force-confdef --force-confold
+    apt-get -y --no-download --fix-broken install || say "Some packages must be downloaded: start normally and run nex update." "Ada paket yang harus diunduh: nyalakan normal lalu jalankan nex update."
+    update-initramfs -u && update-grub
+}
+
+desktop() {
+    local -a homes=()
+    local h stamp
+    for h in /home/*/; do [[ -d $h.config ]] && homes+=("$h"); done
+    ((${#homes[@]})) || { say "No accounts found." "Tidak ada akun."; return; }
+    say "Puts the settings of the desktop aside, so it starts like new. Documents stay." "Menyingkirkan setelan desktop supaya mulai seperti baru. Dokumen tetap ada."
+    for h in "${homes[@]}"; do
+        yes "Account $(basename "$h")?" "Akun $(basename "$h")?" || continue
+        stamp=$(date +%Y%m%d-%H%M%S)
+        # As the owner: the folder belongs to the account, so root must not follow its links.
+        runuser -u "$(stat -c %U "$h")" -- sh -c 'cd "$1/.config" && for d in xfce4 dconf plank nex; do [ ! -e "$d" ] || mv -- "$d" "$d.old-$2"; done; rm -rf -- "$1/.cache/sessions"' sh "${h%/}" "$stamp" &&
+            say "Done. The old settings are in .config, with .old-$stamp at the end." "Selesai. Setelan lama ada di .config, berakhiran .old-$stamp."
+    done
+}
+
+shell() {
+    say "A shell as root. Type exit to come back." "Shell sebagai root. Ketik exit untuk kembali."
+    bash -l
+}
+
+menu() {
+    while true; do
+        clear 2>/dev/null
+        line
+        say "NEX OS Recovery" "Pemulihan NEX OS"
+        line
+        say "1  Return to a restore point" "1  Kembali ke titik pulih"
+        say "2  Repair packages and start files" "2  Perbaiki paket dan file boot"
+        say "3  Repair the boot menu and Windows" "3  Perbaiki menu boot dan Windows"
+        say "4  Free disk space" "4  Kosongkan ruang disk"
+        say "5  Reset the desktop settings" "5  Reset setelan desktop"
+        say "6  Find problems" "6  Cari masalah"
+        say "7  Root shell (for experts)" "7  Shell root (untuk ahli)"
+        say "8  Start NEX OS normally" "8  Nyalakan NEX OS seperti biasa"
+        say "9  Restart the computer" "9  Restart komputer"
+        line
+        ask "Choose 1-9: " "Pilih 1-9: "
+        case $reply in
+            1) /usr/lib/nex/restore-points ;;
+            2) packages ;;
+            3) nex-boot fix ;;
+            4) free_space ;;
+            5) desktop ;;
+            6) nex-doctor --offline; nex-doctor --security ;;
+            7) shell; continue ;;
+            8) systemctl daemon-reload; exit 0 ;;
+            9) trap - EXIT; systemctl --no-block reboot; exit 0 ;;
+            *) continue ;;
+        esac
+        ask "Press Enter to go back to the menu " "Tekan Enter untuk kembali ke menu "
+    done
+}
+
+[[ ${NEX_RESCUE_TEST:-} ]] && return 0
+# Somebody gave root a password: then Debian's own way works, and is used.
+if [[ $(passwd -S root 2>/dev/null | cut -d' ' -f2) == P ]]; then
+    exec /usr/lib/systemd/systemd-sulogin-shell rescue
+fi
+# Ctrl+C stops what is running, never the menu. However this ends, the system starts normally.
+trap : INT TSTP QUIT
+trap 'systemctl --no-block default' EXIT
+mount -o remount,rw / 2>/dev/null  # read-only after an emergency
+say "NEX OS Recovery. Enter the password of your account." "Pemulihan NEX OS. Masukkan kata sandi akunmu."
+if login; then
+    menu
+else
+    say "Wrong password. The computer restarts." "Kata sandi salah. Komputer akan restart."
+    sleep 5
+    trap - EXIT
+    systemctl --no-block reboot
+fi

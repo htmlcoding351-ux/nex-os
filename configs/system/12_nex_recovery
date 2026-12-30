@@ -1,0 +1,12 @@
+#!/bin/sh
+# "NEX OS Recovery" in the first level of the boot menu: a copy of the first
+# recovery entry that Debian's 10_linux has just written below "Advanced options".
+set -e
+new=/boot/grub/grub.cfg.new
+[ -f "$new" ] || exit 0
+awk '
+/^[ \t]*menuentry .*gnulinux-[^ ]*-recovery-/ && !found { found = 1; inside = 1
+    sub(/^[ \t]*menuentry .*\$menuentry_id_option .*\{/, "menuentry '\''NEX OS Recovery'\'' --class nexos --class gnu-linux --class os $menuentry_id_option '\''nex-recovery'\'' {")
+    print; next }
+inside { print; if ($0 ~ /^[ \t]*\}[ \t]*$/) exit }
+' "$new"

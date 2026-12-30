@@ -5,9 +5,14 @@ if [ "$1" = configure ]; then
     if cmp -s /etc/motd /usr/share/base-files/motd; then
         cp /usr/share/nex/motd /etc/motd
     fi
-    # 0.6.2 shows Windows in the boot menu; write the menu again once.
-    if [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.6.2 && [ -f /boot/grub/grub.cfg ] && command -v update-grub >/dev/null; then
+    # 0.6.2 shows Windows in the boot menu, 0.9.0 the recovery; write the menu again once.
+    if [ -n "$2" ] && dpkg --compare-versions "$2" lt 0.9.0 && [ -f /boot/grub/grub.cfg ] && command -v update-grub >/dev/null; then
         update-grub || true
+    fi
+    # Disks are opened by a system service (udisks), so this program needs no special rights.
+    if ! dpkg-statoverride --list /usr/bin/ntfs-3g >/dev/null; then
+        dpkg-statoverride --add root root 0755 /usr/bin/ntfs-3g
+        [ ! -e /usr/bin/ntfs-3g ] || chmod 0755 /usr/bin/ntfs-3g
     fi
     systemctl enable nex-firewall.service nex-first-lists.timer >/dev/null 2>&1 || true
     if [ -d /run/systemd/system ]; then

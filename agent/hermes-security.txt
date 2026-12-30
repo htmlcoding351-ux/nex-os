@@ -1,0 +1,6 @@
+# Libraries that Hermes Agent pins to a version with known holes. NEX OS uses these
+# instead. Remove a line when a new Hermes asks for the same or a newer version.
+certifi==2026.11.20
+cryptography==51.0.1
+pillow==13.0.0
+PyJWT==2.15.1

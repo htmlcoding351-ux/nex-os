@@ -41,7 +41,7 @@ restore() { rm -rf -- "$target"; [[ -z $backup ]] || mv -- "$backup" "$target"; 
 trap restore ERR INT TERM
 python3 -m venv "$target"
 "$target/bin/pip" install --quiet --disable-pip-version-check --no-deps --only-binary=:all: --require-hashes -r "$lock"
-"$target/bin/pip" check --disable-pip-version-check
+# No "pip check": agent/hermes-security.txt replaces versions that Hermes pins exactly.
 "$target/bin/hermes" --version
 trap - ERR INT TERM
 [[ -z $backup ]] || rm -rf -- "$backup"
