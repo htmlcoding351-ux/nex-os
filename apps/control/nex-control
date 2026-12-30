@@ -71,6 +71,11 @@ PAGES = {
         (N_("All settings of XFCE"), N_("The settings window of the desktop"), "xfce settings pengaturan", ["xfce4-settings-manager"], False),
     ]),
 }
+PAGE_WORDS = {  # extra words for the search
+    "home": "status health kesehatan", "look": "wallpaper dark light gelap terang blur performa performance theme tema", "devices": "hardware perangkat keras",
+    "update": "upgrade backup", "security": "firewall antivirus aman", "boot": "dual boot dualboot grub jam clock windows", "apps": "program install pasang",
+    "assistant": "ai hermes", "language": "bahasa indonesia english inggris", "about": "version versi help bantuan info",
+}
 NAMES = {  # the checks of nex-doctor
     "Disk space": N_("Disk space"), "Memory": N_("Memory"), "Packages": N_("Packages"), "Dependencies": N_("Dependencies"), "Updates": N_("Updates"),
     "Network": N_("Network"), "Services": N_("Services"), "Network service": N_("Network service"), "Firewall": "Firewall", "Security updates": N_("Security updates"),
@@ -277,7 +282,7 @@ class Window(Gtk.ApplicationWindow):
             w.destroy()
         hits = [r for _icon, _title, rows in PAGES.values() for r in rows
                 if all(w in " ".join((r[0], _(r[0]), r[1], _(r[1]), r[2])).lower() for w in words)]
-        pages = [(n, p[1]) for n, p in PAGES.items() if all(w in f"{p[1]} {_(p[1])}".lower() for w in words)]
+        pages = [(n, p[1]) for n, p in PAGES.items() if all(w in f"{p[1]} {_(p[1])} {PAGE_WORDS[n]}".lower() for w in words)]
         box.add(label(_("Search results"), "nex-title"))
         self.found = self.rows(box, hits)
         for name, title in pages:
