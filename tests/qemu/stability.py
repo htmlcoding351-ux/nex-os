@@ -145,7 +145,9 @@ try:
     guest("no failed services at the end", "x=$(systemctl --failed --plain --no-legend); test -z \"$x\" || { echo \"$x\"; false; }")
     guest("system clock runs", "a=$(date +%s); sleep 3; test $(($(date +%s) - a)) -ge 3")
     vm.sh("systemctl --no-block poweroff")
-    check("shutdown", vm.wait_exit(180))
+    t = time.time()
+    ok = vm.wait_exit(180)
+    check("shutdown", ok and time.time() - t < 60, f"{int(time.time() - t)} s")
 finally:
     vm.close()
     disk.unlink(missing_ok=True)

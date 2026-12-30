@@ -144,6 +144,8 @@ try:
         guest("GTK 4 programs draw without OpenGL", f"tr '\\0' '\\n' < {env} | grep -x GSK_RENDERER=cairo")
         opens("app store opens", "gtk-launch org.gnome.Software", '"gnome-software"', "store", 25)
         check("app store keeps running", vm.sh("pgrep -x gnome-software")[0] == 0)
+    code, out = vm.user("systemctl --user show -P TimeoutStopUSec xdg-document-portal")
+    check("a hanging document portal cannot delay the shutdown", out.strip() == "5s", out)
     vm.sh("systemctl --no-block poweroff")
     t = time.time()
     ok = vm.wait_exit(150)
