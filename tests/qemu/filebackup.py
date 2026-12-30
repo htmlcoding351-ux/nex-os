@@ -15,6 +15,7 @@ def run(vm, check):
         steps(vm, check)
     except Missing as e:
         vm.shot("backup-missing")
+        print(vm.user("xwininfo -root -tree | grep -i dejadup; xdotool getmouselocation getactivewindow getwindowname; ps -u nex -o etime,time,args | grep -E '[d]eja-dup|[d]uplicity'")[1], flush=True)
         check(f"window '{e}' of the backup app opens", False, vm.user("tail -2 /tmp/deja-dup.log")[1])
     vm.sh("pkill -x deja-dup")
 
@@ -36,6 +37,7 @@ def steps(vm, check):
         raise Missing(title)
 
     def press(x, y, wait):
+        print(f"     click {x} {y}", flush=True)
         vm.click(x, y, hold=0.4)
         time.sleep(wait)
 
