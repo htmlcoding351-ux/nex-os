@@ -73,6 +73,8 @@ def open_disk(device):
     """Open read-only; the desktop asks for the password when it is an internal disk."""
     r = run("udisksctl", "mount", "-b", device, "-o", "ro", timeout=180)
     m = re.search(r" at (/.+?)\.?$", r.stdout.strip())
+    if "NotAuthorized" in r.stderr:
+        raise OSError(_("The password was wrong, or was not given."))
     if r.returncode or not m:
         raise OSError(r.stderr.strip() or r.stdout.strip() or "udisksctl")
     return m[1]
