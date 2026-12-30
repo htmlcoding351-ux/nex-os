@@ -10,6 +10,7 @@
 | Alpha 0.7 | Pusat Kontrol NEX, `nex boot fix` untuk dual boot, installer berbahasa Indonesia | terbit |
 | Alpha 0.8 | `nex-move`: pindah dari Windows; backup file pribadi dengan Deja Dup | terbit |
 | Alpha 0.9 | Audit keamanan ([security.md](security.md)), NEX OS Recovery di menu boot | terbit |
+| Alpha 0.9.1 | Perbaikan backup file pribadi ke USB (di 0.8 dan 0.9 aplikasinya tertutup sendiri) dan penghapusan desktop tambahan. Tes otomatis baru: backup ke USB, titik pulih di disk terenkripsi dan dari menu Recovery, hapus desktop | dibuat |
 | 1.0 Beta | Hanya perbaikan bug, dan syarat Beta di bawah terpenuhi | belum |
 | RC | Tanpa fitur baru | belum |
 | Stable | Dukungan mengikuti Debian 13 | belum |

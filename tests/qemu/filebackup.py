@@ -21,6 +21,9 @@ def run(vm, check):
 
 
 def steps(vm, check):
+    # Safe graphics uses the screen size of the firmware.
+    screen = [int(n) for n in vm.user("xdotool getdisplaygeometry")[1].split()[-2:]]
+
     def window(title, timeout=150):
         """Wait for a visible window that has stopped moving; returns its position and width."""
         end, last = time.time() + timeout, None
@@ -38,7 +41,7 @@ def steps(vm, check):
 
     def press(x, y, wait):
         print(f"     click {x} {y}", flush=True)
-        vm.click(x, y, hold=0.4)
+        vm.click(x, y, *screen, hold=0.4)
         time.sleep(wait)
 
     def until(action, title):
