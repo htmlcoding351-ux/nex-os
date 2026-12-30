@@ -162,7 +162,7 @@ class VM:
             time.sleep(pause)
 
     def type(self, text):
-        m = {" ": "spc", "-": "minus", ".": "dot", "/": "slash", "\n": "ret"}
+        m = {" ": "spc", "-": "minus", "_": "shift-minus", ".": "dot", "/": "slash", "\n": "ret"}
         for ch in text:
             self.keys("shift-" + ch.lower() if ch.isupper() else m.get(ch, ch))
 

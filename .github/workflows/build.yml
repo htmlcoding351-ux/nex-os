@@ -70,8 +70,10 @@ jobs:
           - {name: live-uefi, run: live uefi --safe}
           - {name: install-bios, run: install bios --door, then: stability bios}
           - {name: install-uefi, run: install uefi, then: stability uefi}
-          - {name: install-encrypted, run: install uefi --encrypt}
+          - {name: install-encrypted, run: install uefi --encrypt, then: restore uefi --encrypted}
           - {name: install-secure-boot, run: install secure}
+          - {name: restore-bios, run: install bios, then: restore bios}
+          - {name: restore-recovery, run: install uefi, then: restore uefi --recovery}
           - {name: dualboot-bios, run: install bios --dualboot}
           - {name: dualboot-uefi, run: install uefi --dualboot}
           - {name: update, run: install uefi, then: update, from: latest}

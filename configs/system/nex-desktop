@@ -75,10 +75,15 @@ drop() {
     [[ $1 != xfce ]] || die "XFCE stays: it is the way back when another desktop has a problem." "XFCE tidak bisa dihapus: ini jalan kembali kalau desktop lain bermasalah."
     installed "$1" || die "${title[$1]} is not installed." "${title[$1]} belum terpasang."
     [[ ${XDG_SESSION_DESKTOP:-}:${DESKTOP_SESSION:-} != *"${session[$1]}"* ]] || die "Log in to XFCE first." "Masuk ke XFCE dulu."
-    choose xfce
+    local plan; plan=$(sudo LC_ALL=C apt-get remove --autoremove --assume-no "nex-desktop-$1" 2>&1 </dev/null)
+    ! grep -qE '^Remv? nex-desktop-xfce|^ .*\bnex-desktop-xfce\b' <<< "$plan" || die "This would remove XFCE too, so nothing was changed." "Ini akan ikut menghapus XFCE, jadi tidak ada yang diubah."
+    sed -n '/will be REMOVED/,/not upgraded/p' <<< "$plan"
+    ask "Remove ${title[$1]}? Your files stay." "Hapus ${title[$1]}? File kamu tetap ada." || { say "Nothing was changed." "Tidak ada yang diubah."; exit 0; }
+    # First the login screen and the choice: both must not point to something that is gone.
     [[ $1 != gnome ]] || login_screen lightdm
-    # APT shows the list and asks again.
-    sudo apt-get remove --autoremove "nex-desktop-$1"
+    choose xfce
+    sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y --autoremove "nex-desktop-$1" || die "Not removed. See the message above." "Belum terhapus. Baca pesan di atas."
+    say "${title[$1]} was removed. Restart the computer once." "${title[$1]} sudah dihapus. Mulai ulang komputer sekali."
 }
 
 case ${1:-list} in

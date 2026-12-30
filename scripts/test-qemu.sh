@@ -5,6 +5,7 @@
 #   test-qemu.sh install [bios|uefi|secure] [--encrypt|--dualboot]   automated installation to a virtual disk
 #   test-qemu.sh desktop {mate|cinnamon|kde|gnome}   add a desktop with "nex desktop", after "install uefi"
 #   test-qemu.sh update   update an older system, after "install uefi" with NEX_ISO=OLD.iso
+#   test-qemu.sh restore [bios|uefi] [--encrypted] [--recovery]   damage the system and return to a restore point, after "install"
 #   test-qemu.sh stability [bios|uefi]   power cuts, full memory and many windows, after "install"
 # Virtual disks are files in build/qemu. No real disk is ever used.
 . "$(dirname "$0")/common.sh"
@@ -44,6 +45,15 @@ case $mode in
       say "Starting the test again"
     done
     exit 75 ;;
+  restore)   # after "install" with the same firmware and --encrypt
+    file=build/qemu/install-$firmware; [[ " $* " == *" --encrypted "* ]] && file+=-luks
+    for _ in 1 2 3; do
+      code=0
+      python3 tests/qemu/restore.py "$file.qcow2" "$file-vars.fd" "$firmware" "$@" || code=$?
+      ((code == 75)) || exit "$code"
+      say "Starting the test again"
+    done
+    exit 75 ;;
   desktop)   # after "install uefi"
     [[ -n ${NEX_PACKAGES:-} ]] || NEX_PACKAGES=$NEX_DEBS
     export NEX_PACKAGES
@@ -62,5 +72,5 @@ case $mode in
       say "Starting the test again"
     done
     exit 75 ;;
-  *) die "usage: test-qemu.sh {run|live|install|stability} [bios|uefi|secure] | desktop {mate|cinnamon|kde|gnome} | update" ;;
+  *) die "usage: test-qemu.sh {run|live|install|stability|restore} [bios|uefi|secure] | desktop {mate|cinnamon|kde|gnome} | update" ;;
 esac

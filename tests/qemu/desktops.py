@@ -99,6 +99,27 @@ try:
     check("password unlocks", vm.wait_for(f"! {{ {LOCKED}; }}", 40))
     time.sleep(5)
     vm.shot("unlocked")
+
+    vm.sh("systemctl restart display-manager")  # logged out: a desktop in use is not removed
+    time.sleep(10)
+    asuser = "runuser -u next -- env HOME=/home/next LANG=C.UTF-8 nex desktop"
+    before = vm.sh("cat /etc/X11/default-display-manager; readlink -f /etc/systemd/system/display-manager.service; dpkg-query -W | md5sum")[1]
+    vm.sh(f"echo n | {asuser} remove {desktop}", 120)
+    check("answering no to the removal changes nothing", vm.sh("cat /etc/X11/default-display-manager; readlink -f /etc/systemd/system/display-manager.service; dpkg-query -W | md5sum")[1] == before)
+    code, out = vm.sh(f"echo y | {asuser} remove {desktop}", 900)
+    check("desktop is removed", code == 0 and vm.sh(f"dpkg-query -W -f '${{db:Status-Status}}' nex-desktop-{desktop} | grep -qx installed")[0] != 0, out)
+    check("packages are consistent after the removal", vm.sh("test -z \"$(dpkg --audit)\" && apt-get check -qq && dpkg-query -W nex-desktop-xfce lightdm slick-greeter light-locker mate-polkit network-manager-gnome")[0] == 0)
+    vm.sh("systemctl --no-block reboot")
+    time.sleep(25)
+    vm.wait_shell(400)
+    check("the login screen of NEX OS is back", vm.wait_for("pgrep -x slick-greeter", 240), vm.sh("journalctl -b -u display-manager -u lightdm --no-pager | tail")[1])
+    time.sleep(30)
+    vm.shot("removed-login")
+    vm.type(PASSWORD + "\n")
+    check("login opens XFCE again", vm.wait_for("pgrep -u next -x xfdesktop && pgrep -u next -x xfce4-panel", 240))
+    time.sleep(20)
+    vm.shot("removed-desktop")
+    check("no failed services after the removal", vm.sh("x=$(systemctl --failed --plain --no-legend); echo \"$x\"; test -z \"$x\"")[0] == 0, vm.sh("systemctl --failed --plain --no-legend")[1])
 finally:
     vm.close()
 print(f"desktop {desktop}: {'all tests passed' if not fails else str(fails) + ' failed'}")
