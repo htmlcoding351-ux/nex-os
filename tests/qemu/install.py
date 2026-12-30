@@ -58,8 +58,12 @@ def guest(label, script, show=False, timeout=60):
 def measure():
     """Find the installer window; it grows when a page needs more room."""
     # xdotool counts the title bar twice for some windows; xwininfo does not.
-    c, o = vm.user("xwininfo -id $(xdotool search --onlyvisible --class calamares | tail -1)")
-    place = dict(line.strip().split(":", 1) for line in o.splitlines() if ":" in line)
+    for _ in range(30):  # the window comes a moment after the log says that it is ready
+        c, o = vm.user("xwininfo -id $(xdotool search --onlyvisible --class calamares | tail -1)")
+        place = dict(line.strip().split(":", 1) for line in o.splitlines() if ":" in line)
+        if "Height" in place:
+            break
+        time.sleep(2)
     ORIGIN[:] = int(place["Absolute upper-left X"]), int(place["Absolute upper-left Y"])
     SIZE[:] = int(place["Width"]), int(place["Height"])
 

@@ -24,10 +24,11 @@ def steps(vm, check):
         """Wait for a visible window that has stopped moving; returns its position and width."""
         end, last = time.time() + timeout, None
         while time.time() < end:
-            out = vm.user(f"for w in $(xdotool search --onlyvisible --name '^{title}$'); do xdotool getwindowgeometry --shell $w; done")[1]
-            g = dict(line.split("=") for line in out.splitlines() if "=" in line)
-            if int(g.get("WIDTH", 0)) > 100:
-                now = int(g["X"]), int(g["Y"]), int(g["WIDTH"])
+            # xdotool counts the title bar twice for some windows; xwininfo does not.
+            out = vm.user(f"for w in $(xdotool search --onlyvisible --name '^{title}$'); do xwininfo -id $w; done")[1]
+            g = dict(line.strip().split(":", 1) for line in out.splitlines() if ":" in line)
+            if int(g.get("Width", 0)) > 100:
+                now = int(g["Absolute upper-left X"]), int(g["Absolute upper-left Y"]), int(g["Width"])
                 if now == last:
                     return now
                 last = now
