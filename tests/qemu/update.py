@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from recovery import audit, recovery  # noqa: E402
 from vm import VM, serve  # noqa: E402
 
 PASSWORD = "nextest2026"
@@ -56,6 +57,9 @@ try:
     vm.shot("desktop")
     guest("no failed services", "x=$(systemctl --failed --plain --no-legend); test -z \"$x\" || { echo \"$x\"; false; }")
     guest("files of the user are still there", "grep -qx mine /home/next/file")
+    audit(vm, check)
+    recovery(vm, check, guest, PASSWORD)
+    guest("files of the user are still there after the recovery", "grep -qx mine /home/next/file")
     vm.sh("systemctl --no-block poweroff")
     check("shutdown", vm.wait_exit(150))
 finally:
