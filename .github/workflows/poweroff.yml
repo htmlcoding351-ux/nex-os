@@ -1,0 +1,21 @@
+name: Switch off during the start
+on:
+  push:
+    branches: [test/poweroff]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  loop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: {part: [0, 1, 2, 3]}
+    steps:
+      - uses: actions/checkout@v4
+      - run: gh run download 52693296325 --repo "$GITHUB_REPOSITORY" --name iso --dir output
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf python3-pil grub-efi-amd64-bin dpkg-dev && sudo chmod 666 /dev/kvm
+      - run: PATH=/usr/bin:$PATH scripts/test-qemu.sh install uefi
+      - run: /usr/bin/python3 tests/qemu/poweroff.py ${{ matrix.part }}
