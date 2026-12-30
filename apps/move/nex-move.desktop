@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Move from Windows
+Name[id]=Pindah dari Windows
+Comment=Copy documents, pictures and bookmarks from Windows
+Comment[id]=Salin dokumen, foto, dan bookmark dari Windows
+Exec=nex-move
+Icon=nex-install
+Categories=System;
+Keywords=windows;copy;migrate;bookmark;pindah;salin;

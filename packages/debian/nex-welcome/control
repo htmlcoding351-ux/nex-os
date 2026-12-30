@@ -3,9 +3,11 @@ Architecture: all
 Section: utils
 Priority: optional
 Maintainer: NEX OS Project <maintainers@nexos.invalid>
-Depends: nex-tools (>= 0.7.0), nex-base (>= 0.7.0), python3, python3-gi, gir1.2-gtk-3.0, gir1.2-gdkpixbuf-2.0, pciutils, pipewire-bin, sudo
-Recommends: celluloid, nex-branding, nex-assistant, gnome-software, flatpak, timeshift
-Description: first steps on NEX OS
- NEX Control Center has every setting in one window. NEX Welcome guides new users through language, look, NEX Assistant, restore points and
- coding tools. Opens once after the first login. NEX Laptop Check tries the
- hardware and writes a report without personal data.
+Depends: nex-tools (>= 0.7.0), nex-base (>= 0.7.0), python3, python3-gi, gir1.2-gtk-3.0, gir1.2-gdkpixbuf-2.0, pciutils, pipewire-bin, rsync, sudo, udisks2, xdg-user-dirs, xdg-utils
+Recommends: celluloid, nex-branding, nex-assistant, gnome-software, flatpak, timeshift, deja-dup, ntfs-3g
+Description: settings and first steps on NEX OS
+ NEX Control Center has every setting in one window. NEX Welcome opens once
+ after the first login and guides through language, look, restore points,
+ NEX Assistant and programs. NEX Laptop Check tries the hardware and writes a
+ report without personal data. Move from Windows copies documents, pictures
+ and bookmarks from a Windows disk, which it only reads.

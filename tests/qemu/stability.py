@@ -17,7 +17,7 @@ from vm import VM  # noqa: E402
 
 PASSWORD = "nextest2026"
 DESKTOP = ("xfce4-session", "xfwm4", "xfdesktop", "xfce4-panel")
-APPS = ("thunar", "xfce4-terminal", "mousepad", "xfce4-settings-manager", "nex-taskbar", "nex-control", "nex-ai-model", "nex-check", "nex-assistant")
+APPS = ("thunar", "xfce4-terminal", "mousepad", "xfce4-settings-manager", "nex-taskbar", "nex-control", "nex-move", "nex-ai-model", "nex-check", "nex-assistant")
 
 ap = argparse.ArgumentParser()
 ap.add_argument("disk")

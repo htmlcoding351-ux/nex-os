@@ -162,6 +162,34 @@ def repair_windows():
     check("everything is repaired", vm.sh(state)[1] == good, vm.sh(state)[1])
 
 
+def move_files():
+    """The window "Move from Windows", used with the keyboard: every file must arrive unchanged."""
+    vm.user("setsid -f nex-move >/dev/null 2>&1", name="next")
+    x = "runuser -u next -- env DISPLAY=:0 XAUTHORITY=/home/next/.Xauthority"
+    vm.wait_for(f"{x} xdotool search --onlyvisible --class nex-move", 60)
+    time.sleep(6)
+    vm.shot("move-1")
+    vm.user("xdotool search --onlyvisible --class nex-move windowactivate --sync", name="next")
+    vm.keys("ret")  # the disk with Windows
+    check("the password is asked before the disk is opened", vm.wait_for("ps -C mate-polkit,polkit-mate-authentication-agent-1 -o pid= >/dev/null && "
+          f"{x} xwininfo -root -tree | grep -iE '\"(Authenticate|Autentikasi)'", 60))
+    time.sleep(3)
+    vm.shot("move-2")
+    vm.type(PASSWORD + "\n")
+    check("Windows' disk is opened read-only", vm.wait_for("grep -E '^/dev/vda[23] /(run/)?media/.* ro,' /proc/mounts", 60), vm.sh("grep vda /proc/mounts")[1])
+    time.sleep(8)
+    vm.shot("move-3")
+    vm.keys("ret")  # Copy
+    want = sorted(line.split()[0] for line in files.splitlines() if "/Users/Budi/Documents/" in line)
+    folder = vm.user("xdg-user-dir DOCUMENTS", name="next")[1].strip() + "/Windows"
+    vm.wait_for(f"! pgrep -x rsync && test $(find '{folder}' -type f | wc -l) -ge {len(want)}", 240)
+    time.sleep(3)
+    vm.shot("move-4")
+    got = sorted(vm.sh(f"cd '{folder}' && find . -type f -user next -exec sha256sum {{}} + | cut -d' ' -f1", 120)[1].split())
+    check("documents of Windows are copied unchanged", bool(want) and got == want, f"{len(got)} of {len(want)} files")
+    vm.sh("pkill -f /usr/bin/nex-move; umount /dev/vda2 /dev/vda3 2>/dev/null")
+
+
 def start_windows():
     """Choose Windows in the menu once, then come back to NEX OS."""
     serial = vm.out / f"{name}-disk-serial.log"
@@ -316,6 +344,7 @@ try:
     check("nex doctor reports no failures", c in (0, 1) and "firewall" in o.lower(), o)
     if a.dualboot:
         repair_windows()
+        move_files()
         check_windows()
         start_windows()
         vm.qmp("system_reset")

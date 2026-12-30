@@ -44,6 +44,11 @@ PAGES = {
         (N_("Graphics card"), N_("Drivers, faster GPU and external GPU"), "gpu nvidia amd intel vga driver egpu", ["nex-gpu"], True),
         (N_("Laptop check"), N_("Try Wi-Fi, sound, camera and screen, and write a report"), "tes hardware kamera", ["nex-check"], False),
     ]),
+    "files": ("nex-backup", N_("My files"), [
+        (N_("Back up my files"), N_("To an external disk or a USB drive, with a password if you want"), "backup cadangan salin hardisk usb dokumen foto", ["deja-dup"], False),
+        (N_("Bring back lost files"), N_("From a backup made earlier"), "restore kembalikan pulihkan hilang", ["deja-dup", "--restore"], False),
+        (N_("Move from Windows"), N_("Copy documents, pictures and bookmarks"), "pindah windows migrasi salin bookmark", ["nex-move"], False),
+    ]),
     "update": ("nex-update", N_("Updates and restore"), [
         (N_("Install updates"), N_("Shows what is new and asks first"), "update upgrade pembaruan", ["nex-update"], True),
         (N_("Create a restore point now"), N_("Saves the state of the system, not your documents"), "backup titik pulih timeshift snapshot", ["nex-backup", "create"], True),
@@ -73,7 +78,7 @@ PAGES = {
 }
 PAGE_WORDS = {  # extra words for the search
     "home": "status health kesehatan", "look": "wallpaper dark light gelap terang blur performa performance theme tema", "devices": "hardware perangkat keras",
-    "update": "upgrade backup", "security": "firewall antivirus aman", "boot": "dual boot dualboot grub jam clock windows", "apps": "program install pasang",
+    "files": "backup data dokumen documents", "update": "upgrade backup", "security": "firewall antivirus aman", "boot": "dual boot dualboot grub jam clock windows", "apps": "program install pasang",
     "assistant": "ai hermes", "language": "bahasa indonesia english inggris", "about": "version versi help bantuan info",
 }
 NAMES = {  # the checks of nex-doctor
@@ -112,6 +117,15 @@ def doctor(*args):
         return [c for c in found if isinstance(c, dict) and c.get("level") in MARKS]
     except ValueError:
         return []
+
+
+def backup_time():
+    """Date of the last backup, "" when there is none, None when that is unknown."""
+    source = Gio.SettingsSchemaSource.get_default()
+    if not source or not source.lookup("org.gnome.DejaDup", True):
+        return None
+    when = GLib.DateTime.new_from_iso8601(Gio.Settings.new("org.gnome.DejaDup").get_string("last-backup"), None)
+    return when.to_local().format("%x") if when else ""
 
 
 def boot_state():
@@ -325,6 +339,14 @@ class Window(Gtk.ApplicationWindow):
 
     def page_look(self, box):
         nexlook.fill(box, self.problem)
+
+    def page_files(self, box):
+        when = backup_time()
+        if when == "":
+            box.add(label(_("There is no backup of your files yet."), "nex-warn"))
+        elif when:
+            box.add(label(_("Last backup: {}").format(when), "nex-ok"))
+        box.add(label(_("Restore points save only the system. A backup saves your documents, and it must be on another disk."), "nex-dim"))
 
     def page_security(self, box):
         place = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)

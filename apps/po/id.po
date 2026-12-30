@@ -66,9 +66,6 @@ msgstr "Titik pulih"
 msgid "Before every update, NEX OS saves the state of the system. If an update causes trouble, you can go back. Your own files are not touched."
 msgstr "Sebelum setiap update, NEX OS menyimpan kondisi sistem. Kalau update bermasalah, kamu bisa kembali. Berkas pribadimu tidak disentuh."
 
-msgid "This is not a backup of your documents: it is stored on the same disk. Copy important files to another disk too."
-msgstr "Ini bukan cadangan dokumenmu, karena disimpan di disk yang sama. Salin juga berkas penting ke disk lain."
-
 msgid "Available after NEX OS is installed."
 msgstr "Tersedia setelah NEX OS dipasang."
 
@@ -872,3 +869,135 @@ msgstr "Ada Windows di komputer ini, dan ada yang bisa diperbaiki."
 
 msgid "Your own API key and base URL, or a model on this computer"
 msgstr "API key dan base URL sendiri, atau model di komputer ini"
+
+msgid "Documents"
+msgstr "Dokumen"
+
+msgid "Pictures"
+msgstr "Gambar"
+
+msgid "Videos"
+msgstr "Video"
+
+msgid "Music"
+msgstr "Musik"
+
+msgid "Downloads"
+msgstr "Unduhan"
+
+msgid "Move from Windows"
+msgstr "Pindah dari Windows"
+
+msgid "Copy documents, pictures and bookmarks"
+msgstr "Salin dokumen, foto, dan bookmark"
+
+msgid "My files"
+msgstr "File saya"
+
+msgid "Back up my files"
+msgstr "Backup file saya"
+
+msgid "To an external disk or a USB drive, with a password if you want"
+msgstr "Ke hardisk eksternal atau USB, bisa dengan kata sandi"
+
+msgid "Bring back lost files"
+msgstr "Kembalikan file yang hilang"
+
+msgid "From a backup made earlier"
+msgstr "Dari backup yang pernah dibuat"
+
+msgid "There is no backup of your files yet."
+msgstr "File kamu belum pernah di-backup."
+
+msgid "Last backup: {}"
+msgstr "Backup terakhir: {}"
+
+msgid "Restore points save only the system. A backup saves your documents, and it must be on another disk."
+msgstr "Titik pulih hanya menyimpan sistem. Backup menyimpan dokumenmu, dan harus di disk lain."
+
+msgid "Copies documents, pictures and bookmarks to this account. Windows' disk is only read, never changed."
+msgstr "Menyalin dokumen, foto, dan bookmark ke akun ini. Disk Windows hanya dibaca, tidak pernah diubah."
+
+msgid "This disk cannot be opened"
+msgstr "Disk ini tidak bisa dibuka"
+
+msgid "locked by BitLocker. Turn BitLocker off in Windows first."
+msgstr "terkunci BitLocker. Matikan BitLocker di Windows dulu."
+
+msgid "No Windows disk was found. Connect the disk of the old computer, or open this window where Windows is installed next to NEX OS."
+msgstr "Disk Windows tidak ditemukan. Sambungkan disk komputer lama, atau buka jendela ini di komputer yang ada Windows-nya di samping NEX OS."
+
+msgid "Search again"
+msgstr "Cari lagi"
+
+msgid "Opening the disk…"
+msgstr "Membuka disk…"
+
+msgid "Your password may be asked."
+msgstr "Kata sandimu mungkin diminta."
+
+msgid "Whose files?"
+msgstr "File milik siapa?"
+
+msgid "There are no accounts of Windows on this disk."
+msgstr "Tidak ada akun Windows di disk ini."
+
+msgid "Files of {}"
+msgstr "File milik {}"
+
+msgid "Counting the files…"
+msgstr "Menghitung file…"
+
+msgid "They are copied to a folder “Windows” in each place. Files that are already there stay as they are."
+msgstr "Disalin ke folder “Windows” di tiap tempat. File yang sudah ada di sana tidak diganti."
+
+msgid "{} files, {}"
+msgstr "{} file, {}"
+
+msgid "Bookmarks of {}"
+msgstr "Bookmark {}"
+
+msgid "Passwords in browsers and programs of Windows cannot be copied."
+msgstr "Kata sandi di browser dan program Windows tidak bisa disalin."
+
+msgid "Copy"
+msgstr "Salin"
+
+msgid "{} of {} free space"
+msgstr "{} dari {} ruang kosong"
+
+msgid "Not enough room: {} needed, {} free. Choose less."
+msgstr "Ruang tidak cukup: butuh {}, kosong {}. Pilih lebih sedikit."
+
+msgid "Copying…"
+msgstr "Menyalin…"
+
+msgid "You can go on working."
+msgstr "Kamu bisa sambil bekerja."
+
+msgid "Stopped"
+msgstr "Dihentikan"
+
+msgid "Done"
+msgstr "Selesai"
+
+msgid "What was copied so far is kept. Copy again to continue."
+msgstr "Yang sudah tersalin tetap ada. Salin lagi untuk melanjutkan."
+
+msgid "Not everything was copied ({} problems). Files that are only in OneDrive must be downloaded in Windows first."
+msgstr "Belum semuanya tersalin ({} masalah). File yang hanya ada di OneDrive harus diunduh dulu di Windows."
+
+msgid "Details"
+msgstr "Rincian"
+
+msgid "Everything was copied."
+msgstr "Semuanya tersalin."
+
+msgid "Bookmarks: open Firefox, press Ctrl+Shift+O, choose Import and Backup, then Import Bookmarks from HTML, and take the file from Documents, folder Windows."
+msgstr "Bookmark: buka Firefox, tekan Ctrl+Shift+O, pilih Impor dan Cadangkan, lalu Impor Markah dari HTML, dan ambil filenya di Dokumen, folder Windows."
+
+msgid "Open the folder"
+msgstr "Buka foldernya"
+
+msgid "Copy more"
+msgstr "Salin lagi"

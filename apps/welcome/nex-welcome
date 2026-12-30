@@ -198,12 +198,17 @@ class Window(Gtk.ApplicationWindow):
     def page_backup(self, box):
         self.head(box, _("Restore points"), _("Before every update, NEX OS saves the state of the system. If an update causes trouble, "
                                               "you can go back. Your own files are not touched."))
-        box.add(label(_("This is not a backup of your documents: it is stored on the same disk. Copy important files to another disk too.")))
+        box.add(label(_("Restore points save only the system. A backup saves your documents, and it must be on another disk.")))
         if live():
             box.add(label(_("Available after NEX OS is installed."), "nex-dim"))
             return
         self.button(box, _("Create a restore point now"), lambda *_a: open_terminal("/usr/bin/nex-backup", "create"))
         self.button(box, _("Show restore points"), lambda *_a: open_terminal("/usr/bin/nex-backup", "list"))
+        row = Gtk.Box(spacing=10)
+        for text, command in ((_("Back up my files"), "deja-dup"), (_("Move from Windows"), "nex-move")):
+            if GLib.find_program_in_path(command):
+                self.button(row, text, lambda *_a, c=command: subprocess.Popen([c], start_new_session=True))
+        box.add(row)
         box.add(label(_("To go back, open Restore Points in the menu. If the system does not start, start the NEX OS USB drive and open Timeshift."), "nex-dim"))
 
     def page_tools(self, box):

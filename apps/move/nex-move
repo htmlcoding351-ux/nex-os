@@ -1,0 +1,435 @@
+#!/usr/bin/python3 -I
+"""Copy documents, pictures and bookmarks from Windows to this account.
+
+Windows' disk is opened read-only. Files land in a folder "Windows" inside
+Documents, Pictures and so on; nothing that is already there is replaced.
+"""
+import html
+import json
+import os
+import re
+import shutil
+import signal
+import sqlite3
+import subprocess
+import sys
+import threading
+import urllib.parse
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexui  # noqa: E402
+from nexui import GLib, Gtk, _, label  # noqa: E402
+
+
+def N_(text):  # marks text that is translated where it is shown
+    return text
+
+
+# Folder of Windows, name for xdg-user-dir, title. OneDrive moves some of them into its own folder.
+FOLDERS = [("Desktop", "DESKTOP", N_("Desktop")), ("Documents", "DOCUMENTS", N_("Documents")), ("Pictures", "PICTURES", N_("Pictures")),
+           ("Videos", "VIDEOS", N_("Videos")), ("Music", "MUSIC", N_("Music")), ("Downloads", "DOWNLOAD", N_("Downloads"))]
+BROWSERS = [("Chrome", "Google/Chrome"), ("Edge", "Microsoft/Edge"), ("Brave", "BraveSoftware/Brave-Browser")]
+NOT_PEOPLE = {"all users", "default", "default user", "defaultaccount", "public", "wdagutilityaccount"}
+JUNK = ("desktop.ini", "Thumbs.db", "$RECYCLE.BIN", "~$*")
+SPARE = 1 << 30  # stays free on this disk
+CSS = b"""
+.nex-title { font-size: 160%; font-weight: bold; }
+.nex-dim { color: #93A0AF; }
+.nex-ok { color: #00C98A; }
+.nex-warn { color: #E8A317; }
+"""
+
+
+# ---- Work, without any window
+def run(*command, timeout=60):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout, env={**os.environ, "LC_ALL": "C.UTF-8"})
+    except (FileNotFoundError, PermissionError) as e:
+        return subprocess.CompletedProcess(command, 127, "", str(e))
+
+
+def disks(report=None):
+    """(device, name, where it is open or None, locked) for each disk that could hold Windows."""
+    report = report or run("lsblk", "-J", "-b", "-o", "PATH,FSTYPE,LABEL,SIZE,MOUNTPOINT").stdout
+    found = []
+
+    def walk(nodes):
+        for n in nodes:
+            kind = (n.get("fstype") or "").lower()
+            # Recovery and boot partitions are small.
+            if kind in ("ntfs", "bitlocker") and int(n.get("size") or 0) > 4 << 30:
+                size = f"{int(n['size']) / 1e9:.0f} GB"
+                found.append((n["path"], f"{n.get('label') or 'Windows'} ({size})", n.get("mountpoint"), kind == "bitlocker"))
+            walk(n.get("children") or [])
+
+    try:
+        walk(json.loads(report)["blockdevices"])
+    except (ValueError, KeyError):
+        pass
+    return found
+
+
+def open_disk(device):
+    """Open read-only; the desktop asks for the password when it is an internal disk."""
+    r = run("udisksctl", "mount", "-b", device, "-o", "ro", timeout=180)
+    m = re.search(r" at (/.+?)\.?$", r.stdout.strip())
+    if r.returncode or not m:
+        raise OSError(r.stderr.strip() or r.stdout.strip() or "udisksctl")
+    return m[1]
+
+
+def inside(folder, name):
+    """A subfolder, whatever its upper and lower case. Links and junctions do not count."""
+    try:
+        with os.scandir(folder) as entries:
+            return next((e.path for e in entries if e.name.lower() == name.lower() and e.is_dir(follow_symlinks=False)), None)
+    except OSError:
+        return None
+
+
+def people(root):
+    users = inside(root, "Users")
+    if not users:
+        return []
+    with os.scandir(users) as entries:
+        return sorted((e.path for e in entries if e.is_dir(follow_symlinks=False) and e.name.lower() not in NOT_PEOPLE
+                       and any(inside(e.path, f[0]) or inside(e.path, "OneDrive") for f in FOLDERS)), key=str.lower)
+
+
+def sources(home, folder):
+    """The same folder can exist twice: in the account, and in OneDrive."""
+    with os.scandir(home) as entries:
+        clouds = sorted(e.path for e in entries if e.is_dir(follow_symlinks=False) and e.name.startswith("OneDrive"))
+    return [p for p in (inside(h, folder) for h in (home, *clouds)) if p]
+
+
+def size(paths):
+    """Bytes and number of files that would be copied."""
+    total = count = 0
+    for path in paths:
+        for base, folders, files in os.walk(path):
+            folders[:] = [f for f in folders if not os.path.islink(os.path.join(base, f)) and f != "$RECYCLE.BIN"]
+            for f in files:
+                try:
+                    st = os.lstat(os.path.join(base, f))
+                except OSError:
+                    continue
+                if f not in JUNK and not f.startswith("~$") and not os.path.islink(os.path.join(base, f)):
+                    total += st.st_size
+                    count += 1
+    return total, count
+
+
+def human(n):
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1000 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit in ("B", "KB") else f"{n:.1f} {unit}"
+        n /= 1000
+
+
+def target(xdg, name):
+    out = run("xdg-user-dir", xdg).stdout.strip()
+    home = os.path.expanduser("~")
+    # xdg-user-dir answers with the home folder when a folder is not set up.
+    return os.path.join(out if out and os.path.realpath(out) != os.path.realpath(home) else os.path.join(home, name), "Windows")
+
+
+def copy_command(source, goal):
+    # No links: Windows' junctions point outside. What is there already stays as it is.
+    return ["rsync", "-rt", "--no-links", "--ignore-existing", "--chmod=D755,F644", "--no-inc-recursive", "--info=progress2", "--outbuf=L",
+            *(f"--exclude={j}" for j in JUNK), "--", source + "/", goal + "/"]
+
+
+def bookmarks(home):
+    """{browser: bookmarks file} of Chrome and its relatives."""
+    found = {}
+    for name, place in BROWSERS:
+        base = os.path.join(home, "AppData", "Local", place, "User Data")
+        if os.path.isdir(base):
+            for profile in sorted(p for p in os.listdir(base) if p == "Default" or p.startswith("Profile ")):
+                path = os.path.join(base, profile, "Bookmarks")
+                if os.path.isfile(path):
+                    found[name if profile == "Default" else f"{name} {profile}"] = path
+    base = os.path.join(home, "AppData", "Roaming", "Mozilla", "Firefox", "Profiles")
+    if os.path.isdir(base):
+        places = [p for p in (os.path.join(base, d, "places.sqlite") for d in sorted(os.listdir(base))) if os.path.isfile(p)]
+        for i, path in enumerate(sorted(places, key=os.path.getsize, reverse=True)):
+            found["Firefox" if i == 0 else f"Firefox {i + 1}"] = path
+    return found
+
+
+def firefox_tree(path):
+    """Firefox' database as the same kind of tree that Chrome writes."""
+    db = sqlite3.connect(f"file:{urllib.parse.quote(path)}?mode=ro&immutable=1", uri=True)
+    try:
+        rows = db.execute("SELECT b.id, b.parent, b.type, b.title, p.url, b.guid FROM moz_bookmarks b LEFT JOIN moz_places p ON p.id = b.fk ORDER BY b.position").fetchall()
+    finally:
+        db.close()
+    nodes = {i: {"type": "url" if kind == 1 else "folder", "name": title or url or "Firefox", "url": url or "", "children": []}
+             for i, _parent, kind, title, url, guid in rows if kind in (1, 2) and guid != "tags________"}
+    top = {}
+    for i, parent, _kind, _title, _url, _guid in rows:
+        if i in nodes:
+            if parent in nodes and parent != i:
+                nodes[parent]["children"].append(nodes[i])
+            elif nodes[i]["type"] == "folder" and parent == 0:
+                top[str(i)] = nodes[i]
+    return top
+
+
+def bookmarks_html(path):
+    """The format that Firefox and every other browser can import; returns (text, count)."""
+    if path.endswith(".sqlite"):
+        roots = firefox_tree(path)
+    else:
+        with open(path, encoding="utf-8") as f:
+            roots = json.load(f)["roots"]
+    lines, count = ["<!DOCTYPE NETSCAPE-Bookmark-file-1>", '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">', "<TITLE>Bookmarks</TITLE>", "<H1>Bookmarks</H1>", "<DL><p>"], 0
+
+    def walk(node):
+        nonlocal count
+        name = html.escape(str(node.get("name", "")))
+        if node.get("type") == "url":
+            url = str(node.get("url", ""))
+            if url.startswith(("http://", "https://", "ftp://", "file://", "mailto:")):
+                lines.append(f'<DT><A HREF="{html.escape(url)}">{name}</A>')
+                count += 1
+        elif node.get("children"):
+            lines.extend((f"<DT><H3>{name}</H3>", "<DL><p>"))
+            for child in node["children"]:
+                walk(child)
+            lines.append("</DL><p>")
+
+    for root in roots.values():
+        if isinstance(root, dict):
+            walk(root)
+    return "\n".join([*lines, "</DL><p>", ""]), count
+
+
+class Copy(threading.Thread):
+    """Copies the chosen folders one after another; tell(done, text) is called while it works."""
+
+    def __init__(self, jobs, marks, tell):
+        super().__init__(daemon=True)
+        self.jobs, self.marks, self.tell = jobs, marks, tell
+        self.stop, self.process, self.problems, self.links = False, None, [], 0
+
+    def cancel(self):
+        self.stop = True
+        if self.process and self.process.poll() is None:
+            self.process.terminate()
+
+    def run(self):
+        try:
+            self.work()
+        except Exception as e:  # the window must never say "done" after a crash
+            self.problems.append(f"{type(e).__name__}: {e}")
+
+    def work(self):
+        whole, before = sum(j[2] for j in self.jobs) or 1, 0
+        for title, paths, amount, goal in self.jobs:
+            for source in paths:
+                if self.stop:
+                    return
+                os.makedirs(goal, exist_ok=True)
+                self.process = subprocess.Popen(copy_command(source, goal), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                                env={**os.environ, "LC_ALL": "C.UTF-8"})
+                errors = []
+                reader = threading.Thread(target=lambda p=self.process, e=errors: e.extend(p.stderr), daemon=True)
+                reader.start()
+                if self.stop:  # cancelled while rsync was starting
+                    self.process.terminate()
+                for part in iter(lambda p=self.process: p.stdout.read1(4096), b""):
+                    numbers = re.findall(rb"([\d,.]+) +\d+%", part)
+                    if numbers:
+                        self.tell(min(1, (before + int(re.sub(rb"\D", b"", numbers[-1]))) / whole), title)
+                self.process.wait()
+                reader.join(5)
+                if self.process.returncode and not self.stop:
+                    # rsync goes on after a file it cannot read, for example one that is only in OneDrive's cloud.
+                    lines = [e.decode(errors="replace").strip() for e in errors]
+                    self.problems += [e for e in lines if e and "rsync error" not in e] or lines or [f"rsync: {self.process.returncode}"]
+            before += amount
+        for name, path in self.marks:
+            if self.stop:
+                return
+            try:
+                text, n = bookmarks_html(path)
+                goal = os.path.join(target("DOCUMENTS", "Documents"), f"bookmark-{name.lower().replace(' ', '-')}.html")
+                os.makedirs(os.path.dirname(goal), exist_ok=True)
+                with open(goal, "w", encoding="utf-8") as f:
+                    f.write(text)
+                self.links += n
+            except (OSError, ValueError, KeyError, sqlite3.Error) as e:
+                self.problems.append(f"{path}: {e}")
+
+
+# ---- Window
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=_("Move from Windows"), icon_name="nex-install", window_position=Gtk.WindowPosition.CENTER)
+        self.set_default_size(680, min(600, nexui.free_height(self)))
+        self.copy = None
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=24)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroll.add(self.box)
+        self.add(scroll)
+        self.connect("delete-event", self.on_close)
+        self.show_disks()
+        self.show_all()
+
+    def on_close(self, *_a):
+        if self.copy and self.copy.is_alive():
+            self.copy.cancel()
+        return False
+
+    def clear(self, title, text=""):
+        for w in self.box.get_children():
+            w.destroy()
+        self.box.add(label(title, "nex-title"))
+        if text:
+            self.box.add(label(text))
+
+    def button(self, text, action, *classes):
+        b = Gtk.Button(label=text, halign=Gtk.Align.START)
+        for c in classes:
+            b.get_style_context().add_class(c)
+        b.connect("clicked", lambda *_a: action())
+        self.box.add(b)
+        return b
+
+    def later(self, work, show):
+        """Slow work beside the window, then its result."""
+        self.box.add(Gtk.Spinner(active=True, halign=Gtk.Align.START))
+        self.box.show_all()
+
+        def go():
+            try:
+                result = work()
+            except (OSError, subprocess.TimeoutExpired) as e:
+                GLib.idle_add(self.failed, str(e))
+            else:
+                GLib.idle_add(show, result)
+        threading.Thread(target=go, daemon=True).start()
+
+    def failed(self, text):
+        self.clear(_("This disk cannot be opened"), text)
+        self.button(_("Back"), self.show_disks)
+        self.box.show_all()
+
+    def show_disks(self):
+        self.clear(_("Move from Windows"), _("Copies documents, pictures and bookmarks to this account. Windows' disk is only read, never changed."))
+        found = disks()
+        for device, name, place, locked in found:
+            if locked:
+                self.box.add(label(f"{name}: " + _("locked by BitLocker. Turn BitLocker off in Windows first."), "nex-warn"))
+            else:
+                first = self.button(name, lambda d=device, p=place: self.open(d, p))
+                GLib.idle_add(first.grab_focus)
+        if not found:
+            self.box.add(label(_("No Windows disk was found. Connect the disk of the old computer, or open this window where Windows is installed next to NEX OS."), "nex-warn"))
+        self.button(_("Search again"), self.show_disks)
+        self.box.show_all()
+
+    def open(self, device, place):
+        self.clear(_("Opening the disk…"), _("Your password may be asked."))
+
+        def work():
+            root = place or open_disk(device)
+            return [(p, [(t, sources(p, f), x, f) for f, x, t in FOLDERS], bookmarks(p)) for p in people(root)]
+        self.later(work, self.show_people)
+
+    def show_people(self, found):
+        if len(found) == 1:
+            self.show_folders(*found[0])
+            return
+        self.clear(_("Whose files?"))
+        if not found:
+            self.box.add(label(_("There are no accounts of Windows on this disk."), "nex-warn"))
+        for person in found:
+            self.button(os.path.basename(person[0]), lambda p=person: self.show_folders(*p))
+        self.button(_("Back"), self.show_disks)
+        self.box.show_all()
+
+    def show_folders(self, home, folders, marks):
+        self.clear(_("Files of {}").format(os.path.basename(home)), _("Counting the files…"))
+        self.later(lambda: [(t, paths, size(paths), target(x, f)) for t, paths, x, f in folders], lambda sizes: self.show_choices(home, sizes, marks))
+
+    def show_choices(self, home, sizes, marks):
+        self.clear(_("Files of {}").format(os.path.basename(home)), _("They are copied to a folder “Windows” in each place. Files that are already there stay as they are."))
+        choices = []
+        for title, paths, (amount, count), goal in sizes:
+            c = Gtk.CheckButton(label=f"{_(title)}: " + _("{} files, {}").format(count, human(amount)), active=count > 0, sensitive=count > 0)
+            choices.append((c, (_(title), paths, amount, goal)))
+            self.box.add(c)
+        links = []
+        for name, path in marks.items():
+            c = Gtk.CheckButton(label=_("Bookmarks of {}").format(name), active=True)
+            links.append((c, (name, path)))
+            self.box.add(c)
+        self.box.add(label(_("Passwords in browsers and programs of Windows cannot be copied."), "nex-dim"))
+        room = label("")
+        self.box.add(room)
+        start = self.button(_("Copy"), lambda: self.start([j for c, j in choices if c.get_active()], [m for c, m in links if c.get_active()]), "suggested-action")
+        free = shutil.disk_usage(os.path.expanduser("~")).free
+
+        def check(*_a):
+            need = sum(j[2] for c, j in choices if c.get_active())
+            enough = need + SPARE < free
+            room.set_text((_("{} of {} free space") if enough else _("Not enough room: {} needed, {} free. Choose less.")).format(human(need), human(free)))
+            start.set_sensitive(enough and any(c.get_active() for c, _j in choices + links))
+        for c, _j in choices + links:
+            c.connect("toggled", check)
+        check()
+        GLib.idle_add(start.grab_focus)  # Enter copies everything that is ticked
+        self.button(_("Back"), self.show_disks)
+        self.box.show_all()
+
+    def start(self, jobs, marks):
+        self.clear(_("Copying…"), _("You can go on working."))
+        bar = Gtk.ProgressBar(show_text=True)
+        self.box.add(bar)
+
+        def tell(part, text):
+            GLib.idle_add(lambda: (bar.set_fraction(part), bar.set_text(f"{text}  {part:.0%}")) and False)
+        self.copy = Copy(jobs, marks, tell)
+        self.button(_("Stop"), self.copy.cancel)
+        self.box.show_all()
+        self.copy.start()
+        GLib.timeout_add(400, self.wait)
+
+    def wait(self):
+        if self.copy.is_alive():
+            return True
+        c = self.copy
+        self.clear(_("Stopped") if c.stop else _("Done"))
+        if c.stop:
+            self.box.add(label(_("What was copied so far is kept. Copy again to continue.")))
+        elif c.problems:
+            self.box.add(label(_("Not everything was copied ({} problems). Files that are only in OneDrive must be downloaded in Windows first.").format(len(c.problems)), "nex-warn"))
+            text = Gtk.Expander(label=_("Details"))
+            text.add(label("\n".join(c.problems[:200]), "nex-dim", selectable=True))
+            self.box.add(text)
+        else:
+            self.box.add(label(_("Everything was copied."), "nex-ok"))
+        if c.links:
+            self.box.add(label(_("Bookmarks: open Firefox, press Ctrl+Shift+O, choose Import and Backup, then Import Bookmarks from HTML, and take the file from Documents, folder Windows.")))
+        self.button(_("Open the folder"), lambda: subprocess.Popen(["xdg-open", os.path.dirname(target("DOCUMENTS", "Documents"))], start_new_session=True))
+        self.button(_("Copy more"), self.show_disks)
+        self.box.show_all()
+        return False
+
+
+def main():
+    if os.geteuid() == 0:
+        sys.exit("nex-move must not run as root")
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    GLib.set_prgname("nex-move")
+    app = Gtk.Application(application_id="id.nexos.Move")
+    app.connect("startup", lambda _a: (nexui.style(CSS), nexui.use_language(nexui.settings("get", "language")[1])))
+    app.connect("activate", lambda a: (a.get_active_window() or Window(a)).present())
+    return app.run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

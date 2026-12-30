@@ -6,6 +6,9 @@ flatpak
 packagekit
 appstream
 timeshift
+# Backup of personal files, and reading Windows' disk
+deja-dup
+ntfs-3g
 # Indonesian; most programs bring their own translations
 firefox-esr-l10n-id
 nex-welcome

@@ -9,3 +9,6 @@ apps/taskbar/nex-taskbar /usr/bin/nex-taskbar 755
 apps/taskbar/nex-taskbar.desktop /usr/share/applications/nex-taskbar.desktop
 apps/control/nex-control /usr/bin/nex-control 755
 apps/control/nex-control.desktop /usr/share/applications/nex-control.desktop
+apps/move/nex-move /usr/bin/nex-move 755
+apps/move/nex-move.desktop /usr/share/applications/nex-move.desktop
+configs/system/60_nex-backup.gschema.override /usr/share/glib-2.0/schemas/60_nex-backup.gschema.override
