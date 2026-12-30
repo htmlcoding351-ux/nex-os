@@ -1,4 +1,12 @@
 desktops/xfce/xdg/xfce4 /etc/xdg/nex-xfce/xfce4
+desktops/xfce/xdg/Thunar /etc/xdg/nex-xfce/Thunar
+apps/tools/night-light /usr/lib/nex/night-light 755
+apps/tools/nex-night-light.desktop /etc/xdg/autostart/nex-night-light.desktop
+apps/tools/clipboard /usr/lib/nex/clipboard 755
+apps/tools/nex-clipboard.desktop /etc/xdg/autostart/nex-clipboard.desktop
+apps/tools/nex-copytext /usr/bin/nex-copytext 755
+apps/tools/nex-copytext.desktop /usr/share/applications/nex-copytext.desktop
+apps/tools/nex-files /usr/bin/nex-files 755
 branding/qt/qt5ct.conf /etc/xdg/nex-xfce/qt5ct/qt5ct.conf
 branding/qt/qt6ct.conf /etc/xdg/nex-xfce/qt6ct/qt6ct.conf
 desktops/xfce/55nex-xfce /etc/X11/Xsession.d/55nex-xfce

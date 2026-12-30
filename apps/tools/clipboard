@@ -1,0 +1,7 @@
+#!/bin/sh
+# Clipboard history (Super+V). It is kept only until logout, because people also
+# copy passwords; NEX Control Center > Clipboard history can change that.
+q() { xfconf-query -c xfce4-panel -p "/plugins/clipman/settings/$1" >/dev/null 2>&1 || xfconf-query -c xfce4-panel -p "/plugins/clipman/settings/$1" -n -t "$2" -s "$3"; }
+q save-on-quit bool false
+q max-texts-in-history uint 25
+exec xfce4-clipman

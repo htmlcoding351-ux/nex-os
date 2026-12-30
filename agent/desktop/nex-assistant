@@ -3,213 +3,521 @@
 
 This is only a front end for `nex-agent`, which holds every safety rule. The
 window never runs a suggested command itself: "Review and run" opens a terminal
-where nex-agent shows the command again and asks for approval.
+where nex-agent shows the command again and asks for approval. What a command
+printed goes back to the assistant only when the user presses the button for it.
 """
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import threading
+import time
+import uuid
 
 sys.path.insert(0, "/usr/lib/nex/python")
+import nexmd  # noqa: E402
 import nexui  # noqa: E402
-from nexui import GLib, Gtk, _, label, open_terminal  # noqa: E402
+from nexui import Gdk, GLib, Gtk, _, label, open_terminal  # noqa: E402
 from gi.repository import Gio  # noqa: E402
 
 AGENT = "/usr/bin/nex-agent"
 CSS = b"""
-.nex-user { background: #0C3D47; border-radius: 12px; padding: 10px 14px; }
-.nex-bot { background: #1A2430; border-radius: 12px; padding: 10px 14px; }
-.nex-error { background: #3A1722; border-radius: 12px; padding: 10px 14px; }
-.nex-code { background: #0B0F14; border: 1px solid #263241; border-radius: 8px; padding: 8px 10px; font-family: "JetBrains Mono", monospace; }
-.nex-dim { color: #93A0AF; font-size: 90%; }
+.nex-user { background: alpha(#00B8CC, .22); border-radius: 14px 14px 4px 14px; padding: 10px 14px; }
+.nex-bot { background: alpha(currentColor, .07); border-radius: 14px 14px 14px 4px; padding: 10px 14px; }
+.nex-error { background: alpha(#FF5C7A, .18); border-radius: 14px; padding: 10px 14px; }
+.nex-code { background: alpha(currentColor, .06); border: 1px solid alpha(currentColor, .16); border-radius: 8px; padding: 8px 10px; }
+.nex-code > label, .nex-mono { font-family: "JetBrains Mono", monospace; }
+.nex-quote { border-left: 3px solid #00B8CC; padding-left: 10px; }
+.nex-dim { opacity: .7; font-size: 90%; }
+.nex-input { min-height: 20px; border: 1px solid alpha(currentColor, .22); border-radius: 12px; padding: 7px 10px; }
+.nex-input, .nex-input textview, .nex-input text { background-color: transparent; }
+.nex-title { font-size: 130%; font-weight: 700; }
 """
+
+
+def runtime(name):
+    """A private file name that disappears when the user logs out."""
+    folder = os.path.join(GLib.get_user_runtime_dir(), "nex-assistant", uuid.uuid4().hex)
+    os.makedirs(folder, 0o700)
+    return os.path.join(folder, name)
+
+
+def when(seconds):
+    then = time.localtime(seconds or 0)
+    return time.strftime("%H:%M" if then[:3] == time.localtime()[:3] else "%d/%m/%Y %H:%M", then)
 
 
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="NEX Assistant", icon_name="nex-assistant")
-        self.proc, self.session, self.files, self.stopped = None, None, [], False
-        self.set_default_size(440, min(680, nexui.free_height(self)))
+        self.proc, self.session, self.files, self.stopped, self.offered, self.follow, self.last = None, None, [], False, None, True, None
+        self.set_default_size(460, min(700, nexui.free_height(self)))
 
-        bar = Gtk.HeaderBar(show_close_button=True, title="NEX Assistant", subtitle=_("Powered by Hermes Agent"))
-        self.set_titlebar(bar)
-        new = Gtk.Button.new_from_icon_name("document-new-symbolic", Gtk.IconSize.BUTTON)
-        new.set_tooltip_text(_("New conversation"))
-        new.connect("clicked", self.on_new)
-        bar.pack_start(new)
-        self.menu = Gio.Menu()
-        for text, action in ((_("Dock to the right"), "win.dock"), (_("Choose provider and model"), "win.setup"),
-                             (_("Earlier conversations"), "win.history"), (_("Approved commands"), "win.audit")):
-            self.menu.append(text, action)
-        for name, fn in (("dock", self.on_dock), ("setup", lambda *_: self.choose_model()),
-                         ("history", lambda *_: open_terminal(AGENT, "history")), ("audit", lambda *_: open_terminal(AGENT, "audit"))):
+        self.bar = Gtk.HeaderBar(show_close_button=True, title="NEX Assistant", subtitle="Hermes Agent")
+        self.set_titlebar(self.bar)
+        self.back = self.button("go-previous-symbolic", _("Back"), lambda *_a: self.show_page("chat"))
+        self.back.set_no_show_all(True)
+        self.bar.pack_start(self.back)
+        self.bar.pack_start(self.button("document-new-symbolic", _("New conversation"), self.on_new))
+        self.bar.pack_start(self.button("document-open-recent-symbolic", _("Earlier conversations"), lambda *_a: self.show_history()))
+        menu = Gio.Menu()
+        for text, name, fn in ((_("Dock to the right"), "dock", self.on_dock), (_("Choose AI model"), "setup", lambda *_a: self.choose_model()),
+                               (_("Attach a health check of this computer"), "health", lambda *_a: self.attach_health()),
+                               (_("Approved commands"), "audit", lambda *_a: self.show_audit())):
+            menu.append(text, f"win.{name}")
             a = Gio.SimpleAction.new(name, None)
             a.connect("activate", fn)
             self.add_action(a)
-        more = Gtk.MenuButton(menu_model=self.menu, tooltip_text=_("Menu"))
+        more = Gtk.MenuButton(menu_model=menu, tooltip_text=_("Menu"))
         more.add(Gtk.Image.new_from_icon_name("open-menu-symbolic", Gtk.IconSize.BUTTON))
-        bar.pack_end(more)
+        self.bar.pack_end(more)
 
         self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
         self.scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         self.scroll.add(self.list)
-        self.list.connect("size-allocate", lambda *_: self.to_end())
+        place = self.scroll.get_vadjustment()
+        # Follow the answer, but not when the user went up to read.
+        place.connect("value-changed", lambda a: setattr(self, "follow", a.get_value() > a.get_upper() - a.get_page_size() - 40))
+        place.connect("changed", lambda a: self.follow and a.set_value(a.get_upper()))
 
         self.chips = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=2, margin_start=12, margin_end=12)
-        self.entry = Gtk.Entry(hexpand=True, placeholder_text=_("Ask about code, Git or Linux"), max_length=20000)
-        self.entry.connect("activate", self.on_send)
-        attach = Gtk.Button.new_from_icon_name("mail-attachment-symbolic", Gtk.IconSize.BUTTON)
-        attach.set_tooltip_text(_("Attach a text file. Only files you choose are sent"))
-        attach.connect("clicked", self.on_attach)
-        self.send = Gtk.Button(label=_("Send"))
+        self.entry = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
+        self.entry.get_accessible().set_name(_("Your question"))
+        self.entry.connect("key-press-event", self.on_key)
+        self.hint = Gtk.Label(label=_("Ask anything"), xalign=0, valign=Gtk.Align.START)
+        self.hint.get_style_context().add_class("nex-dim")
+        self.text = self.entry.get_buffer()
+        self.text.connect("changed", lambda b: self.hint.set_visible(not b.get_char_count()))
+        field = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=150)
+        field.add(self.entry)
+        over = Gtk.Overlay()
+        over.add(field)
+        over.add_overlay(self.hint)
+        over.set_overlay_pass_through(self.hint, True)
+        entry = Gtk.Box(hexpand=True)  # an overlay does not draw a border
+        entry.get_style_context().add_class("nex-input")
+        entry.pack_start(over, True, True, 0)
+        attach = self.button("mail-attachment-symbolic", _("Attach a text file, PDF or office document. Only files you choose are sent"), self.on_attach)
+        self.send = self.button("go-up-symbolic", _("Send (Enter). Shift+Enter starts a new line"), self.on_send)
         self.send.get_style_context().add_class("suggested-action")
-        self.send.connect("clicked", self.on_send)
         self.stop = Gtk.Button(label=_("Stop"), no_show_all=True)
         self.stop.get_style_context().add_class("destructive-action")
         self.stop.connect("clicked", self.on_stop)
         row = Gtk.Box(spacing=6, margin=12, margin_top=6)
-        for w in (attach, self.entry, self.send, self.stop):
+        for w in (attach, entry, self.send, self.stop):
+            w.set_valign(Gtk.Align.END)
             row.add(w)
 
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         for w in (self.scroll, self.chips, row):
             page.add(w)
-        self.add(page)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.stack.add_named(page, "chat")
+        self.rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+        other = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        other.add(self.rows)
+        self.stack.add_named(other, "other")
+        self.add(self.stack)
+
+        self.drag_dest_set(Gtk.DestDefaults.ALL, [], Gdk.DragAction.COPY)
+        self.drag_dest_add_uri_targets()
+        self.connect("drag-data-received", lambda _w, _c, _x, _y, data, _i, _t: [
+            self.attach(f.get_path()) for f in map(Gio.File.new_for_uri, data.get_uris() or []) if f.get_path()])
         self.connect("destroy", self.on_stop)
+        self.connect("notify::is-active", lambda *_a: self.is_active() and self.refresh())
         self.entry.grab_focus()  # before the labels exist, or GTK focuses and selects the first one
         self.welcome()
         self.show_all()
+        self.refresh()
 
-    def welcome(self):
-        self.add_message(_("How can I help? I can explain errors, write scripts and guide you through Linux and Git.") + "\n\n" +
-                         _("I cannot run commands or open files myself. You choose what to attach and approve every command."), "nex-bot")
-        if not self.installed():
-            self.offer(_("Hermes Agent is missing. It can be downloaded from pypi.org."), _("Install Hermes Agent"), lambda *_a: open_terminal(AGENT, "install"))
-        elif not nexui.assistant_has_model():
-            self.offer(_("One step left: choose the AI model that answers. Sign in to a provider, enter an API key, "
-                         "or use a model on your own computer."), _("Choose AI model"), lambda *_a: self.choose_model())
-
-    def offer(self, text, button, action):
-        box = self.add_message(text, "nex-bot")
-        b = Gtk.Button(label=button, halign=Gtk.Align.START)
+    @staticmethod
+    def button(icon, text, action):
+        b = Gtk.Button.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
+        b.set_tooltip_text(text)
+        b.get_accessible().set_name(text)
         b.connect("clicked", action)
-        box.add(b)
-        box.show_all()
+        return b
+
+    def ask_agent(self, args, then):
+        """Run nex-agent without blocking the window; then(output) gets JSON, or None."""
+        def work():
+            try:
+                out = subprocess.run([AGENT, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=60).stdout
+                data = json.loads(out)
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                data = None
+            GLib.idle_add(lambda: self.get_realized() and then(data) and False)
+        threading.Thread(target=work, daemon=True).start()
+
+    # --- the model that answers -------------------------------------------------
+
+    def refresh(self):
+        self.ask_agent(["status", "--json"], self.on_status)
+
+    def on_status(self, s):
+        if not s:
+            return
+        self.bar.set_subtitle(f"{s['model'].rsplit('/', 1)[-1]} · {_('on this computer') if s['local'] else s['provider']}" if s["model"] else _("No AI model yet"))
+        need = "install" if not s["installed"] else "model" if not s["model"] else None
+        if self.offered and self.offered[0] != need:
+            self.offered[1].destroy()
+            self.offered = None
+        if need and not self.offered:
+            box = self.bubble("nex-bot")
+            if need == "install":
+                box.add(label(_("Hermes Agent is missing. It can be downloaded from pypi.org.")))
+                self.actions(box, (_("Install Hermes Agent"), lambda *_a: open_terminal(AGENT, "install")))
+            else:
+                box.add(label(_("One step left: choose the AI model that answers. Sign in to a provider, enter an API key, "
+                                "or use a model on your own computer.")))
+                self.actions(box, (_("Choose AI model"), lambda *_a: self.choose_model()))
+            box.show_all()
+            self.offered = (need, box)
+            GLib.timeout_add_seconds(3, self.look_again, box)
+
+    def look_again(self, box):
+        """The model is chosen in another window."""
+        if not self.offered or self.offered[1] is not box or not self.get_realized():
+            return False
+        self.refresh()
+        return True
 
     @staticmethod
     def choose_model():
         subprocess.Popen(["/usr/bin/nex-ai-model"], start_new_session=True)
 
-    @staticmethod
-    def installed():
-        data = GLib.get_user_data_dir()
-        return any(os.path.isfile(p) for p in (f"{data}/nex/hermes/bin/hermes", "/usr/lib/nex/hermes/bin/hermes", os.path.expanduser("~/.local/bin/hermes"))) or bool(
-            GLib.find_program_in_path("hermes"))
+    # --- messages ---------------------------------------------------------------
 
-    def to_end(self):
-        a = self.scroll.get_vadjustment()
-        a.set_value(a.get_upper() - a.get_page_size())
-
-    def add_message(self, text, style, commands=()):
+    def bubble(self, style):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         box.get_style_context().add_class(style)
         box.set_margin_start(48 if style == "nex-user" else 0)
-        box.add(label(text, selectable=True))
-        for c in commands:
-            box.add(label(c, "nex-code", selectable=True))
-            b = Gtk.Button(label=_("Review and run"), halign=Gtk.Align.START)
-            b.connect("clicked", lambda _w, c=c: open_terminal(AGENT, "execute", "--", c))
-            box.add(b)
         self.list.add(box)
+        return box
+
+    @staticmethod
+    def actions(box, *buttons):
+        row = Gtk.Box(spacing=6)
+        for text, action in buttons:
+            b = Gtk.Button(label=text)
+            b.connect("clicked", action)
+            row.add(b)
+        box.add(row)
+        row.show_all()
+        return row
+
+    def answer(self):
+        """An empty answer; set_markdown() fills it."""
+        box, view = self.bubble("nex-bot"), nexmd.view(self.on_run)
+        box.add(view)
+        box.show_all()
+        return view
+
+    def add_copy(self, view, text):
+        b = self.button("edit-copy-symbolic", _("Copy the whole answer"), lambda *_a: Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1))
+        b.set_relief(Gtk.ReliefStyle.NONE)
+        b.set_halign(Gtk.Align.END)
+        view.get_parent().add(b)
+        b.show()
+
+    def say(self, text, style):
+        box = self.bubble(style)
+        box.add(label(text, selectable=True))
         box.show_all()
         return box
 
-    def on_new(self, *_):
+    def welcome(self):
+        box = self.bubble("nex-bot")
+        box.add(label(_("How can I help?"), "nex-title"))
+        box.add(label(_("For school, work, daily life and code. Attach a PDF, a Word or an Excel file if you want.")))
+        box.add(label(_("I cannot run commands or open files myself. You choose what to attach and approve every command."), "nex-dim"))
+        for text, action in ((_("Explain a lesson simply"), lambda *_a: self.write(_("Explain this simply, with an example: "))),
+                             (_("Write a letter or an e-mail"), lambda *_a: self.write(_("Write a polite letter about: "))),
+                             (_("Summarize a document"), lambda *_a: self.on_attach() and self.write(_("Summarize this document in a few points."))),
+                             (_("My computer is slow"), lambda *_a: (self.attach_health(), self.write(_("My computer feels slow. What can I do?"))))):
+            b = Gtk.Button(label=text, halign=Gtk.Align.START)
+            b.connect("clicked", action)
+            box.add(b)
+        box.show_all()
+
+    def write(self, text):
+        self.text.set_text(text)
+        self.entry.grab_focus()
+
+    # --- header and pages -------------------------------------------------------
+
+    def show_page(self, name):
+        self.stack.set_visible_child_name(name)
+        self.back.set_visible(name != "chat")
+        if name == "chat":
+            self.entry.grab_focus()
+
+    def clear(self):
         self.on_stop()
-        self.session = None
+        self.session, self.offered, self.follow = None, None, True
         for w in self.list.get_children():
             w.destroy()
-        self.welcome()
 
-    def on_dock(self, *_):
+    def on_new(self, *_a):
+        self.clear()
+        self.welcome()
+        self.show_page("chat")
+        self.refresh()
+
+    def fill(self, title, rows, empty):
+        for w in self.rows.get_children():
+            w.destroy()
+        self.rows.add(label(title, "nex-title"))
+        for w in rows or [label(empty, "nex-dim")]:
+            self.rows.add(w)
+        self.rows.show_all()
+        self.show_page("other")
+
+    def show_history(self):
+        def got(data):
+            rows = []
+            for s in (data or {}).get("history", []):
+                row = Gtk.Box(spacing=6)
+                b = Gtk.Button(hexpand=True)
+                text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+                title = Gtk.Label(label=s["title"], xalign=0, ellipsize=3)
+                text.add(title)
+                text.add(label(when(s["time"]), "nex-dim"))
+                b.add(text)
+                b.connect("clicked", lambda _w, i=s["id"]: self.ask_agent(["show", "--json", i], lambda d: self.open_session(i, d)))
+                row.add(b)
+                row.add(self.button("user-trash-symbolic", _("Delete this conversation"), lambda _w, i=s["id"], r=row: self.forget(i, r)))
+                rows.append(row)
+            self.fill(_("Earlier conversations"), rows, _("No earlier conversations."))
+        self.fill(_("Earlier conversations"), [], _("Loading…"))
+        self.ask_agent(["history", "--json"], got)
+
+    def forget(self, session, row):
+        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE,
+                              text=_("Delete this conversation?"), secondary_text=_("It is removed from this computer and cannot be brought back."))
+        d.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Delete"), Gtk.ResponseType.ACCEPT)
+        yes = d.run() == Gtk.ResponseType.ACCEPT
+        d.destroy()
+        if yes and subprocess.run([AGENT, "forget", session], capture_output=True, timeout=60).returncode == 0:
+            row.destroy()
+            if session == self.session:
+                self.clear()
+                self.welcome()
+
+    def open_session(self, session, data):
+        if not data or not data.get("messages"):
+            return
+        self.clear()
+        self.session = session
+        for m in data["messages"]:
+            if m["role"] == "user":
+                self.say(m["text"], "nex-user")
+            else:
+                view = self.answer()
+                view.set_markdown(m["text"])
+                self.add_copy(view, m["text"])
+        self.show_page("chat")
+        self.refresh()
+
+    def show_audit(self):
+        words = {"approved": _("approved"), "declined": _("declined"), "finished": _("finished")}
+        rows = []
+        out = subprocess.run([AGENT, "audit"], capture_output=True, text=True, errors="replace", timeout=30).stdout
+        for line in reversed(out.splitlines()[-200:]):
+            try:
+                r = json.loads(line)
+                box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                box.get_style_context().add_class("nex-code")
+                box.add(label(r["command"], "nex-mono", selectable=True))
+                code = r.get("exit_code")
+                box.add(label(f"{when(r['time'])} · {words.get(r['decision'], r['decision'])}" + (f" · {_('exit code')} {code}" if code else ""), "nex-dim"))
+                rows.append(box)
+            except (ValueError, KeyError, TypeError):
+                continue
+        self.fill(_("Approved commands"), rows, _("No commands have been reviewed yet."))
+
+    def on_dock(self, *_a):
         mon = self.get_display().get_monitor_at_window(self.get_window())
         area = mon.get_workarea()
         self.unmaximize()
         self.resize(400, area.height - 40)
         self.move(area.x + area.width - 400, area.y)
 
-    def on_attach(self, *_):
-        d = Gtk.FileChooserNative.new(_("Attach a text file"), self, Gtk.FileChooserAction.OPEN, _("Attach"), _("Cancel"))
-        if d.run() == Gtk.ResponseType.ACCEPT and d.get_filename() and d.get_filename() not in self.files:
-            path = d.get_filename()
-            self.files.append(path)
-            b = Gtk.Button(label=f"{os.path.basename(path)[:28]}  ✕", tooltip_text=f"{_('Remove')} {path}")
-            b.connect("clicked", lambda w: (self.files.remove(path), w.get_parent().destroy()))
-            self.chips.add(b)
-            self.chips.show_all()
+    # --- attachments ------------------------------------------------------------
+
+    def attach(self, path):
+        if not path or path in self.files or not os.path.isfile(path):
+            return
+        self.files.append(path)
+        b = Gtk.Button(label=f"{os.path.basename(path)[:28]}  ✕", tooltip_text=f"{_('Remove')} {path}")
+        b.connect("clicked", lambda w: (self.files.remove(path), w.get_parent().destroy()))
+        self.chips.add(b)
+        self.chips.show_all()
+        self.show_page("chat")
+
+    def on_attach(self, *_a):
+        d = Gtk.FileChooserNative.new(_("Attach files"), self, Gtk.FileChooserAction.OPEN, _("Attach"), _("Cancel"))
+        d.set_select_multiple(True)
+        chosen = d.get_filenames() if d.run() == Gtk.ResponseType.ACCEPT else []
         d.destroy()
+        for path in chosen:
+            self.attach(path)
+        return bool(chosen)
+
+    def attach_health(self):
+        """The report of nex-doctor. It becomes an attachment, so the user sees it and can remove it."""
+        path = runtime("health-check.txt")
+
+        def work():
+            try:
+                out = subprocess.run(["/usr/bin/nex-doctor", "--offline"], capture_output=True, text=True, errors="replace", timeout=90).stdout
+                top = subprocess.run(["ps", "-eo", "pcpu,pmem,comm", "--sort=-pcpu"], capture_output=True, text=True, errors="replace", timeout=20).stdout
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(out + "\n" + "\n".join(top.splitlines()[:12]) + "\n")
+            except (OSError, subprocess.TimeoutExpired):
+                return
+            GLib.idle_add(lambda: self.get_realized() and self.attach(path) and False)
+        threading.Thread(target=work, daemon=True).start()
+
+    # --- questions and answers --------------------------------------------------
+
+    def on_key(self, _w, e):
+        if e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not e.state & Gdk.ModifierType.SHIFT_MASK:
+            self.on_send()
+            return True
+        return False
 
     def busy(self, on):
-        self.entry.set_sensitive(not on)
         self.send.set_visible(not on)
         self.stop.set_visible(on)
         if not on:
             self.entry.grab_focus()
 
-    def on_send(self, *_):
-        text = self.entry.get_text().strip()
-        if not text or self.proc:
+    def on_send(self, *_a):
+        text = self.text.get_text(*self.text.get_bounds(), False).strip()
+        if self.proc or not (text or self.files):
             return
-        argv = [AGENT, "ask", "--json"]
-        for f in self.files:
-            argv.append(f"--file={f}")
-        if self.session:
-            argv.append(f"--session={self.session}")
-        names = ", ".join(os.path.basename(f) for f in self.files)
-        self.add_message(text + (f"\n\n{_('Attached:')} {names}" if names else ""), "nex-user")
-        self.entry.set_text("")
+        files = list(self.files)
+        self.text.set_text("")
         self.files.clear()
         for c in self.chips.get_children():
             c.destroy()
-        self.stopped = False
+        self.question(text or _("Summarize this document in a few points."), files)
+
+    def question(self, text, files):
+        names = ", ".join(os.path.basename(f) for f in files)
+        self.say(text + (f"\n📎 {names}" if names else ""), "nex-user")
+        self.request(text, files)
+
+    def request(self, text, files, sure=False):
+        if self.proc:
+            return
+        argv = [AGENT, "ask", "--json", "--stream", *(f"--file={f}" for f in files)]
+        if self.session:
+            argv.append(f"--session={self.session}")
+        if sure:
+            argv.append("--allow-sensitive")
+        self.last, self.stopped, self.follow = (text, files), False, True
+        self.view, self.sofar, self.drawn = None, "", 0
         self.busy(True)
-        self.waiting = label(_("Thinking…"), "nex-dim")
+        self.waiting = Gtk.Box(spacing=8)
+        self.waiting.add(Gtk.Spinner(active=True))
+        said, began = label(_("Thinking…"), "nex-dim"), time.monotonic()
+        self.waiting.add(said)
         self.list.add(self.waiting)
-        self.waiting.show()
+        self.waiting.show_all()
+        waiting = self.waiting
+
+        def tick():
+            if waiting is not self.waiting:
+                return False
+            said.set_text(f"{_('Thinking…')} {int(time.monotonic() - began)} s")
+            return True
+        GLib.timeout_add_seconds(1, tick)
+        # Texts of nex-agent in the language of this window.
+        env = os.environ | ({"LANGUAGE": self.get_application().language} if self.get_application().language != "system" else {})
         try:
             # Own process group, so Stop also ends Hermes and anything it started.
-            self.proc = subprocess.Popen(argv + ["--", text], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                         stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
+            self.proc = subprocess.Popen([*argv, "--", "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                         text=True, encoding="utf-8", errors="replace", start_new_session=True, env=env)
         except OSError as e:
-            self.finish("", str(e), 1)
+            self.finish(None, {"error": str(e)})
             return
-        threading.Thread(target=self.wait, args=(self.proc,), daemon=True).start()
+        threading.Thread(target=self.listen, args=(self.proc, text), daemon=True).start()
 
-    def wait(self, proc):
-        out, err = proc.communicate()
-        GLib.idle_add(self.finish, out, err, proc.returncode)
-
-    def finish(self, out, err, code):
-        self.proc = None
-        if not self.get_realized():
-            return
-        self.waiting.destroy()
-        self.busy(False)
-        if self.stopped:
-            self.add_message(_("Stopped."), "nex-bot")
-        elif code:
-            self.add_message(err.strip() or _("The assistant did not answer."), "nex-error")
-        else:
+    def listen(self, proc, text):
+        try:
+            proc.stdin.write(text)
+            proc.stdin.close()
+        except OSError:
+            pass  # it ended early and says why on the other pipe
+        last = {}
+        for line in proc.stdout:
             try:
-                d = json.loads(out)
-                self.session = d.get("session") or self.session
-                self.add_message(d["answer"], "nex-bot", d.get("commands", []))
-            except (ValueError, KeyError):
-                self.add_message(_("The answer could not be read."), "nex-error")
+                last = json.loads(line)
+            except ValueError:
+                continue
+            if "delta" in last:
+                GLib.idle_add(self.on_delta, proc, last["delta"])
+        proc.wait()
+        GLib.idle_add(self.finish, proc, last)
 
-    def on_stop(self, *_):
+    def on_delta(self, proc, text):
+        if proc is not self.proc or not self.get_realized():
+            return
+        self.sofar += text
+        if not self.view:
+            self.done_waiting()
+            self.view = self.answer()
+        if time.monotonic() - self.drawn > .06:  # long answers come in many small pieces
+            self.view.set_markdown(self.sofar)
+            self.drawn = time.monotonic()
+
+    def done_waiting(self):
+        if self.waiting:
+            self.waiting.destroy()
+            self.waiting = None
+
+    def finish(self, proc, d):
+        if proc is not self.proc or not self.get_realized():
+            return
+        self.proc = None
+        self.done_waiting()
+        self.busy(False)
+        text, files = self.last
+        again = (_("Try again"), lambda *_a: self.retry(text, files))
+        if "answer" in d:
+            self.session = d.get("session") or self.session
+            view = self.view or self.answer()
+            view.set_markdown(d["answer"])
+            self.add_copy(view, d["answer"])
+            return
+        if self.view:
+            self.view.set_markdown(self.sofar)
+        if self.stopped:
+            box = self.say(_("Stopped."), "nex-bot")
+            self.actions(box, again)
+            return
+        box = self.say(d.get("error") or _("The assistant did not answer."), "nex-error")
+        if d.get("detail"):
+            box.add(label(d["detail"][:400], "nex-dim", selectable=True))
+        kind = d.get("kind")
+        buttons = [again]
+        if kind in ("key", "balance", "model", "setup"):
+            buttons.append((_("Choose AI model"), lambda *_a: self.choose_model()))
+        if kind == "private":
+            buttons = [(_("Send anyway"), lambda *_a: self.retry(text, files, True))]
+        box.show_all()
+        self.actions(box, *buttons)
+
+    def retry(self, text, files, sure=False):
+        if not self.proc:
+            self.list.get_children()[-1].destroy()  # the message with this button
+            self.request(text, files, sure)
+
+    def on_stop(self, *_a):
         if self.proc:
             self.stopped = True
             try:
@@ -217,18 +525,73 @@ class Window(Gtk.ApplicationWindow):
             except ProcessLookupError:
                 pass
 
+    # --- commands ---------------------------------------------------------------
+
+    def on_run(self, command, box):
+        """nex-agent shows the command in a terminal and asks. It writes what happened to a private file."""
+        path = runtime("result.json")
+        open_terminal(AGENT, "execute", f"--result={path}", "--", command)
+        alive = [True]
+        box.connect("destroy", lambda *_a: alive.clear())
+
+        def look():
+            if not alive:
+                return False
+            try:
+                with open(path, encoding="utf-8") as f:
+                    r = json.load(f)
+            except (OSError, ValueError):
+                return True
+            shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+            self.show_result(command, box, r)
+            return False
+        GLib.timeout_add(500, look)
+
+    def show_result(self, command, box, r):
+        code, output = r.get("exit_code"), r.get("output") or ""
+        if r["decision"] == "declined":
+            box.add(label(_("Not run."), "nex-dim"))
+            box.show_all()
+            return
+        box.add(label(_("Done.") if code == 0 else _("Stopped.") if code is None else f"{_('It failed, exit code')} {code}.", "nex-dim"))
+        if output:
+            more = Gtk.Expander(label=_("Output"))
+            scroll = Gtk.ScrolledWindow(propagate_natural_height=True, max_content_height=220)
+            text = Gtk.Label(label=output, xalign=0, selectable=True)
+            text.get_style_context().add_class("nex-mono")
+            scroll.add(text)
+            more.add(scroll)
+            box.add(more)
+
+        def share(*_a):
+            if self.proc:
+                return
+            path = runtime("output.txt")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(f"$ {command}\n{output}\n[exit code: {code}]\n")
+            self.question(_("This is the result of the command. What does it mean, and what is next?"), [path])
+        box.show_all()
+        self.actions(box, (_("Send the result to the assistant"), share))
+
 
 class App(Gtk.Application):
     def __init__(self):
-        super().__init__(application_id="id.nexos.Assistant")
+        super().__init__(application_id="id.nexos.Assistant", flags=Gio.ApplicationFlags.HANDLES_OPEN)
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
         nexui.style(CSS)
-        nexui.use_language(subprocess.run(["/usr/bin/nex-settings", "get", "language"], capture_output=True, text=True, timeout=30).stdout.strip() or "system")
+        self.language = subprocess.run(["/usr/bin/nex-settings", "get", "language"], capture_output=True, text=True, timeout=30).stdout.strip() or "system"
+        nexui.use_language(self.language)
 
     def do_activate(self):
         (self.get_active_window() or Window(self)).present()
+
+    def do_open(self, files, _count, _hint):
+        """Files from the file manager. They are attached, and sent only with a question."""
+        self.do_activate()
+        for f in files:
+            self.get_active_window().attach(f.get_path())
 
 
 if __name__ == "__main__":

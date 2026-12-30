@@ -1,0 +1,175 @@
+#!/usr/bin/python3 -I
+"""Small jobs for files, from the right-click menu of the file manager.
+
+Usage: nex-files pdf|merge|shrink FILE...
+The originals stay as they are; the result gets a new name beside them.
+"""
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+
+sys.path.insert(0, "/usr/lib/nex/python")
+from nexui import GLib, Gtk, _, label  # noqa: E402
+
+PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff")
+
+
+def free_name(folder, stem, ending):
+    """A name that does not exist yet."""
+    for n in range(1, 1000):
+        path = os.path.join(folder, f"{stem}{'' if n == 1 else f' ({n})'}{ending}")
+        if not os.path.lexists(path):
+            return path
+    raise OSError(_("There are too many files with this name."))
+
+
+def place(new, folder, stem, ending):
+    """Move a finished file to its place without ever replacing another one."""
+    path = free_name(folder, stem, ending)
+    with open(new, "rb") as src, open(path, "xb") as dst:
+        while part := src.read(1 << 20):
+            dst.write(part)
+    return path
+
+
+def tool(*argv):
+    r = subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=300)
+    if r.returncode:
+        raise OSError((r.stderr.strip() or f"{argv[0]}: {r.returncode}").splitlines()[-1])
+
+
+def load(path):
+    from gi.repository import GdkPixbuf
+    p = GdkPixbuf.Pixbuf.new_from_file(path)
+    return p.apply_embedded_orientation() or p
+
+
+def picture_page(path, out):
+    """One A4 page with the picture, so photos of homework print well."""
+    import cairo
+    from gi.repository import Gdk
+    pixels = load(path)
+    w, h = pixels.get_width(), pixels.get_height()
+    page = (841.89, 595.28) if w > h else (595.28, 841.89)
+    scale = min((page[0] - 48) / w, (page[1] - 48) / h)
+    # 200 dpi is enough for paper and keeps the file small.
+    k = min(1, scale * 200 / 72)
+    if k < 1:
+        from gi.repository import GdkPixbuf
+        pixels = pixels.scale_simple(max(1, int(w * k)), max(1, int(h * k)), GdkPixbuf.InterpType.HYPER)
+    surface = cairo.PDFSurface(out, *page)
+    c = cairo.Context(surface)
+    c.translate((page[0] - w * scale) / 2, (page[1] - h * scale) / 2)
+    c.scale(w * scale / pixels.get_width(), h * scale / pixels.get_height())
+    image = Gdk.cairo_surface_create_from_pixbuf(pixels, 1, None)
+    done, data = pixels.save_to_bufferv("jpeg", ["quality"], ["85"]) if not pixels.get_has_alpha() else (False, b"")
+    if done:
+        image.set_mime_data("image/jpeg", bytes(data))
+    c.set_source_surface(image, 0, 0)
+    c.paint()
+    surface.finish()
+
+
+def to_pdf(files, work, step):
+    made = []
+    for i, path in enumerate(files):
+        step(i, path)
+        folder, name = os.path.split(path)
+        stem, ending = os.path.splitext(name)
+        out = os.path.join(work, f"{i}")
+        os.mkdir(out)
+        if ending.lower() in PICTURES:
+            new = os.path.join(out, "page.pdf")
+            picture_page(path, new)
+        else:
+            tool("soffice", f"-env:UserInstallation=file://{work}/profile", "--headless", "--norestore", "--convert-to", "pdf", "--outdir", out, path)
+            new = os.path.join(out, stem + ".pdf")
+            if not os.path.isfile(new):
+                raise OSError(_("LibreOffice cannot read this file:") + " " + name)
+        made.append(place(new, folder, stem, ".pdf"))
+    return made
+
+
+def merge(files, work, step):
+    parts = []
+    for i, path in enumerate(files):
+        step(i, path)
+        if path.lower().endswith(PICTURES):
+            parts.append(os.path.join(work, f"{i}.pdf"))
+            picture_page(path, parts[-1])
+        else:
+            parts.append(path)
+    if len(parts) < 2:
+        raise OSError(_("Choose two or more PDF files or pictures."))
+    new = os.path.join(work, "all.pdf")
+    tool("pdfunite", *parts, new)
+    return [place(new, os.path.dirname(files[0]), _("Combined"), ".pdf")]
+
+
+def shrink(files, work, step):
+    from gi.repository import GdkPixbuf
+    made = []
+    for i, path in enumerate(files):
+        step(i, path)
+        p = load(path)
+        k = min(1, 1600 / max(p.get_width(), p.get_height()))
+        p = p.scale_simple(max(1, int(p.get_width() * k)), max(1, int(p.get_height() * k)), GdkPixbuf.InterpType.HYPER)
+        folder, name = os.path.split(path)
+        stem, new = os.path.splitext(name)[0], os.path.join(work, f"{i}")
+        ending = ".png" if p.get_has_alpha() else ".jpg"
+        p.savev(new, "png" if ending == ".png" else "jpeg", [] if ending == ".png" else ["quality"], [] if ending == ".png" else ["82"])
+        made.append(place(new, folder, f"{stem} {_('small')}", ending))
+    return made
+
+
+JOBS = {"pdf": to_pdf, "merge": merge, "shrink": shrink}
+
+
+def main():
+    if len(sys.argv) < 3 or sys.argv[1] not in JOBS:
+        sys.exit(__doc__)
+    files = [os.path.abspath(f) for f in sys.argv[2:]]
+    window = Gtk.Window(title=_("File tools"), icon_name="system-file-manager", border_width=16, window_position=Gtk.WindowPosition.CENTER)
+    window.set_default_size(420, -1)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    text, bar = label(_("Working…")), Gtk.ProgressBar()
+    row = Gtk.Box(spacing=6)
+    close = Gtk.Button(label=_("Close"))
+    close.connect("clicked", lambda *_a: window.destroy())
+    row.pack_end(close, False, False, 0)
+    for w in (text, bar, row):
+        box.add(w)
+    window.add(box)
+    window.connect("destroy", Gtk.main_quit)
+    window.show_all()
+
+    def step(i, path):
+        GLib.idle_add(lambda: (text.set_text(os.path.basename(path)), bar.set_fraction((i + .5) / len(files))) and False)
+
+    def done(made, error):
+        bar.set_fraction(0 if error else 1)
+        text.set_text(error or _("Done:") + "\n" + "\n".join(os.path.basename(m) for m in made[:8]) + ("\n…" if len(made) > 8 else ""))
+        if made:
+            b = Gtk.Button(label=_("Open"))
+            b.connect("clicked", lambda *_a: (subprocess.Popen(["xdg-open", made[0] if len(made) == 1 else os.path.dirname(made[0])], start_new_session=True), window.destroy()))
+            row.add(b)
+            b.show()
+            b.grab_focus()
+        return False
+
+    def work():
+        with tempfile.TemporaryDirectory(prefix="nex-files-") as folder:
+            try:
+                made, error = JOBS[sys.argv[1]](files, folder, step), ""
+            except (OSError, GLib.Error, subprocess.TimeoutExpired) as e:
+                made, error = [], getattr(e, "message", "") or str(e)
+        GLib.idle_add(done, made, error)
+    threading.Thread(target=work, daemon=True).start()
+    Gtk.main()
+
+
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+main()

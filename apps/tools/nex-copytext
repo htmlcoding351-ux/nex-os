@@ -1,0 +1,124 @@
+#!/usr/bin/python3 -I
+"""Copy text from a picture: choose an area of the screen, or open a picture.
+
+Tesseract reads the text on this computer; nothing is sent anywhere.
+"""
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexui  # noqa: E402
+from nexui import Gdk, GLib, Gtk, _, label  # noqa: E402
+
+CSS = b"""
+.nex-title { font-size: 130%; font-weight: 700; }
+.nex-dim { opacity: .7; }
+"""
+
+
+def picture(folder):
+    """Let the user draw a rectangle. None when they pressed Escape."""
+    path = os.path.join(folder, "area.png")
+    subprocess.run(["xfce4-screenshooter", "-r", "-s", path], timeout=300)
+    return path if os.path.isfile(path) else None
+
+
+def read_text(path, folder):
+    from gi.repository import GdkPixbuf
+    pixels = GdkPixbuf.Pixbuf.new_from_file(path)
+    w, h = pixels.get_width(), pixels.get_height()
+    # Letters on a screen are small for Tesseract, which was trained on 300 dpi scans.
+    factor = max(1, min(3, 4000 / max(w, h)))
+    big = os.path.join(folder, "big.png")
+    # Transparent parts become white.
+    pixels.composite_color_simple(int(w * factor), int(h * factor), GdkPixbuf.InterpType.BILINEAR, 255, 8, 0xFFFFFF, 0xFFFFFF).savev(big, "png", [], [])
+    have = subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True, timeout=30).stdout.split()
+    languages = "+".join(c for c in ("ind", "eng") if c in have) or "eng"
+    r = subprocess.run(["tesseract", big, "-", "-l", languages], capture_output=True, text=True, errors="replace", timeout=180, env={**os.environ, "OMP_THREAD_LIMIT": "2"})
+    if r.returncode:
+        raise OSError(r.stderr.strip() or "tesseract failed")
+    lines = [line.rstrip() for line in r.stdout.replace("\f", "").splitlines()]
+    return "\n".join(line for i, line in enumerate(lines) if line or (i and lines[i - 1])).strip()
+
+
+class Window(Gtk.Window):
+    def __init__(self):
+        super().__init__(title=_("Copy text from the screen"), icon_name="edit-copy", border_width=14, window_position=Gtk.WindowPosition.CENTER)
+        self.set_default_size(480, 340)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.add(box)
+        self.title = label(_("Reading the text…"), "nex-title")
+        self.note = label(_("This happens on your computer. Nothing is sent."), "nex-dim")
+        self.view = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, left_margin=8, right_margin=8, top_margin=8, bottom_margin=8)
+        scroll = Gtk.ScrolledWindow(vexpand=True, shadow_type=Gtk.ShadowType.IN)
+        scroll.add(self.view)
+        row = Gtk.Box(spacing=6)
+        self.buttons = []
+        for text, action in ((_("Copy again"), self.copy), (_("Ask NEX Assistant"), self.ask)):
+            b = Gtk.Button(label=text, sensitive=False)
+            b.connect("clicked", action)
+            row.add(b)
+            self.buttons.append(b)
+        close = Gtk.Button(label=_("Close"))
+        close.connect("clicked", lambda *_a: self.destroy())
+        row.pack_end(close, False, False, 0)
+        for w in (self.title, self.note, scroll, row):
+            box.add(w)
+        self.connect("destroy", Gtk.main_quit)
+        self.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and self.destroy())
+        self.show_all()
+
+    def text(self):
+        b = self.view.get_buffer()
+        return b.get_text(*b.get_bounds(), False)
+
+    def copy(self, *_a):
+        c = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        c.set_text(self.text(), -1)
+        c.store()  # stays after this window closes
+
+    def ask(self, *_a):
+        folder = tempfile.mkdtemp(prefix="nex-copytext-", dir=GLib.get_user_runtime_dir())
+        path = os.path.join(folder, "text-from-screen.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(self.text() + "\n")
+        subprocess.Popen(["/usr/bin/nex-assistant", path], start_new_session=True)
+        self.destroy()
+
+    def show_text(self, text, error=""):
+        if error or not text:
+            self.title.set_text(_("No text found"))
+            self.note.set_text(error or _("Choose a larger area with clear letters and try again."))
+            return
+        self.view.get_buffer().set_text(text)
+        self.title.set_text(_("Copied"))
+        self.note.set_text(_("Paste it with Ctrl+V. You can correct it here first and copy again."))
+        for b in self.buttons:
+            b.set_sensitive(True)
+        self.copy()
+
+
+def main():
+    nexui.style(CSS)
+    with tempfile.TemporaryDirectory(prefix="nex-copytext-", dir=GLib.get_user_runtime_dir()) as folder:
+        path = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else picture(folder)
+        if not path:
+            return
+        window = Window()
+
+        def work():
+            try:
+                found = (read_text(path, folder),)
+            except (OSError, GLib.Error, subprocess.TimeoutExpired) as e:
+                found = ("", str(e))
+            GLib.idle_add(lambda: window.get_realized() and window.show_text(*found) and False)
+        threading.Thread(target=work, daemon=True).start()
+        Gtk.main()
+
+
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+main()

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Copy text from the screen
+Name[id]=Salin teks dari layar
+Comment=Turn a picture, a scan or a video into text, on this computer
+Comment[id]=Ubah gambar, hasil scan, atau video jadi teks, di komputer ini
+Exec=nex-copytext
+Icon=edit-copy
+Categories=Utility;
+Keywords=ocr;text;scan;teks;gambar;salin;
+OnlyShowIn=XFCE;

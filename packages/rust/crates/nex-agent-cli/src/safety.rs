@@ -1,5 +1,7 @@
 //! Rules that decide what may leave this computer and what needs extra care.
+use crate::{document, hermes::Failure};
 use anyhow::{bail, Context, Result};
+use nex_common::i18n::tr;
 use std::{fs, io::Read, path::{Path, PathBuf}};
 
 /// Why a file looks private, if it does. `path` must already be canonical.
@@ -46,7 +48,14 @@ pub fn redact(text: &str) -> String {
     out
 }
 
+/// Refusals that the user may overrule after reading them.
+pub fn private(what: &str, why: &str) -> anyhow::Error {
+    let text = tr("Not sent: {} looks private. Send it only if you are sure.", "Tidak dikirim: {} tampaknya rahasia. Kirim hanya kalau kamu yakin.");
+    Failure::new("private", &text.replace("{}", what), &format!("{why}; --allow-sensitive")).into()
+}
+
 /// Read a file the user explicitly named. Private-looking files need `allow_sensitive`.
+/// Long documents are cut, and the text says so.
 pub fn read_selected(path: &Path, max: u64, allow_sensitive: bool) -> Result<(PathBuf, String)> {
     // Resolve links first, so that notes.txt -> ~/.ssh/id_ed25519 is caught.
     let real = fs::canonicalize(path).with_context(|| format!("cannot open {}", path.display()))?;
@@ -54,11 +63,23 @@ pub fn read_selected(path: &Path, max: u64, allow_sensitive: bool) -> Result<(Pa
     if !meta.is_file() {
         bail!("{} is not a regular file", path.display());
     }
+    if let (Some(why), false) = (sensitive_path(&real), allow_sensitive) {
+        return Err(private(&real.display().to_string(), why));
+    }
+    if let Some(kind) = document::kind(&real) {
+        let mut text = document::text(&real, &kind)?;
+        if contains_secret(&text) && !allow_sensitive {
+            return Err(private(&path.display().to_string(), "it contains something that looks like a key or token"));
+        }
+        if text.len() as u64 > max {
+            let end = (0..=max as usize).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
+            text.truncate(end);
+            text += "\n[NEX OS: the document is longer; only this first part was sent. Tell the user so.]\n";
+        }
+        return Ok((real, text));
+    }
     if meta.len() > max {
         bail!("{} is larger than {} KiB (assistant.max_file_kib)", path.display(), max / 1024);
-    }
-    if let (Some(why), false) = (sensitive_path(&real), allow_sensitive) {
-        bail!("refusing to send {}: {why}. Use --allow-sensitive if you are sure", real.display());
     }
     let mut text = String::new();
     fs::File::open(&real)?.take(max + 1).read_to_string(&mut text).with_context(|| format!("{} is not UTF-8 text", path.display()))?;
@@ -66,7 +87,7 @@ pub fn read_selected(path: &Path, max: u64, allow_sensitive: bool) -> Result<(Pa
         bail!("{} is not a text file", path.display());
     }
     if contains_secret(&text) && !allow_sensitive {
-        bail!("refusing to send {}: it contains something that looks like a key or token. Use --allow-sensitive if you are sure", path.display());
+        return Err(private(&path.display().to_string(), "it contains something that looks like a key or token"));
     }
     Ok((real, text))
 }
@@ -89,6 +110,18 @@ pub fn command_risks(cmd: &str) -> Vec<&'static str> {
         r.push("runs code that is not fully shown here");
     }
     r
+}
+
+/// The sentence for one risk in the language of the user.
+pub fn risk_text(risk: &str) -> String {
+    let id = match risk {
+        "uses administrator rights" => "memakai hak administrator",
+        "can permanently delete data" => "bisa menghapus data selamanya",
+        "uses the network" => "memakai jaringan",
+        "runs code that is not fully shown here" => "menjalankan kode yang tidak terlihat semua di sini",
+        other => other,
+    };
+    format!("{} {}", tr("this", "ini"), tr(risk, id))
 }
 
 #[cfg(test)]

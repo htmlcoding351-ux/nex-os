@@ -1,9 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=NEX Assistant
-Comment=Ask for help with code, Git and Linux
-Comment[id]=Bantuan soal kode, Git, dan Linux
-Exec=nex-assistant
+Comment=Ask for help with school, work, daily life and code
+Comment[id]=Bantuan untuk sekolah, kerja, sehari-hari, dan coding
+Exec=nex-assistant %F
+Keywords=ai;chat;hermes;asisten;tanya;pr;tugas;
 Icon=nex-assistant
 Terminal=false
 Categories=Utility;Development;

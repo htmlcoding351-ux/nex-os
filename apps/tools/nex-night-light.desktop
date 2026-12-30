@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Night light
+Name[id]=Cahaya malam
+Exec=/usr/lib/nex/night-light login
+OnlyShowIn=XFCE;
+NoDisplay=true

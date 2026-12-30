@@ -87,6 +87,8 @@ def battery():
 
 def state():
     return {"wifi": wifi(), "bluetooth": bluetooth(), "volume": volume(), "backlight": backlight(), "battery": battery(),
+            "night": run("/usr/lib/nex/night-light", "status") == "on",
+            "awake": run("xfconf-query", "-c", "xfce4-power-manager", "-p", "/xfce4-power-manager/presentation-mode") == "true",
             "quiet": run("xfconf-query", "-c", "xfce4-notifyd", "-p", "/do-not-disturb") == "true",
             "performance": run("nex-settings", "get", "performance_mode") == "true"}
 
@@ -105,6 +107,8 @@ class Window(Gtk.ApplicationWindow):
         for i, (key, icon, name, action) in enumerate((
                 ("wifi", "network-wireless-symbolic", "Wi-Fi", self.set_wifi),
                 ("bluetooth", "bluetooth-active-symbolic", "Bluetooth", self.set_bluetooth),
+                ("night", "night-light-symbolic", _("Night light"), self.set_night),
+                ("awake", "my-caffeine-on-symbolic", _("Keep screen on"), self.set_awake),
                 ("quiet", "notifications-disabled-symbolic", _("Do not disturb"), self.set_quiet),
                 ("performance", "power-profile-performance-symbolic", _("Performance mode"), self.set_performance))):
             grid.attach(self.tile(key, icon, name, action), i % 2, i // 2, 1, 1)
@@ -211,6 +215,12 @@ class Window(Gtk.ApplicationWindow):
     def set_quiet(self, on):
         self.background(["xfconf-query", "-c", "xfce4-notifyd", "-p", "/do-not-disturb", "-n", "-t", "bool", "-s", str(on).lower()])
 
+    def set_night(self, on):
+        self.background(["/usr/lib/nex/night-light", "on" if on else "off"])
+
+    def set_awake(self, on):
+        self.background(["xfconf-query", "-c", "xfce4-power-manager", "-p", "/xfce4-power-manager/presentation-mode", "-n", "-t", "bool", "-s", str(on).lower()])
+
     def set_performance(self, on):
         self.background(["nex-settings", "set", "performance_mode", "on" if on else "off"])
 
@@ -245,7 +255,7 @@ class Window(Gtk.ApplicationWindow):
             t.set_sensitive(found is not None)
             t.set_active(bool(found and found[0]))
             t.detail.set_text(found[1] if found else _("Not available"))
-        for key in ("quiet", "performance"):
+        for key in ("night", "awake", "quiet", "performance"):
             self.tiles[key].set_active(s[key])
             self.tiles[key].detail.set_text(_("On") if s[key] else _("Off"))
         self.sound.row.set_visible(s["volume"] is not None)

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Right-click menu of the file manager. Edit > Configure custom actions changes it. -->
+<actions>
+  <action>
+    <icon>utilities-terminal</icon>
+    <name>Open terminal here</name>
+    <name xml:lang="id">Buka terminal di sini</name>
+    <unique-id>nex-terminal</unique-id>
+    <command>exo-open --working-directory %f --launch TerminalEmulator</command>
+    <description>Open a terminal in this folder</description>
+    <description xml:lang="id">Buka terminal di folder ini</description>
+    <patterns>*</patterns>
+    <startup-notify/>
+    <directories/>
+  </action>
+  <action>
+    <icon>nex-assistant</icon>
+    <name>Ask NEX Assistant</name>
+    <name xml:lang="id">Tanya NEX Assistant</name>
+    <unique-id>nex-ask</unique-id>
+    <command>nex-assistant %F</command>
+    <description>Attach these files. They are sent only with your question</description>
+    <description xml:lang="id">Lampirkan berkas ini. Baru dikirim bersama pertanyaanmu</description>
+    <patterns>*.txt;*.md;*.csv;*.log;*.pdf;*.docx;*.doc;*.odt;*.rtf;*.xlsx;*.xls;*.ods;*.pptx;*.ppt;*.odp;*.py;*.c;*.h;*.cpp;*.rs;*.js;*.ts;*.html;*.css;*.java;*.php;*.sh;*.json</patterns>
+    <text-files/>
+    <other-files/>
+  </action>
+  <action>
+    <icon>application-pdf</icon>
+    <name>Make a PDF</name>
+    <name xml:lang="id">Jadikan PDF</name>
+    <unique-id>nex-pdf</unique-id>
+    <command>nex-files pdf %F</command>
+    <description>Save documents or photos as PDF</description>
+    <description xml:lang="id">Simpan dokumen atau foto sebagai PDF</description>
+    <patterns>*.docx;*.doc;*.odt;*.rtf;*.xlsx;*.xls;*.ods;*.pptx;*.ppt;*.odp;*.txt;*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.PNG;*.JPG;*.JPEG;*.DOCX;*.PPTX;*.XLSX</patterns>
+    <image-files/>
+    <text-files/>
+    <other-files/>
+  </action>
+  <action>
+    <icon>application-pdf</icon>
+    <name>Combine into one PDF</name>
+    <name xml:lang="id">Gabung jadi satu PDF</name>
+    <unique-id>nex-merge</unique-id>
+    <command>nex-files merge %F</command>
+    <description>Put PDF files and photos into one PDF</description>
+    <description xml:lang="id">Satukan berkas PDF dan foto menjadi satu PDF</description>
+    <patterns>*.pdf;*.PDF;*.png;*.jpg;*.jpeg;*.webp;*.PNG;*.JPG;*.JPEG</patterns>
+    <range>2-200</range>
+    <image-files/>
+    <other-files/>
+  </action>
+  <action>
+    <icon>image-x-generic</icon>
+    <name>Make pictures smaller</name>
+    <name xml:lang="id">Kecilkan gambar</name>
+    <unique-id>nex-shrink</unique-id>
+    <command>nex-files shrink %F</command>
+    <description>Smaller copies for e-mail and uploads. The originals stay</description>
+    <description xml:lang="id">Salinan kecil untuk email dan unggahan. Aslinya tetap ada</description>
+    <patterns>*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.PNG;*.JPG;*.JPEG</patterns>
+    <image-files/>
+  </action>
+  <action>
+    <icon>edit-copy</icon>
+    <name>Copy the text in this picture</name>
+    <name xml:lang="id">Salin teks di gambar ini</name>
+    <unique-id>nex-copytext</unique-id>
+    <command>nex-copytext %f</command>
+    <description>Read the text in a photo or a scan</description>
+    <description xml:lang="id">Baca teks di foto atau hasil scan</description>
+    <patterns>*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.PNG;*.JPG;*.JPEG</patterns>
+    <range>1</range>
+    <image-files/>
+  </action>
+</actions>

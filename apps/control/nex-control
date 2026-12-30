@@ -36,6 +36,7 @@ PAGES = {
     "devices": ("computer", N_("Devices"), [
         (N_("Internet and Wi-Fi"), N_("Saved networks, VPN and DNS"), "wifi jaringan network vpn dns", ["nm-connection-editor"], False),
         ("Bluetooth", N_("Headphones, mouse, keyboard and phone"), "headset bluetooth", ["blueman-manager"], False),
+        (N_("Clipboard history"), N_("What you copied before. Super+V opens it"), "clipboard salin tempel copy paste clipman", ["xfce4-clipman-settings"], False),
         (N_("Sound"), N_("Speaker, microphone and volume of each program"), "suara audio mikrofon volume", ["pavucontrol"], False),
         (N_("Mouse and touchpad"), N_("Speed, tapping and scrolling"), "touchpad kursor", ["xfce4-mouse-settings"], False),
         (N_("Keyboard"), N_("Shortcuts and layout"), "keyboard shortcut pintasan", ["xfce4-keyboard-settings"], False),
@@ -47,6 +48,7 @@ PAGES = {
     "files": ("nex-backup", N_("My files"), [
         (N_("Back up my files"), N_("To an external disk or a USB drive, with a password if you want"), "backup cadangan salin hardisk usb dokumen foto", ["deja-dup"], False),
         (N_("Bring back lost files"), N_("From a backup made earlier"), "restore kembalikan pulihkan hilang", ["deja-dup", "--restore"], False),
+        (N_("Copy text from the screen"), N_("Draw a rectangle around a picture or a video. Super+Shift+T"), "ocr teks gambar scan salin", ["nex-copytext"], False),
         (N_("Move from Windows"), N_("Copy documents, pictures and bookmarks"), "pindah windows migrasi salin bookmark", ["nex-move"], False),
     ]),
     "update": ("nex-update", N_("Updates and restore"), [
@@ -65,7 +67,7 @@ PAGES = {
         (N_("Default programs"), N_("Which browser, mail and file manager opens"), "default browser bawaan", ["xfce4-mime-settings"], False),
     ]),
     "assistant": ("nex-assistant", "NEX Assistant", [
-        (N_("Open NEX Assistant"), N_("Ask about code, errors, Git and Linux"), "ai hermes chat asisten", ["nex-assistant"], False),
+        (N_("Open NEX Assistant"), N_("For school, work, daily life and code"), "ai hermes chat asisten", ["nex-assistant"], False),
         (N_("AI model"), N_("Your own API key and base URL, or a model on this computer"), "ai api key url openai model", ["nex-ai-model"], False),
     ]),
     "language": ("preferences-desktop-locale", N_("Language"), []),

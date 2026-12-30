@@ -1,0 +1,65 @@
+#!/usr/bin/python3 -I
+"""Night light: warmer colours in the evening, for the eyes.
+
+Usage: night-light on|off|status|login. Uses redshift with a fixed colour, so
+it needs neither a location nor the internet. The choice is kept for the next login.
+"""
+import os
+import signal
+import subprocess
+import sys
+import time
+
+KELVIN = "3800"
+CHOICE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "nex", "night-light")
+
+
+def running():
+    """The redshift processes of this user."""
+    found = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{pid}/comm", encoding="utf-8") as f:
+                if f.read().strip() == "redshift" and os.stat(f"/proc/{pid}").st_uid == os.getuid():
+                    found.append(int(pid))
+        except OSError:
+            continue
+    return found
+
+
+def start():
+    if running():
+        return True
+    # Day and night get the same colour, so the position does not matter.
+    subprocess.Popen(["/usr/bin/redshift", "-c", "/dev/null", "-m", "randr", "-r", "-l", "0:0", "-t", f"{KELVIN}:{KELVIN}"], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    time.sleep(1)  # it ends at once when the screen cannot do it
+    return bool(running())
+
+
+def main(action):
+    if action == "status":
+        print("on" if running() else "off")
+    elif action == "on":
+        if not start():
+            sys.exit("night-light: this screen cannot change its colours")
+        os.makedirs(os.path.dirname(CHOICE), exist_ok=True)
+        with open(CHOICE, "w", encoding="utf-8") as f:
+            f.write("on\n")
+    elif action == "off":
+        if os.path.exists(CHOICE):
+            os.unlink(CHOICE)
+        for pid in running():
+            os.kill(pid, signal.SIGTERM)  # it puts the normal colours back
+        for _ in range(50):
+            if not running():
+                break
+            time.sleep(.1)
+    elif action == "login":
+        if os.path.exists(CHOICE):
+            start()
+    else:
+        sys.exit(__doc__)
+
+
+main(sys.argv[1] if len(sys.argv) == 2 else "")

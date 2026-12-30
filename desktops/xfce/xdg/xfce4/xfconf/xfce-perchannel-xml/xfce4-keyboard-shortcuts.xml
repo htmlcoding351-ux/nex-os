@@ -12,6 +12,8 @@
       <property name="&lt;Primary&gt;&lt;Alt&gt;t" type="string" value="exo-open --launch TerminalEmulator"/>
       <property name="&lt;Super&gt;w" type="string" value="exo-open --launch WebBrowser"/>
       <property name="&lt;Super&gt;a" type="string" value="nex-assistant"/>
+      <property name="&lt;Super&gt;v" type="string" value="xfce4-popup-clipman"/>
+      <property name="&lt;Shift&gt;&lt;Super&gt;t" type="string" value="nex-copytext"/>
       <property name="&lt;Super&gt;l" type="string" value="xflock4"/>
       <property name="&lt;Primary&gt;&lt;Alt&gt;l" type="string" value="xflock4"/>
       <property name="&lt;Primary&gt;&lt;Alt&gt;Delete" type="string" value="xfce4-session-logout"/>

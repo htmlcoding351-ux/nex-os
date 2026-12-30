@@ -36,10 +36,46 @@ expect "ask returns answer, command and session" python3 -c '
 import json, sys; d = json.load(open(sys.argv[1]))
 assert "model palsu" in d["answer"] and d["commands"] == ["echo nex-ok"] and d["session"], d' "$work/answer"
 expect "the selected file was sent" grep -q SELECTED-CONTENT "$work/requests"
-expect "the model never receives a tool that can act" python3 -c '
+expect "the model never receives any tool" python3 -c '
 import json, sys
-used = {t for l in open(sys.argv[1]) for t in json.loads(l)["tools"]}
-assert used <= {"clarify"}, used' "$work/requests"
+rows = [json.loads(l) for l in open(sys.argv[1])]
+asked = [r for r in rows if r["system"]]
+assert asked and all(not r["tools"] and r["system"].startswith("You are NEX Assistant") for r in asked), rows' "$work/requests"
+echo "pertanyaan rahasia-nama" | "$agent" ask --json --stream - > "$work/stream" 2>&1
+expect "the answer comes in pieces" python3 -c '
+import json, sys; rows = [json.loads(l) for l in open(sys.argv[1])]
+assert len(rows) > 3 and "".join(r["delta"] for r in rows[:-1]) == rows[-1]["answer"], rows' "$work/stream"
+kind() { python3 -c 'import json, sys; sys.exit(json.loads(sys.stdin.read().splitlines()[-1]).get("kind") != sys.argv[1])' "$1"; }
+model() { "$agent" setup --local "http://127.0.0.1:$port/v1" --model "$1" > /dev/null 2>&1; }
+for e in e401:key e402:balance e404:model; do
+  model "${e%:*}"; "$agent" ask --json halo < /dev/null > "$work/why" 2>&1
+  expect "HTTP ${e%:*} is explained" kind "${e#*:}" < "$work/why"
+done
+model fake
+
+# Earlier conversations
+"$agent" history --json > "$work/history" 2>&1
+expect "history shows the words of the user, and no failed questions" python3 -c '
+import json, sys; t = sorted(h["title"] for h in json.load(open(sys.argv[1]))["history"])
+assert t == ["apa kabar 📎 note.txt", "pertanyaan rahasia-nama"], t' "$work/history"
+id=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["history"][0]["id"])' "$work/history")
+"$agent" ask --session "$id" lanjut < /dev/null > /dev/null 2>&1
+expect "a conversation can go on" bash -c "'$agent' show --json $id | python3 -c 'import json, sys; assert len(json.load(sys.stdin)[\"messages\"]) == 4'"
+expect "and be deleted" bash -c "'$agent' forget $id && ! '$agent' history --json | grep -q $id"
+
+# Keys and documents
+n=$(wc -l < "$work/requests"); key=sk-$(printf 'a%.0s' {1..30})
+echo "ini kunciku $key" | "$agent" ask --json - > "$work/why" 2>&1
+expect "a pasted key is not sent" bash -c "test $n = \$(wc -l < '$work/requests')"
+expect "and the reason is given" kind private < "$work/why"
+if command -v soffice > /dev/null; then
+  printf 'nama,nilai\nAni,90\n' > "$work/nilai.csv"; echo "Isi laporan penting" > "$work/lap.txt"
+  (cd "$work" && for f in xlsx:nilai.csv docx:lap.txt pdf:lap.txt; do soffice --headless --convert-to "${f%:*}" "${f#*:}"; done) > /dev/null 2>&1
+  for f in nilai.xlsx:Ani,90 lap.docx:"laporan penting" lap.pdf:"laporan penting"; do
+    "$agent" ask ringkas --file "$work/${f%%:*}" < /dev/null > /dev/null 2>&1
+    expect "reads ${f%%:*}" bash -c "tail -1 '$work/requests' | grep -q '${f#*:}'"
+  done
+fi
 
 n=$(wc -l < "$work/requests"); mkdir -p "$work/.ssh"; echo x > "$work/.ssh/id_test"; ln -s "$work/.ssh/id_test" "$work/innocent.txt"
 "$agent" ask q --file "$work/innocent.txt" < /dev/null > /dev/null 2>&1
@@ -52,6 +88,11 @@ expect "declining does not run the command" test ! -e "$work/ran"
 expect "the command is shown before approval" grep -q "touch $work/ran" "$work/pty"
 tty_run y "$agent" execute "touch $work/ran" > /dev/null
 expect "approving runs the command" test -e "$work/ran"
+tty_run y "$agent" execute --result "$work/result" 'printf "\033[31msatu\033[0m\n"; exit 3' > /dev/null
+expect "the result can be given to the assistant" python3 -c '
+import json, sys; r = json.load(open(sys.argv[1])); assert r == {"decision": "finished", "exit_code": 3, "output": "satu"}, r' "$work/result"
+tty_run n "$agent" execute --result "$work/result2" "touch $work/no" > /dev/null
+expect "a declined command has no output" grep -q '"declined"' "$work/result2"
 
 # An own provider: base URL and API key
 key_seen() { "$agent" ask halo < /dev/null > /dev/null 2>&1; tail -1 "$work/requests" | grep -qF "\"key\": \"Bearer $1\""; }

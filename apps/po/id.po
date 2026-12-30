@@ -126,17 +126,11 @@ msgstr "Kelola titik pulih"
 msgid "You can open this window again from the menu: NEX Welcome."
 msgstr "Jendela ini bisa dibuka lagi dari menu: NEX Welcome."
 
-msgid "Powered by Hermes Agent"
-msgstr "Memakai Hermes Agent"
-
 msgid "New conversation"
 msgstr "Percakapan baru"
 
 msgid "Dock to the right"
 msgstr "Tempel di kanan"
-
-msgid "Choose provider and model"
-msgstr "Pilih penyedia dan model"
 
 msgid "Earlier conversations"
 msgstr "Percakapan sebelumnya"
@@ -147,20 +141,8 @@ msgstr "Perintah yang disetujui"
 msgid "Menu"
 msgstr "Menu"
 
-msgid "Ask about code, Git or Linux"
-msgstr "Tanya soal kode, Git, atau Linux"
-
-msgid "Attach a text file. Only files you choose are sent"
-msgstr "Lampirkan berkas teks. Hanya berkas pilihanmu yang dikirim"
-
-msgid "Send"
-msgstr "Kirim"
-
 msgid "Stop"
 msgstr "Stop"
-
-msgid "How can I help? I can explain errors, write scripts and guide you through Linux and Git."
-msgstr "Ada yang bisa dibantu? Saya bisa menjelaskan error, menulis skrip, dan memandu soal Linux dan Git."
 
 msgid "I cannot run commands or open files myself. You choose what to attach and approve every command."
 msgstr "Saya tidak bisa menjalankan perintah atau membuka berkas sendiri. Kamu yang memilih lampiran dan menyetujui setiap perintah."
@@ -177,9 +159,6 @@ msgstr "Tinggal satu langkah: pilih model AI yang menjawab. Masuk ke penyedia, m
 msgid "Review and run"
 msgstr "Tinjau dan jalankan"
 
-msgid "Attach a text file"
-msgstr "Lampirkan berkas teks"
-
 msgid "Attach"
 msgstr "Lampirkan"
 
@@ -189,9 +168,6 @@ msgstr "Batal"
 msgid "Remove"
 msgstr "Hapus"
 
-msgid "Attached:"
-msgstr "Lampiran:"
-
 msgid "Thinking…"
 msgstr "Berpikir…"
 
@@ -200,9 +176,6 @@ msgstr "Dihentikan."
 
 msgid "The assistant did not answer."
 msgstr "Asisten tidak menjawab."
-
-msgid "The answer could not be read."
-msgstr "Jawabannya tidak bisa dibaca."
 
 msgid "School and office"
 msgstr "Sekolah dan kantor"
@@ -593,9 +566,6 @@ msgstr "Toko aplikasi"
 
 msgid "Apps for school, office and coding"
 msgstr "Aplikasi sekolah, kantor, dan coding"
-
-msgid "Ask about code, errors, Git and Linux"
-msgstr "Tanya soal kode, error, Git, dan Linux"
 
 msgid "Base"
 msgstr "Dasar sistem"
@@ -1004,3 +974,183 @@ msgstr "Salin lagi"
 
 msgid "The password was wrong, or was not given."
 msgstr "Kata sandi salah, atau tidak diisi."
+
+msgid "Ask anything"
+msgstr "Tanya apa saja"
+
+msgid "Attach a health check of this computer"
+msgstr "Lampirkan pemeriksaan komputer ini"
+
+msgid "Attach a text file, PDF or office document. Only files you choose are sent"
+msgstr "Lampirkan berkas teks, PDF, atau dokumen office. Hanya berkas yang kamu pilih yang dikirim"
+
+msgid "Attach files"
+msgstr "Lampirkan berkas"
+
+msgid "Copy the whole answer"
+msgstr "Salin seluruh jawaban"
+
+msgid "Delete"
+msgstr "Hapus"
+
+msgid "Delete this conversation"
+msgstr "Hapus percakapan ini"
+
+msgid "Delete this conversation?"
+msgstr "Hapus percakapan ini?"
+
+msgid "Explain a lesson simply"
+msgstr "Jelaskan pelajaran dengan mudah"
+
+msgid "Explain this simply, with an example: "
+msgstr "Jelaskan dengan mudah, beri contohnya: "
+
+msgid "For school, work, daily life and code. Attach a PDF, a Word or an Excel file if you want."
+msgstr "Untuk sekolah, kerja, sehari-hari, dan coding. Kamu bisa melampirkan PDF, Word, atau Excel."
+
+msgid "How can I help?"
+msgstr "Ada yang bisa dibantu?"
+
+msgid "It failed, exit code"
+msgstr "Gagal, kode"
+
+msgid "It is removed from this computer and cannot be brought back."
+msgstr "Percakapan dihapus dari komputer ini dan tidak bisa dikembalikan."
+
+msgid "Loading…"
+msgstr "Memuat…"
+
+msgid "My computer feels slow. What can I do?"
+msgstr "Komputerku terasa lambat. Apa yang bisa kulakukan?"
+
+msgid "My computer is slow"
+msgstr "Komputerku lambat"
+
+msgid "No AI model yet"
+msgstr "Belum ada model AI"
+
+msgid "No commands have been reviewed yet."
+msgstr "Belum ada perintah yang ditinjau."
+
+msgid "No earlier conversations."
+msgstr "Belum ada percakapan."
+
+msgid "Not run."
+msgstr "Tidak dijalankan."
+
+msgid "Output"
+msgstr "Keluaran"
+
+msgid "Send (Enter). Shift+Enter starts a new line"
+msgstr "Kirim (Enter). Shift+Enter untuk baris baru"
+
+msgid "Send anyway"
+msgstr "Tetap kirim"
+
+msgid "Send the result to the assistant"
+msgstr "Kirim hasilnya ke asisten"
+
+msgid "Summarize a document"
+msgstr "Ringkas dokumen"
+
+msgid "Summarize this document in a few points."
+msgstr "Ringkas dokumen ini dalam beberapa poin."
+
+msgid "This is the result of the command. What does it mean, and what is next?"
+msgstr "Ini hasil perintahnya. Apa artinya, dan apa langkah berikutnya?"
+
+msgid "Try again"
+msgstr "Coba lagi"
+
+msgid "Write a letter or an e-mail"
+msgstr "Tulis surat atau email"
+
+msgid "Write a polite letter about: "
+msgstr "Buatkan surat yang sopan tentang: "
+
+msgid "Your question"
+msgstr "Pertanyaanmu"
+
+msgid "approved"
+msgstr "disetujui"
+
+msgid "declined"
+msgstr "ditolak"
+
+msgid "exit code"
+msgstr "kode"
+
+msgid "finished"
+msgstr "selesai"
+
+msgid "on this computer"
+msgstr "di komputer ini"
+
+msgid "For school, work, daily life and code"
+msgstr "Untuk sekolah, kerja, sehari-hari, dan coding"
+
+msgid "Clipboard history"
+msgstr "Riwayat clipboard"
+
+msgid "What you copied before. Super+V opens it"
+msgstr "Yang pernah kamu salin. Super+V membukanya"
+
+msgid "Copy text from the screen"
+msgstr "Salin teks dari layar"
+
+msgid "Draw a rectangle around a picture or a video. Super+Shift+T"
+msgstr "Kotaki gambar atau video yang ada tulisannya. Super+Shift+T"
+
+msgid "Night light"
+msgstr "Cahaya malam"
+
+msgid "Keep screen on"
+msgstr "Layar tetap nyala"
+
+msgid "Reading the text…"
+msgstr "Membaca teks…"
+
+msgid "This happens on your computer. Nothing is sent."
+msgstr "Diproses di komputermu. Tidak ada yang dikirim."
+
+msgid "Copy again"
+msgstr "Salin lagi"
+
+msgid "Ask NEX Assistant"
+msgstr "Tanya NEX Assistant"
+
+msgid "No text found"
+msgstr "Teks tidak ditemukan"
+
+msgid "Choose a larger area with clear letters and try again."
+msgstr "Pilih area yang lebih besar dengan huruf yang jelas, lalu coba lagi."
+
+msgid "Paste it with Ctrl+V. You can correct it here first and copy again."
+msgstr "Tempel dengan Ctrl+V. Kamu bisa membetulkannya di sini lalu menyalin lagi."
+
+msgid "There are too many files with this name."
+msgstr "Terlalu banyak berkas dengan nama ini."
+
+msgid "LibreOffice cannot read this file:"
+msgstr "LibreOffice tidak bisa membaca berkas ini:"
+
+msgid "Choose two or more PDF files or pictures."
+msgstr "Pilih dua atau lebih berkas PDF atau gambar."
+
+msgid "Combined"
+msgstr "Gabungan"
+
+msgid "small"
+msgstr "kecil"
+
+msgid "File tools"
+msgstr "Alat berkas"
+
+msgid "Working…"
+msgstr "Sedang diproses…"
+
+msgid "Done:"
+msgstr "Selesai:"
+
+msgid "Close"
+msgstr "Tutup"

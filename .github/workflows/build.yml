@@ -16,6 +16,7 @@ jobs:
       - run: cd packages/rust && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
       - run: make -C packages/c/nex-hwinfo check
       - run: python3 tests/check-translations.py
+      - run: python3 tests/check-markdown.py
       - run: python3 tests/check/test_check.py
       - run: python3 tests/move/test_move.py
       - run: sudo tests/boot/run.sh   # only a temporary folder is changed

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Clipboard history
+Name[id]=Riwayat clipboard
+Exec=/usr/lib/nex/clipboard
+TryExec=xfce4-clipman
+OnlyShowIn=XFCE;
+NoDisplay=true

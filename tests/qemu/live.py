@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+import assistant  # noqa: E402
 import filebackup  # noqa: E402
 from vm import VM  # noqa: E402
 
@@ -151,6 +152,7 @@ try:
         opens("terminal opens", "xfce4-terminal --command 'bash -c \"nex fetch; exec bash\"'", '"Terminal', "terminal")
         opens("assistant window opens", "nex-assistant", '"NEX Assistant"', "apps")
         vm.sh("pkill -x nex-assistant; pkill -x xfce4-terminal")
+        assistant.run(vm, check)
         opens("welcome window opens", "nex-welcome", '"Welcome to NEX OS"', "welcome")
         vm.sh("pkill -x nex-welcome")
         env = "/proc/$(pgrep -u nex -x xfwm4 | head -1)/environ"

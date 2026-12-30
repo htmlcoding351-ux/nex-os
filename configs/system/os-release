@@ -1,7 +1,7 @@
-PRETTY_NAME="NEX OS 0.9 Alpha"
+PRETTY_NAME="NEX OS 0.10 Alpha"
 NAME="NEX OS"
-VERSION_ID="0.9"
-VERSION="0.9 Alpha (Debian 13 trixie)"
+VERSION_ID="0.10"
+VERSION="0.10 Alpha (Debian 13 trixie)"
 VERSION_CODENAME=trixie
 DEBIAN_CODENAME=trixie
 ID=nexos

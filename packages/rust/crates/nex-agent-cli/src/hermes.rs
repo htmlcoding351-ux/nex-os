@@ -3,9 +3,12 @@
 //! NEX always passes `--toolsets clarify`. In Hermes 0.19 that exposes only the
 //! question-asking tool. An *empty* toolset list would enable every tool, including
 //! the terminal, so the value must never be blank (see docs/hermes-agent.md).
+//! Questions go through `agent/bridge.py`, which takes that last tool away as well,
+//! passes the answer on while it is written and reports why a request failed.
 use anyhow::{bail, Context, Result};
-use nex_common::{exec, paths};
-use std::{io::{Read, Write}, os::unix::fs::OpenOptionsExt, path::PathBuf, process::{Command, Stdio}};
+use nex_common::{exec, i18n::tr, paths, validate::printable};
+use serde_json::{json, Value};
+use std::{fmt, io::{BufRead, BufReader, Read, Write}, os::unix::fs::OpenOptionsExt, path::PathBuf, process::{Command, Stdio}};
 
 pub const CHAT_TOOLSET: &str = "clarify";
 
@@ -98,17 +101,42 @@ pub fn endpoint(url: &str) -> Result<String> {
     Ok(url.to_string())
 }
 
-/// `base_url` from the `model:` section of Hermes' config.yaml.
-pub fn base_url(yaml: &str) -> Option<String> {
+/// A value from the `model:` section of Hermes' config.yaml.
+fn model_value(yaml: &str, key: &str) -> Option<String> {
+    let clean = |v: &str| Some(v.trim().trim_matches(['"', '\'']).to_string()).filter(|v| !v.is_empty());
     let mut in_model = false;
     for l in yaml.lines() {
         if !l.starts_with([' ', '\t', '#']) && !l.trim().is_empty() {
-            in_model = l.trim_end() == "model:";
-        } else if let Some(v) = l.trim().strip_prefix("base_url:").filter(|_| in_model) {
-            return Some(v.trim().trim_matches(['"', '\'']).to_string()).filter(|v| !v.is_empty());
+            // Hermes also accepts the short form "model: NAME".
+            match l.strip_prefix("model:") {
+                Some(v) if key == "default" && !v.trim().is_empty() => return clean(v),
+                m => in_model = m.is_some_and(|v| v.trim().is_empty()),
+            }
+        } else if let Some(v) = l.trim().strip_prefix(key).and_then(|v| v.strip_prefix(':')).filter(|_| in_model) {
+            return clean(v);
         }
     }
     None
+}
+
+/// `base_url` from the `model:` section of Hermes' config.yaml.
+pub fn base_url(yaml: &str) -> Option<String> {
+    model_value(yaml, "base_url")
+}
+
+/// Which model answers, and where it runs.
+#[derive(Default)]
+pub struct Model {
+    pub name: String,
+    pub provider: String,
+    pub local: bool,
+}
+
+pub fn model() -> Model {
+    let yaml = std::fs::read_to_string(config_path()).unwrap_or_default();
+    let url = base_url(&yaml).unwrap_or_default();
+    let provider = model_value(&yaml, "provider").filter(|p| p != "custom" && p != "auto");
+    Model { name: model_value(&yaml, "default").unwrap_or_default(), provider: provider.unwrap_or_else(|| host(&url).to_string()), local: is_local(&url) }
 }
 
 fn host(url: &str) -> &str {
@@ -130,9 +158,13 @@ pub fn local_model() -> bool {
 
 /// A Hermes command that runs in a neutral directory, without inherited approval bypasses.
 pub fn command() -> Result<Command> {
+    command_for(find()?)
+}
+
+fn command_for(program: PathBuf) -> Result<Command> {
     let dir = paths::data_dir();
     paths::ensure_private_dir(&dir)?;
-    let mut c = Command::new(find()?);
+    let mut c = Command::new(program);
     // Hermes would download a scanner program by itself. Only the user decides what is downloaded.
     if std::env::var_os("TIRITH_ENABLED").is_none() {
         c.env("TIRITH_ENABLED", "false");
@@ -162,21 +194,148 @@ pub fn parse_reply(stdout: &str, stderr: &str) -> Reply {
     Reply { answer: answer.trim().into(), session: find(stdout).or_else(|| find(stderr)).filter(|s| session_ok(s)) }
 }
 
-/// One question, one answer, no tools that can touch the computer.
-pub fn ask(prompt: &str, session: Option<&str>) -> Result<Reply> {
+/// Why there is no answer, in words that say what to do about it.
+#[derive(Debug)]
+pub struct Failure {
+    /// key, balance, model, busy, server, network, setup, private or other
+    pub kind: &'static str,
+    pub text: String,
+    pub detail: String,
+}
+
+impl Failure {
+    pub fn new(kind: &'static str, text: &str, detail: &str) -> Self {
+        Self { kind, text: text.into(), detail: printable(detail.trim()) }
+    }
+
+    /// Hermes writes "HTTP 401: ..." when the provider answered, and "Connection error." when nobody did.
+    fn from_hermes(error: &str) -> Self {
+        let code: u16 = error.split("HTTP ").nth(1).and_then(|t| t.get(..3)).and_then(|c| c.parse().ok()).unwrap_or(0);
+        let low = error.to_lowercase();
+        let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
+        if low.contains("isn't configured yet") {
+            return Self::new("setup", tr("No AI model has been chosen yet.", "Model AI belum dipilih."), "");
+        }
+        let (kind, text) = if code == 402 || has(&["insufficient balance", "insufficient_quota", "exceeded your current quota", "credit balance"]) {
+            ("balance", tr("The balance or quota of your AI account is used up. Top it up at the provider, or choose another model.", "Saldo atau kuota akun AI-mu habis. Isi ulang di provider, atau pilih model lain."))
+        } else if matches!(code, 401 | 403) || has(&["invalid api key", "incorrect api key", "no api key"]) {
+            ("key", tr("The provider refused the API key. Check it, or enter a new one.", "Provider menolak API key-nya. Periksa lagi, atau masukkan yang baru."))
+        } else if code == 404 || has(&["model not found", "model_not_found"]) {
+            ("model", tr("The provider does not have this model, or the base URL is wrong. Choose the model again.", "Model ini tidak ada di provider, atau base URL-nya salah. Pilih modelnya lagi."))
+        } else if code == 429 {
+            ("busy", tr("Too many questions in a short time. Wait a minute and try again.", "Terlalu banyak pertanyaan dalam waktu singkat. Tunggu satu menit lalu coba lagi."))
+        } else if code >= 500 {
+            ("server", tr("The provider has a problem right now. Try again in a moment.", "Provider sedang bermasalah. Coba lagi sebentar lagi."))
+        } else if has(&["connection", "timed out", "timeout", "name resolution", "unreachable"]) {
+            ("network", if model().local { tr("The AI server on this computer does not answer. Start it (for example Ollama or LM Studio) and try again.", "Server AI di komputer ini tidak menjawab. Nyalakan dulu (misalnya Ollama atau LM Studio), lalu coba lagi.") }
+                else { tr("The provider cannot be reached. Check your internet connection and try again.", "Provider tidak bisa dihubungi. Periksa internetmu lalu coba lagi.") })
+        } else if model().name.is_empty() {
+            ("setup", tr("No AI model has been chosen yet.", "Model AI belum dipilih."))
+        } else {
+            ("other", tr("The assistant did not answer.", "Asisten tidak menjawab."))
+        };
+        Self::new(kind, text, error)
+    }
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)?;
+        if self.detail.is_empty() { Ok(()) } else { write!(f, "\n({})", self.detail) }
+    }
+}
+impl std::error::Error for Failure {}
+
+/// Starts every line that bridge.py writes for us.
+const MARK: &str = "\u{1e}nex:";
+
+fn bridge() -> Option<(PathBuf, PathBuf)> {
+    // Beside the real file, because a link may stand in ~/.local/bin.
+    let python = find().ok()?.canonicalize().ok()?.with_file_name("python3");
+    let script = std::env::var_os("NEX_ASSISTANT_BRIDGE").map_or_else(|| "/usr/lib/nex/assistant/bridge.py".into(), PathBuf::from);
+    (python.is_file() && script.is_file()).then_some((python, script))
+}
+
+/// Send one request to bridge.py and hand over its replies. Returns what it wrote to stderr.
+fn talk(request: &Value, mut each: impl FnMut(Value)) -> Result<String> {
+    let Some((python, script)) = bridge() else { bail!("no bridge to Hermes Agent") };
+    let mut child = command_for(python)?.arg(script).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("cannot start Hermes Agent")?;
+    let mut err = child.stderr.take().context("no stderr")?;
+    let errors = std::thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = err.read_to_end(&mut v);
+        String::from_utf8_lossy(&v).into_owned()
+    });
+    // A failure to write shows up as a missing reply.
+    let _ = child.stdin.take().context("no stdin")?.write_all(request.to_string().as_bytes());
+    for line in BufReader::new(child.stdout.take().context("no stdout")?).split(b'\n') {
+        let line = line?;
+        if let Some(v) = String::from_utf8_lossy(&line).split_once(MARK).and_then(|(_, d)| serde_json::from_str(d).ok()) {
+            each(v);
+        }
+    }
+    child.wait()?;
+    Ok(errors.join().unwrap_or_default())
+}
+
+/// One question, one answer, no tools. `delta` gets the pieces of the answer as they come.
+pub fn ask(system: &str, prompt: &str, session: Option<&str>, mut delta: impl FnMut(&str)) -> Result<Reply> {
+    if session.is_some_and(|s| !session_ok(s)) {
+        bail!("invalid session id");
+    }
+    find()?;
+    let (mut seen, mut reply, mut failure) = (false, None, None);
+    let request = json!({ "do": "ask", "system": system, "prompt": prompt, "session": session });
+    let errors = talk(&request, |v| {
+        seen = true;
+        let text = |k: &str| v[k].as_str().map(str::to_string);
+        if let Some(d) = text("delta") {
+            delta(&d);
+        } else if let Some(answer) = text("answer") {
+            reply = Some(Reply { answer: answer.trim().into(), session: text("session").filter(|s| session_ok(s)) });
+        } else if let Some(e) = text("error") {
+            failure = Some(Failure::from_hermes(&e));
+        }
+    });
+    if let Some(r) = reply {
+        return Ok(r);
+    }
+    if let Some(f) = failure {
+        return Err(f.into());
+    }
+    if seen {
+        return Err(Failure::from_hermes(errors.unwrap_or_default().trim()).into());
+    }
+    // The bridge does not fit this copy of Hermes, or stopped before the question was sent.
+    log::warn!("the bridge gave no reply; using the command line of Hermes: {}", printable(errors.unwrap_or_default().trim()));
+    let r = ask_plain(&format!("{system}\n\n{prompt}"), session)?;
+    delta(&r.answer);
+    Ok(r)
+}
+
+/// Earlier conversations: `history`, `show` or `delete`.
+pub fn sessions(action: &str, session: Option<&str>) -> Result<Value> {
+    if session.is_some_and(|s| !session_ok(s)) {
+        bail!("invalid session id");
+    }
+    find()?;
+    let mut found = None;
+    let errors = talk(&json!({ "do": action, "session": session }), |v| found = Some(v))?;
+    found.with_context(|| format!("Hermes Agent could not read the conversations: {}", printable(errors.trim())))
+}
+
+/// The same through the documented command line, for a Hermes that the bridge does not know.
+fn ask_plain(prompt: &str, session: Option<&str>) -> Result<Reply> {
     let mut c = command()?;
     c.args(["chat", "--quiet", "--cli", "--ignore-rules", "--source", "nex", "--toolsets", CHAT_TOOLSET, "--max-turns", "4"]);
     if let Some(s) = session {
-        if !session_ok(s) {
-            bail!("invalid session id");
-        }
         c.args(["--resume", s]);
     }
     let out = c.arg(format!("--query={prompt}")).stdin(Stdio::null()).output().context("cannot start Hermes Agent")?;
     let r = parse_reply(&String::from_utf8_lossy(&out.stdout), &String::from_utf8_lossy(&out.stderr));
     if !out.status.success() || r.answer.is_empty() {
         let e = String::from_utf8_lossy(&out.stderr);
-        bail!("Hermes Agent gave no answer ({}). {}\nCheck the provider with: nex agent setup", out.status, nex_common::validate::printable(e.trim()));
+        return Err(Failure::from_hermes(&format!("{}\n{}", r.answer, e.trim())).into());
     }
     Ok(r)
 }
@@ -228,6 +387,20 @@ mod tests {
     fn reads_only_the_model_section() {
         assert_eq!(base_url("model:\n  provider: custom\n  base_url: \"http://localhost:1/v1\"\n").as_deref(), Some("http://localhost:1/v1"));
         assert_eq!(base_url("other:\n  base_url: http://localhost\nmodel:\n  default: x\n"), None);
+    }
+    #[test]
+    fn finds_the_model() {
+        assert_eq!(model_value("model:\n  provider: custom\n  default: 'a/b'\n", "default").as_deref(), Some("a/b"));
+        assert_eq!(model_value("model: gpt\n", "default").as_deref(), Some("gpt"));
+        assert_eq!(model_value("model:\n  default: ''\nother:\n  default: x\n", "default"), None);
+    }
+    #[test]
+    fn explains_failures() {
+        for (text, kind) in [("HTTP 401: Incorrect API key", "key"), ("HTTP 402: Insufficient Balance", "balance"), ("HTTP 404: no such model", "model"), ("HTTP 429: exceeded your current quota", "balance"),
+                             ("HTTP 429: slow down", "busy"), ("HTTP 503: x", "server"), ("Connection error.", "network")] {
+            assert_eq!(Failure::from_hermes(text).kind, kind, "{text}");
+        }
+        assert!(!Failure::from_hermes("x\u{1b}[2J").detail.contains('\u{1b}'));
     }
     #[test]
     fn base_urls() {

@@ -23,15 +23,27 @@ nex agent do "buat repo git di folder ini"   # setiap perintah ditinjau
 nex agent audit                              # riwayat persetujuan
 ```
 
-Jendela desktop: menu **NEX Assistant** atau `Super+A`.
+Jendela desktop: menu **NEX Assistant** atau `Super+A`. Sejak 0.10:
+
+- Jawaban tampil sambil ditulis, dengan judul, daftar, tabel, dan blok kode. Kalau gagal, penyebabnya dijelaskan (key salah, saldo habis, model tidak ada, tidak ada internet) dan pertanyaannya bisa dicoba lagi.
+- Model yang menjawab dan tempatnya (di komputer ini atau nama provider) tertulis di atas.
+- Lampiran: berkas teks, PDF, Word, Excel, PowerPoint, dan OpenDocument. Teksnya diambil di komputer sendiri dengan `pdftotext` dan LibreOffice; dokumen panjang dipotong di `assistant.max_file_kib` dan AI diberi tahu. Hasil scan tidak punya teks; pakai **Salin teks dari layar** (`Super+Shift+T`).
+- Percakapan sebelumnya bisa dibuka lagi, dilanjutkan, atau dihapus. Semuanya tersimpan di `~/.hermes`.
+- Setelah perintah yang disetujui selesai, hasilnya terlihat di jendela. Hasil itu baru dikirim ke AI kalau tombol **Kirim hasilnya ke asisten** ditekan.
+
+`nex agent history`, `nex agent show ID`, dan `nex agent forget ID` melakukan hal yang sama di terminal.
+
+## Penghubung ke Hermes
+
+Baris perintah Hermes baru mencetak jawaban setelah lengkap, tidak menyebut penyebab kegagalan, dan menunggu dua menit kalau model bertanya balik. Karena itu `nex-agent` menjalankan `/usr/lib/nex/assistant/bridge.py` dengan Python milik Hermes. Berkas itu memulai baris perintah yang sama, meneruskan potongan jawaban, menghapus semua tool, dan memakai instruksi NEX OS sebagai pesan sistem. Kalau versi Hermes tidak cocok, `nex-agent` kembali memakai baris perintah biasa dengan `--toolsets clarify`.
 
 ## Model keamanan
 
 | Aturan | Cara penegakan |
 | --- | --- |
-| AI tidak bisa menjalankan apa pun sendiri | Hermes selalu dipanggil dengan `--toolsets clarify`. Tes memeriksa daftar tool yang benar-benar dikirim ke model. |
+| AI tidak bisa menjalankan apa pun sendiri | Hermes selalu dipanggil dengan `--toolsets clarify`, dan penghubung menghapus tool terakhir itu juga. Tes memeriksa daftar tool yang benar-benar dikirim ke model. |
 | Setiap perintah disetujui manusia | Satu gerbang di `nex-agent execute`: tampilkan, peringatkan risiko, tanya, catat. Tanpa terminal, jawabannya selalu tidak. |
-| File hanya dibaca bila dipilih | Symlink diikuti dahulu. Kunci SSH, `.env`, profil browser, dan teks berpola token ditolak. |
+| File hanya dibaca bila dipilih | Symlink diikuti dahulu. Kunci SSH, `.env`, profil browser, dan teks berpola token ditolak, juga di pertanyaan yang ditempel. Pengguna bisa memilih **Tetap kirim**. |
 | Tidak berjalan sebagai root | `nex-agent` dan jendela desktop menolak root. |
 | API key tidak ada di kode | Hermes menyimpannya di `~/.hermes`. Key untuk base URL sendiri ada di `~/.hermes/.env`, hanya terbaca pemiliknya, dan tidak pernah menjadi argumen proses. Token disamarkan di log audit. |
 | Key tidak bocor ke provider lain | Key lama dihapus sebelum alamat baru disimpan. `http://` hanya diterima untuk komputer ini dan jaringan lokal. |
@@ -47,5 +59,5 @@ Dua temuan yang membentuk desain ini:
 
 - Menjalankan `hermes` langsung berada di luar pengamanan NEX. Mode `manual` Hermes hanya bertanya untuk perintah yang dianggap berbahaya.
 - Dengan provider cloud, pertanyaan dan file yang Anda lampirkan dikirim ke provider itu.
-- Pertanyaan diteruskan sebagai argumen proses, sehingga pengguna lain di komputer yang sama dapat melihatnya sesaat.
+- `nex agent ask "..."` di terminal terlihat sesaat di daftar proses. Jendela desktop dan `nex agent ask -` mengirimnya lewat pipa.
 - Deteksi file rahasia memakai pola nama dan isi. Periksa sendiri file sebelum melampirkan.
