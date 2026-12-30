@@ -135,6 +135,13 @@ try:
             check(name, ok)
             vm.shot(shot)
 
+        opens("control center opens", "nex-control", '"NEX Control Center"', "control")
+        for p in ("look", "devices", "update", "security", "boot", "apps", "language", "about"):
+            vm.user(f"nex-control {p}")  # the open window changes its page
+            time.sleep(4)
+            vm.shot(f"control-{p}")
+        guest("control center has one window and no errors", "test $(pgrep -u nex -fc '^/usr/bin/python3 -I /usr/bin/nex-control') = 1")
+        vm.sh("pkill -f /usr/bin/nex-control")
         opens("terminal opens", "xfce4-terminal --command 'bash -c \"nex fetch; exec bash\"'", '"Terminal', "terminal")
         opens("assistant window opens", "nex-assistant", '"NEX Assistant"', "apps")
         vm.sh("pkill -x nex-assistant; pkill -x xfce4-terminal")

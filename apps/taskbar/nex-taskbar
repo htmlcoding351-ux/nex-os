@@ -5,13 +5,12 @@ The work is done by "nex-settings taskbar" and "nex-settings blur".
 """
 import math
 import os
-import subprocess
 import sys
 import threading
 
 sys.path.insert(0, "/usr/lib/nex/python")
 import nexui  # noqa: E402
-from nexui import GLib, Gtk, _, label  # noqa: E402
+from nexui import GLib, Gtk, _, label, settings  # noqa: E402
 
 
 def N_(text):  # marks text that is translated where it is shown
@@ -35,14 +34,6 @@ CSS = b"""
 """
 WIDTH, HEIGHT = 264, 116  # the window must fit above the dock of a 1366x768 screen
 APPS = [(1, .76, .03), (1, .45, .1), (.1, .55, .95), (.45, .5, .56), (.85, .87, .9)]
-
-
-def settings(*args):
-    try:
-        r = subprocess.run(["/usr/bin/nex-settings", *args], capture_output=True, text=True, timeout=60)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return False, str(e)
-    return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr).strip()
 
 
 def draw(_area, cr, code):

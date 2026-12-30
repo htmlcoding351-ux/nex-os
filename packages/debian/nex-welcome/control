@@ -3,9 +3,9 @@ Architecture: all
 Section: utils
 Priority: optional
 Maintainer: NEX OS Project <maintainers@nexos.invalid>
-Depends: nex-tools, python3, python3-gi, gir1.2-gtk-3.0, gir1.2-gdkpixbuf-2.0, pciutils, pipewire-bin, sudo
+Depends: nex-tools (>= 0.7.0), nex-base (>= 0.7.0), python3, python3-gi, gir1.2-gtk-3.0, gir1.2-gdkpixbuf-2.0, pciutils, pipewire-bin, sudo
 Recommends: celluloid, nex-branding, nex-assistant, gnome-software, flatpak, timeshift
 Description: first steps on NEX OS
- Guides new users through language, look, NEX Assistant, restore points and
+ NEX Control Center has every setting in one window. NEX Welcome guides new users through language, look, NEX Assistant, restore points and
  coding tools. Opens once after the first login. NEX Laptop Check tries the
  hardware and writes a report without personal data.

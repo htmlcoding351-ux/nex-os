@@ -114,7 +114,7 @@ class Window(Gtk.ApplicationWindow):
         foot = Gtk.Box(spacing=6)
         self.power = label("", "small")
         foot.pack_start(self.power, True, True, 0)
-        for icon, name, argv in (("emblem-system-symbolic", _("Settings"), ["xfce4-settings-manager"]),
+        for icon, name, argv in (("emblem-system-symbolic", _("Settings"), ["nex-control"]),
                                  ("system-lock-screen-symbolic", _("Lock the screen"), ["xflock4"]),
                                  ("system-shutdown-symbolic", _("Log out or shut down"), ["xfce4-session-logout"])):
             b = Gtk.Button.new_from_icon_name(icon, Gtk.IconSize.MENU)

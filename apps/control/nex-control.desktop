@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=NEX Control Center
+Name[id]=Pusat Kontrol NEX
+Comment=Every setting of NEX OS in one window
+Comment[id]=Semua pengaturan NEX OS di satu jendela
+Exec=nex-control
+Icon=nex-settings
+Categories=System;Settings;
+Keywords=settings;control;panel;pengaturan;kontrol;windows;dual boot;
+StartupWMClass=nex-control

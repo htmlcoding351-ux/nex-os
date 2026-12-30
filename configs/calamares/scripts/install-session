@@ -16,20 +16,20 @@ CSS = b".nex-choice { padding: 24px; } .nex-choice .title { font-size: 150%; fon
 QUIET = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
 
 
-def choose():
-    """What to do after the installer was closed."""
+def choose(title, question, answers):
+    """Show one button for each (value, text) and return the chosen value."""
     w = Gtk.Window(title="NEX OS", resizable=False, window_position=Gtk.WindowPosition.CENTER, deletable=False)
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
     box.get_style_context().add_class("nex-choice")
-    box.add(label(_("The installer was closed"), "title"))
-    box.add(label(_("What do you want to do now?")))
+    box.add(label(title, "title"))
+    box.add(label(question))
     chosen = []
 
     def pick(_w, what):
         chosen.append(what)
         Gtk.main_quit()
 
-    for what, text in (("install", _("Open the installer again")), ("try", _("Try NEX OS")), ("reboot", _("Restart")), ("poweroff", _("Shut down"))):
+    for what, text in answers:
         b = Gtk.Button(label=text)
         b.connect("clicked", pick, what)
         box.add(b)
@@ -50,11 +50,16 @@ def main():
     helpers = [subprocess.Popen(c, **QUIET) for c in (["xfsettingsd", "--no-daemon"], ["xfwm4"], ["xfdesktop"])]
     subprocess.run(["nex-settings", "apply"], **QUIET)
     nexui.style(CSS)
+    # The installer starts in this language, and the new system keeps it.
+    code = choose("Pilih bahasa / Choose a language", "NEX OS", (("id", "Bahasa Indonesia"), ("en", "English")))
+    os.environ.update(LANG="id_ID.UTF-8" if code == "id" else "en_US.UTF-8", LANGUAGE=code)
+    nexui.use_language(code)
     what = "install"
     while what == "install":
         if subprocess.run(["nex-installer"]).returncode < 0:
             print("the installer stopped unexpectedly", file=sys.stderr)
-        what = choose()
+        what = choose(_("The installer was closed"), _("What do you want to do now?"), (
+            ("install", _("Open the installer again")), ("try", _("Try NEX OS")), ("reboot", _("Restart")), ("poweroff", _("Shut down"))))
     if what != "try":
         subprocess.run(["systemctl", what])
         return

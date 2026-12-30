@@ -575,3 +575,300 @@ msgstr "Pilih model, atau ketik namanya."
 
 msgid "Saving, then asking one short question…"
 msgstr "Menyimpan, lalu mencoba satu pertanyaan singkat…"
+
+msgid "About and help"
+msgstr "Tentang dan bantuan"
+
+msgid "Add MATE, Cinnamon, KDE Plasma or GNOME"
+msgstr "Tambah MATE, Cinnamon, KDE Plasma, atau GNOME"
+
+msgid "Add a printer or see the waiting pages"
+msgstr "Tambah printer atau lihat antrean cetak"
+
+msgid "All details of the look"
+msgstr "Semua detail tampilan"
+
+msgid "All settings of XFCE"
+msgstr "Semua pengaturan XFCE"
+
+msgid "App store"
+msgstr "Toko aplikasi"
+
+msgid "Apps for school, office and coding"
+msgstr "Aplikasi sekolah, kantor, dan coding"
+
+msgid "Ask about code, errors, Git and Linux"
+msgstr "Tanya soal kode, error, Git, dan Linux"
+
+msgid "Base"
+msgstr "Dasar sistem"
+
+msgid "Change password"
+msgstr "Ganti kata sandi"
+
+msgid "Check and repair"
+msgstr "Periksa dan perbaiki"
+
+msgid "Checked during the repair"
+msgstr "Diperiksa saat perbaikan"
+
+msgid "Checking…"
+msgstr "Memeriksa…"
+
+msgid "Checks disk, memory, packages and services"
+msgstr "Memeriksa disk, memori, paket, dan layanan"
+
+msgid "Choose from a short list"
+msgstr "Pilih dari daftar pendek"
+
+msgid "Choose where the menu, the programs and the clock are"
+msgstr "Atur letak menu, aplikasi, dan jam"
+
+msgid "Clock"
+msgstr "Jam"
+
+msgid "Copied"
+msgstr "Tersalin"
+
+msgid "Copy, for example for a problem report"
+msgstr "Salin, misalnya untuk laporan masalah"
+
+msgid "Default programs"
+msgstr "Aplikasi bawaan"
+
+msgid "Dependencies"
+msgstr "Dependensi"
+
+msgid "Devices"
+msgstr "Perangkat"
+
+msgid "Disk encryption"
+msgstr "Enkripsi disk"
+
+msgid "Disk health"
+msgstr "Kesehatan disk"
+
+msgid "Disk space"
+msgstr "Ruang disk"
+
+msgid "Displays"
+msgstr "Layar"
+
+msgid "Drivers, faster GPU and external GPU"
+msgstr "Driver, GPU yang lebih kencang, dan GPU eksternal"
+
+msgid "Everything is fine."
+msgstr "Semuanya baik."
+
+msgid "Find, install and remove programs"
+msgstr "Cari, pasang, dan hapus aplikasi"
+
+msgid "Fine"
+msgstr "Baik"
+
+msgid "Firewall, updates, encryption, Secure Boot and screen lock"
+msgstr "Firewall, update, enkripsi, Secure Boot, dan kunci layar"
+
+msgid "Fix: {}"
+msgstr "Solusi: {}"
+
+msgid "Fonts, icons and themes"
+msgstr "Font, ikon, dan tema"
+
+msgid "Full security check"
+msgstr "Pemeriksaan keamanan lengkap"
+
+msgid "Graphics card"
+msgstr "GPU"
+
+msgid "Headphones, mouse, keyboard and phone"
+msgstr "Headset, mouse, keyboard, dan HP"
+
+msgid "In the start menu"
+msgstr "Ada di menu boot"
+
+msgid "Install updates"
+msgstr "Pasang update"
+
+msgid "Internet and Wi-Fi"
+msgstr "Internet dan Wi-Fi"
+
+msgid "Keyboard"
+msgstr "Keyboard"
+
+msgid "Language"
+msgstr "Bahasa"
+
+msgid "Laptop check"
+msgstr "Cek laptop"
+
+msgid "Local time, like Windows"
+msgstr "Waktu lokal, sama seperti Windows"
+
+msgid "Maybe on a disk, but not in the start menu"
+msgstr "Mungkin ada di disk, tapi tidak ada di menu boot"
+
+msgid "Memory"
+msgstr "Memori"
+
+msgid "Microsoft's spare boot file"
+msgstr "File boot cadangan Microsoft"
+
+msgid "Mouse and touchpad"
+msgstr "Mouse dan touchpad"
+
+msgid "NEX Control Center"
+msgstr "Pusat Kontrol NEX"
+
+msgid "Needs attention"
+msgstr "Perlu diperhatikan"
+
+msgid "Network"
+msgstr "Jaringan"
+
+msgid "Network service"
+msgstr "Layanan jaringan"
+
+msgid "Not there"
+msgstr "Tidak ada"
+
+msgid "Nothing found. Try a shorter word."
+msgstr "Tidak ditemukan. Coba kata yang lebih pendek."
+
+msgid "Open"
+msgstr "Buka"
+
+msgid "Open NEX Assistant"
+msgstr "Buka NEX Assistant"
+
+msgid "Opens GitHub in the browser"
+msgstr "Membuka GitHub di browser"
+
+msgid "Other desktop"
+msgstr "Desktop lain"
+
+msgid "Overview"
+msgstr "Ringkasan"
+
+msgid "Packages"
+msgstr "Paket"
+
+msgid "Page: {}"
+msgstr "Halaman: {}"
+
+msgid "Power and battery"
+msgstr "Daya dan baterai"
+
+msgid "Printers"
+msgstr "Printer"
+
+msgid "Processor"
+msgstr "Prosesor"
+
+msgid "Program limits"
+msgstr "Batas program"
+
+msgid "Replaced by NEX OS"
+msgstr "Tertimpa NEX OS"
+
+msgid "Report a problem"
+msgstr "Laporkan masalah"
+
+msgid "Resolution, second monitor and projector"
+msgstr "Resolusi, monitor kedua, dan proyektor"
+
+msgid "Return to a restore point"
+msgstr "Kembali ke titik pulih"
+
+msgid "Saved networks, VPN and DNS"
+msgstr "Jaringan tersimpan, VPN, dan DNS"
+
+msgid "Saves the state of the system, not your documents"
+msgstr "Menyimpan keadaan sistem, bukan dokumenmu"
+
+msgid "Screen lock"
+msgstr "Kunci layar"
+
+msgid "Search results"
+msgstr "Hasil pencarian"
+
+msgid "Search settings"
+msgstr "Cari pengaturan"
+
+msgid "Security"
+msgstr "Keamanan"
+
+msgid "Security updates"
+msgstr "Update keamanan"
+
+msgid "Services"
+msgstr "Layanan"
+
+msgid "Shortcuts and layout"
+msgstr "Pintasan dan tata letak"
+
+msgid "Shows what is new and asks first"
+msgstr "Menampilkan yang baru dan bertanya dulu"
+
+msgid "Sleep, screen off and lid"
+msgstr "Tidur, layar mati, dan saat laptop ditutup"
+
+msgid "Speaker, microphone and volume of each program"
+msgstr "Speaker, mikrofon, dan volume tiap aplikasi"
+
+msgid "Speed, tapping and scrolling"
+msgstr "Kecepatan, ketuk, dan gulir"
+
+msgid "Start mode"
+msgstr "Mode boot"
+
+msgid "System"
+msgstr "Sistem"
+
+msgid "Taskbar layouts with pictures"
+msgstr "Bentuk taskbar dengan gambar"
+
+msgid "The check could not run."
+msgstr "Pemeriksaan tidak bisa dijalankan."
+
+msgid "The clock in Windows can be hours off"
+msgstr "Jam di Windows bisa meleset beberapa jam"
+
+msgid "The password of your account"
+msgstr "Kata sandi akunmu"
+
+msgid "The repair writes the start menu again, sets the clock like Windows, and puts Microsoft's boot file back. Partitions and Windows' files are not changed."
+msgstr "Perbaikan ini menulis ulang menu boot, menyamakan jam dengan Windows, dan mengembalikan file boot Microsoft. Partisi dan file Windows tidak diubah."
+
+msgid "The settings window of the desktop"
+msgstr "Jendela pengaturan bawaan desktop"
+
+msgid "There is no Windows on this computer."
+msgstr "Tidak ada Windows di komputer ini."
+
+msgid "Try Wi-Fi, sound, camera and screen, and write a report"
+msgstr "Coba Wi-Fi, suara, kamera, dan layar, lalu buat laporan"
+
+msgid "Updates"
+msgstr "Update"
+
+msgid "Updates and restore"
+msgstr "Update dan pemulihan"
+
+msgid "Website and downloads"
+msgstr "Web dan unduhan"
+
+msgid "When an update or a program causes trouble"
+msgstr "Kalau update atau aplikasi menimbulkan masalah"
+
+msgid "Which browser, mail and file manager opens"
+msgstr "Browser, email, dan pengelola file yang dipakai"
+
+msgid "Windows and start menu"
+msgstr "Windows dan menu boot"
+
+msgid "Windows is on this computer, and something can be repaired."
+msgstr "Ada Windows di komputer ini, dan ada yang bisa diperbaiki."
+
+msgid "Your own API key and base URL, or a model on this computer"
+msgstr "API key dan base URL sendiri, atau model di komputer ini"

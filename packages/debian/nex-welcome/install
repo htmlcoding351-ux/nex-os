@@ -7,3 +7,5 @@ apps/check/nex-check /usr/bin/nex-check 755
 apps/check/nex-check.desktop /usr/share/applications/nex-check.desktop
 apps/taskbar/nex-taskbar /usr/bin/nex-taskbar 755
 apps/taskbar/nex-taskbar.desktop /usr/share/applications/nex-taskbar.desktop
+apps/control/nex-control /usr/bin/nex-control 755
+apps/control/nex-control.desktop /usr/share/applications/nex-control.desktop

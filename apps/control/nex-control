@@ -1,0 +1,428 @@
+#!/usr/bin/python3 -I
+"""NEX Control Center: every setting of NEX OS in one window, with a search.
+
+The window itself changes only what nex-settings changes. Everything that needs
+administrator rights opens a terminal that shows what will happen and asks first.
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexlook  # noqa: E402
+import nexui  # noqa: E402
+from gi.repository import Gio  # noqa: E402
+from nexui import Gdk, GLib, Gtk, _, label, live, open_terminal, settings  # noqa: E402
+
+
+def N_(text):  # marks text that is translated where it is shown
+    return text
+
+
+WEB = "https://htmlcoding351-ux.github.io/nex-os/docs/"
+# Page: icon, title and rows. A row has a title, what it does, extra words for the
+# search, the command, and whether the command needs a terminal.
+PAGES = {
+    "home": ("nex-logo", N_("Overview"), []),
+    "look": ("preferences-desktop-wallpaper", N_("Look"), [
+        (N_("Taskbar layouts with pictures"), N_("Choose where the menu, the programs and the clock are"), "panel dock pill bar", ["nex-taskbar"], False),
+        (N_("Displays"), N_("Resolution, second monitor and projector"), "monitor layar proyektor hdmi resolusi", ["xfce4-display-settings"], False),
+        (N_("Fonts, icons and themes"), N_("All details of the look"), "font ikon tema huruf", ["xfce4-appearance-settings"], False),
+        (N_("Other desktop"), N_("Add MATE, Cinnamon, KDE Plasma or GNOME"), "mate cinnamon kde gnome", ["nex-welcome", "--page", "desktop"], False),
+    ]),
+    "devices": ("computer", N_("Devices"), [
+        (N_("Internet and Wi-Fi"), N_("Saved networks, VPN and DNS"), "wifi jaringan network vpn dns", ["nm-connection-editor"], False),
+        ("Bluetooth", N_("Headphones, mouse, keyboard and phone"), "headset bluetooth", ["blueman-manager"], False),
+        (N_("Sound"), N_("Speaker, microphone and volume of each program"), "suara audio mikrofon volume", ["pavucontrol"], False),
+        (N_("Mouse and touchpad"), N_("Speed, tapping and scrolling"), "touchpad kursor", ["xfce4-mouse-settings"], False),
+        (N_("Keyboard"), N_("Shortcuts and layout"), "keyboard shortcut pintasan", ["xfce4-keyboard-settings"], False),
+        (N_("Power and battery"), N_("Sleep, screen off and lid"), "baterai suspend tidur battery", ["xfce4-power-manager-settings"], False),
+        (N_("Printers"), N_("Add a printer or see the waiting pages"), "printer cetak print", ["system-config-printer"], False),
+        (N_("Graphics card"), N_("Drivers, faster GPU and external GPU"), "gpu nvidia amd intel vga driver egpu", ["nex-gpu"], True),
+        (N_("Laptop check"), N_("Try Wi-Fi, sound, camera and screen, and write a report"), "tes hardware kamera", ["nex-check"], False),
+    ]),
+    "update": ("nex-update", N_("Updates and restore"), [
+        (N_("Install updates"), N_("Shows what is new and asks first"), "update upgrade pembaruan", ["nex-update"], True),
+        (N_("Create a restore point now"), N_("Saves the state of the system, not your documents"), "backup titik pulih timeshift snapshot", ["nex-backup", "create"], True),
+        (N_("Return to a restore point"), N_("When an update or a program causes trouble"), "backup titik pulih restore kembali", ["/usr/lib/nex/restore-points"], True),
+    ]),
+    "security": ("security-high", N_("Security"), [
+        (N_("Full security check"), N_("Firewall, updates, encryption, Secure Boot and screen lock"), "keamanan firewall enkripsi", ["nex-doctor", "--security"], True),
+        (N_("Change password"), N_("The password of your account"), "sandi kata password passwd", ["passwd"], True),
+    ]),
+    "boot": ("drive-harddisk", N_("Windows and start menu"), []),
+    "apps": ("system-software-install", N_("Apps"), [
+        (N_("App store"), N_("Find, install and remove programs"), "toko aplikasi software store", ["gtk-launch", "org.gnome.Software"], False),
+        (N_("Apps for school, office and coding"), N_("Choose from a short list"), "sekolah kantor coding office", ["nex-welcome", "--page", "tools"], False),
+        (N_("Default programs"), N_("Which browser, mail and file manager opens"), "default browser bawaan", ["xfce4-mime-settings"], False),
+    ]),
+    "assistant": ("nex-assistant", "NEX Assistant", [
+        (N_("Open NEX Assistant"), N_("Ask about code, errors, Git and Linux"), "ai hermes chat asisten", ["nex-assistant"], False),
+        (N_("AI model"), N_("Your own API key and base URL, or a model on this computer"), "ai api key url openai model", ["nex-ai-model"], False),
+    ]),
+    "language": ("preferences-desktop-locale", N_("Language"), []),
+    "about": ("help-about", N_("About and help"), [
+        (N_("Website and downloads"), WEB.removeprefix("https://"), "web download iso bantuan help", ["xdg-open", WEB], False),
+        (N_("Report a problem"), N_("Opens GitHub in the browser"), "bug lapor masalah error", ["xdg-open", "https://github.com/htmlcoding351-ux/nex-os/issues"], False),
+        (N_("Find problems"), N_("Checks disk, memory, packages and services"), "doctor kesehatan health masalah", ["nex-doctor"], True),
+        (N_("All settings of XFCE"), N_("The settings window of the desktop"), "xfce settings pengaturan", ["xfce4-settings-manager"], False),
+    ]),
+}
+NAMES = {  # the checks of nex-doctor
+    "Disk space": N_("Disk space"), "Memory": N_("Memory"), "Packages": N_("Packages"), "Dependencies": N_("Dependencies"), "Updates": N_("Updates"),
+    "Network": N_("Network"), "Services": N_("Services"), "Network service": N_("Network service"), "Firewall": "Firewall", "Security updates": N_("Security updates"),
+    "Disk encryption": N_("Disk encryption"), "Secure Boot": "Secure Boot", "Program limits": N_("Program limits"), "Screen lock": N_("Screen lock"), "Disk health": N_("Disk health"),
+}
+MARKS = {"ok": ("emblem-ok-symbolic", "nex-ok"), "skipped": ("dialog-information-symbolic", "nex-dim"),
+         "warning": ("dialog-warning-symbolic", "nex-warn"), "failure": ("dialog-error-symbolic", "nex-bad")}
+CSS = b"""
+.nex-title { font-size: 160%; font-weight: bold; }
+.nex-name { font-weight: 600; }
+.nex-dim { color: #93A0AF; }
+.nex-ok { color: #00C98A; }
+.nex-warn { color: #E8A317; }
+.nex-bad { color: #FF5C7A; }
+.nex-card { border: 1px solid alpha(currentColor, .16); border-radius: 12px; padding: 12px 14px; }
+"""
+
+
+def has(command):
+    """Rows of programs that are not installed are left out, as on another desktop."""
+    return bool(GLib.find_program_in_path(command[0]))
+
+
+def output(*command, timeout=120):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def doctor(*args):
+    try:
+        found = json.loads(output("/usr/bin/nex-doctor", "--json", *args))
+        return [c for c in found if isinstance(c, dict) and c.get("level") in MARKS]
+    except ValueError:
+        return []
+
+
+def boot_state():
+    return dict(line.split("=", 1) for line in output("/usr/bin/nex-boot", "state").splitlines() if "=" in line)
+
+
+def system():
+    """What people need when they ask for help; nothing personal."""
+    release = {}
+    with open("/etc/os-release", encoding="utf-8") as f:
+        for line in f:
+            key, _eq, value = line.strip().partition("=")
+            release[key] = value.strip('"')
+    cpu = next((x.split(":", 1)[1].strip() for x in open("/proc/cpuinfo", encoding="utf-8") if x.startswith("model name")), "?")
+    memory = int(open("/proc/meminfo", encoding="utf-8").readline().split()[1]) / 1048576
+    version = output("dpkg-query", "-W", "-f", "${Version}", "nex-base", timeout=10)
+    return [(_("System"), f"{release.get('PRETTY_NAME', 'NEX OS')} ({version})"), (_("Base"), "Debian 13, Linux " + os.uname().release),
+            (_("Processor"), cpu), (_("Memory"), f"{memory:.1f} GiB"), (_("Desktop"), os.environ.get("XDG_CURRENT_DESKTOP", "?")),
+            (_("Start mode"), "UEFI" if os.path.isdir("/sys/firmware/efi") else "BIOS")]
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app, page):
+        super().__init__(application=app, icon_name="nex-settings", window_position=Gtk.WindowPosition.CENTER)
+        self.set_default_size(960, min(620, nexui.free_height(self)))
+        self.connect("key-press-event", self.on_key)
+        self.build(page)
+
+    def build(self, page):
+        """Create all widgets; called again after the language changed."""
+        if self.get_child():
+            self.get_child().destroy()
+        self.set_title(_("NEX Control Center"))
+        self.boxes, self.filled, self.found = {}, set(), []
+        self.stack = Gtk.Stack(hexpand=True, vexpand=True)
+        self.list = Gtk.ListBox()
+        for name, (icon, title, _rows) in PAGES.items():
+            row, line = Gtk.ListBoxRow(name=name), Gtk.Box(spacing=12, margin=10)
+            line.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR))
+            line.add(label(_(title)))
+            row.add(line)
+            row.get_accessible().set_name(_(title))
+            self.list.add(row)
+            self.add_page(name)
+        self.add_page("search")
+        self.list.connect("row-selected", self.on_row)
+        self.search = Gtk.SearchEntry(placeholder_text=_("Search settings"), margin=10)
+        self.search.connect("search-changed", self.on_search)
+        self.search.connect("activate", lambda *_a: self.found and self.found[0].clicked())
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, width_request=236)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        scroll.add(self.list)
+        side.add(self.search)
+        side.add(scroll)
+        whole = Gtk.Box()
+        whole.add(side)
+        whole.add(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+        whole.add(self.stack)
+        self.add(whole)
+        self.show_all()
+        self.show_page(page)
+        self.list.get_selected_row().grab_focus()
+
+    def add_page(self, name):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=24)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroll.add(box)
+        self.boxes[name] = box
+        self.stack.add_named(scroll, name)
+
+    def on_key(self, _w, event):
+        if event.state & Gdk.ModifierType.CONTROL_MASK and event.keyval == Gdk.KEY_f:
+            self.search.grab_focus()
+            return True
+        if event.keyval == Gdk.KEY_Escape and self.search.get_text():
+            self.search.set_text("")
+            return True
+        return False
+
+    def show_page(self, name):
+        self.list.select_row(self.list.get_row_at_index(list(PAGES).index(name)))
+
+    def on_row(self, _list, row):
+        if not row:
+            return
+        name = row.get_name()
+        if self.search.get_text():
+            self.search.set_text("")
+        if name not in self.filled:  # pages are made when they are first opened
+            self.filled.add(name)
+            box = self.boxes[name]
+            box.add(label(_(PAGES[name][1]), "nex-title"))
+            getattr(self, f"page_{name}", lambda _b: None)(box)
+            self.rows(box, PAGES[name][2])
+            box.show_all()
+        self.stack.set_visible_child_name(name)
+
+    # ---- Building blocks
+    def rows(self, box, rows):
+        buttons = []
+        for title, about, _words, command, terminal in rows:
+            if not has(command):
+                continue
+            line, text = Gtk.Box(spacing=16), Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+            line.get_style_context().add_class("nex-card")
+            text.add(label(_(title), "nex-name"))
+            text.add(label(_(about), "nex-dim"))
+            line.add(text)
+            b = Gtk.Button(label=_("Open"), valign=Gtk.Align.CENTER)
+            b.get_accessible().set_name(f"{_('Open')}: {_(title)}")
+            b.connect("clicked", self.start, command, terminal)
+            line.add(b)
+            box.add(line)
+            buttons.append(b)
+        return buttons
+
+    def start(self, _button, command, terminal):
+        if terminal:
+            open_terminal(*command)
+        else:
+            subprocess.Popen(command, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def problem(self, text):
+        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
+                              buttons=Gtk.ButtonsType.CLOSE, text=_("This setting could not be changed"), secondary_text=text)
+        d.run()
+        d.destroy()
+
+    def later(self, box, work, show):
+        """Run slow work beside the window, then show its result in the box."""
+        busy = Gtk.Box(spacing=10)
+        busy.add(Gtk.Spinner(active=True))
+        busy.add(label(_("Checking…"), "nex-dim"))
+        box.add(busy)
+
+        def done(result):
+            if box.get_toplevel() is self:  # the page may be gone after a language change
+                busy.destroy()
+                show(box, result)
+                box.show_all()
+
+        threading.Thread(target=lambda: GLib.idle_add(done, work()), daemon=True).start()
+
+    def checks(self, box, found):
+        for c in found:
+            icon, color = MARKS[c["level"]]
+            line, text = Gtk.Box(spacing=12), Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            mark = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR)
+            mark.get_style_context().add_class(color)
+            mark.set_valign(Gtk.Align.START)
+            line.add(mark)
+            text.add(label(_(NAMES.get(c.get("name"), str(c.get("name")))), "nex-name"))
+            text.add(label(str(c.get("detail", "")), "nex-dim"))
+            if c.get("fix"):
+                text.add(label(_("Fix: {}").format(c["fix"]), selectable=True))
+            line.add(text)
+            box.add(line)
+
+    # ---- Pages
+    def on_search(self, entry):
+        words = entry.get_text().lower().split()
+        if not words:
+            row = self.list.get_selected_row() or self.list.get_row_at_index(0)
+            self.stack.set_visible_child_name(row.get_name())
+            return
+        box = self.boxes["search"]
+        for w in box.get_children():
+            w.destroy()
+        hits = [r for _icon, _title, rows in PAGES.values() for r in rows
+                if all(w in " ".join((r[0], _(r[0]), r[1], _(r[1]), r[2])).lower() for w in words)]
+        pages = [(n, p[1]) for n, p in PAGES.items() if all(w in f"{p[1]} {_(p[1])}".lower() for w in words)]
+        box.add(label(_("Search results"), "nex-title"))
+        self.found = self.rows(box, hits)
+        for name, title in pages:
+            b = Gtk.Button(label=_("Page: {}").format(_(title)), halign=Gtk.Align.START)
+            b.connect("clicked", lambda _w, n=name: self.jump(n))
+            box.add(b)
+            self.found.append(b)
+        if not self.found:
+            box.add(label(_("Nothing found. Try a shorter word."), "nex-dim"))
+        box.show_all()
+        self.stack.set_visible_child_name("search")
+
+    def jump(self, name):
+        self.list.unselect_all()
+        self.search.set_text("")
+        self.show_page(name)
+
+    def page_home(self, box):
+        self.later(box, lambda: (doctor("--offline"), doctor("--security"), boot_state()), self.show_home)
+
+    def show_home(self, box, result):
+        health, security, boot = result
+        seen = {c.get("name") for c in health}
+        found = health + [c for c in security if c.get("name") not in seen]
+        bad = [c for c in found if c["level"] in ("warning", "failure")]
+        if not found:
+            box.add(label(_("The check could not run."), "nex-warn"))
+        elif bad:
+            box.add(label(_("Needs attention"), "nex-warn"))
+            self.checks(box, bad)
+        else:
+            box.add(label(_("Everything is fine."), "nex-ok"))
+        self.checks(box, [c for c in found if c.get("name") in ("Disk space", "Memory", "Updates", "Firewall") and c not in bad])
+        if self.boot_problems(boot):
+            box.add(label(_("Windows is on this computer, and something can be repaired."), "nex-warn"))
+            b = Gtk.Button(label=_("Windows and start menu"), halign=Gtk.Align.START)
+            b.connect("clicked", lambda *_a: self.show_page("boot"))
+            box.add(b)
+        self.rows(box, [PAGES["update"][2][0], PAGES["about"][2][2]])
+
+    def page_look(self, box):
+        nexlook.fill(box, self.problem)
+
+    def page_security(self, box):
+        place = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.add(place)
+        self.later(place, lambda: doctor("--security"), self.checks)
+
+    @staticmethod
+    def boot_problems(state):
+        """Windows is there, and the menu, the clock or the spare file is wrong."""
+        return state.get("windows") == "disk" or state.get("windows") == "menu" and (state.get("clock") == "utc" or state.get("spare") == "ours")
+
+    def page_boot(self, box):
+        if live():
+            box.add(label(_("Available after NEX OS is installed."), "nex-dim"))
+            return
+        self.later(box, boot_state, self.show_boot)
+
+    def show_boot(self, box, state):
+        windows = state.get("windows")
+        if windows == "no":
+            box.add(label(_("There is no Windows on this computer.")))
+            return
+        lines = [{"name": "Windows", "level": "ok" if windows == "menu" else "warning",
+                  "detail": _("In the start menu") if windows == "menu" else _("Maybe on a disk, but not in the start menu")},
+                 {"name": _("Clock"), "level": "ok" if state.get("clock") == "local" else "warning",
+                  "detail": _("Local time, like Windows") if state.get("clock") == "local" else _("The clock in Windows can be hours off")}]
+        if state.get("firmware") == "uefi":
+            level, detail = {"microsoft": ("ok", _("Fine")), "ours": ("warning", _("Replaced by NEX OS")), "none": ("skipped", _("Not there"))}.get(
+                state.get("spare"), ("skipped", _("Checked during the repair")))
+            lines.append({"name": _("Microsoft's spare boot file"), "level": level, "detail": detail})
+        self.checks(box, lines)
+        box.add(label(_("The repair writes the start menu again, sets the clock like Windows, and puts Microsoft's boot file back. "
+                        "Partitions and Windows' files are not changed."), "nex-dim"))
+        b = Gtk.Button(label=_("Check and repair"), halign=Gtk.Align.START)
+        b.connect("clicked", self.start, ["nex-boot", "fix"], True)
+        box.add(b)
+
+    def page_language(self, box):
+        box.add(label(_("Language of the menus and programs")))
+        current, group = settings("get", "language")[1], None
+        for code, name in (("system", _("As chosen during installation")), ("id", "Bahasa Indonesia"), ("en", "English")):
+            r = Gtk.RadioButton.new_with_label_from_widget(group, name)
+            group = group or r
+            r.set_active(code == current)
+            r.connect("toggled", self.on_language, code)
+            box.add(r)
+        box.add(label(_("Other programs use the new language after you log in again."), "nex-dim"))
+
+    def on_language(self, radio, code):
+        if not radio.get_active():
+            return
+        ok, text = settings("set", "language", code)
+        if not ok:
+            self.problem(text)
+            return
+        nexui.use_language(code)
+        if code != "system":
+            os.environ["LANGUAGE"] = code  # for the tools that this window starts
+        GLib.idle_add(self.build, "language")
+
+    def page_about(self, box):
+        facts = system()
+        grid = Gtk.Grid(column_spacing=24, row_spacing=6)
+        for i, (key, value) in enumerate(facts):
+            grid.attach(label(key, "nex-dim"), 0, i, 1, 1)
+            grid.attach(label(value, selectable=True), 1, i, 1, 1)
+        box.add(grid)
+        copy = Gtk.Button(label=_("Copy, for example for a problem report"), halign=Gtk.Align.START)
+
+        def on_copy(_w):
+            Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text("\n".join(f"{k}: {v}" for k, v in facts), -1)
+            copy.set_label(_("Copied"))
+
+        copy.connect("clicked", on_copy)
+        box.add(copy)
+
+
+def main():
+    if os.geteuid() == 0:
+        sys.exit("NEX Control Center must not run as root")
+    if len(sys.argv) > 2 or sys.argv[1:2] and sys.argv[1] not in PAGES:
+        sys.exit("nex-control [" + " | ".join(PAGES) + "]")
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    GLib.set_prgname("nex-control")
+    app = Gtk.Application(application_id="id.nexos.Control", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+
+    def startup(_app):
+        nexui.style(CSS + nexlook.CSS)
+        nexui.use_language(settings("get", "language")[1])
+
+    def opened(app, line):
+        """Also runs when the window is already open and a page is asked for."""
+        page = line.get_arguments()[1:2]
+        window = app.get_active_window()
+        if window and page:
+            window.jump(page[0])
+        (window or Window(app, *(page or ["home"]))).present()
+        return 0
+
+    app.connect("startup", startup)
+    app.connect("command-line", opened)
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

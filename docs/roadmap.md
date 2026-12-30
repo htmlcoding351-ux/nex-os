@@ -6,9 +6,12 @@
 | Alpha 0.3 | Repository APT NEX OS bertanda tangan | terbit |
 | Alpha 0.4 | NEX Welcome, toko aplikasi, bahasa Indonesia, titik pulih | terbit, terakhir 0.4.1 |
 | Alpha 0.5 | Siap sekolah dan kantor, pusat keamanan, tiga layout taskbar, Quick Settings, menu boot dua pintu | terbit |
-| Berikutnya | Uji di laptop fisik | belum |
-| Beta | Pilihan desktop di NEX Welcome, uji MATE, Cinnamon, KDE, GNOME di mesin virtual; uji di laptop asli | sebagian |
-| RC | Audit keamanan, terjemahan installer | belum |
+| Alpha 0.6 | Desktop tambahan, NEX Laptop Check, model AI sendiri, dual boot yang aman | terbit, terakhir 0.6.2 |
+| Alpha 0.7 | Pusat Kontrol NEX, `nex boot fix` untuk dual boot, installer berbahasa Indonesia | dibuat |
+| Alpha 0.8 | Pindah dari Windows, backup file pribadi | rencana |
+| Alpha 0.9 | Audit keamanan, pemulihan dari menu boot | rencana |
+| 1.0 Beta | Hanya perbaikan bug, dan syarat Beta di bawah terpenuhi | belum |
+| RC | Tanpa fitur baru | belum |
 | Stable | Dukungan mengikuti Debian 13 | belum |
 
 ## Prioritas berikutnya

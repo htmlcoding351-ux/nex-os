@@ -148,6 +148,20 @@ def check_windows():
         guest("firmware menu starts nex first and keeps Windows", "efibootmgr && efibootmgr | grep -q 'Windows Boot Manager' && first=$(efibootmgr | sed -n 's/^BootOrder: \\([0-9A-F]*\\).*/\\1/p') && efibootmgr | grep -i \"^Boot$first.* nex\"", True)
 
 
+def repair_windows():
+    """Break the menu, the clock and the spare boot file as NEX OS 0.6.1 did; "nex boot fix" repairs them."""
+    good = "menu local " + ("none" if a.firmware == "bios" else "microsoft")
+    state = "nex-boot state | sed -n 's/^\\(windows\\|clock\\|spare\\)=//p' | xargs"
+    check("nex boot sees nothing to repair", vm.sh(state)[1] == good, vm.sh(state)[1])
+    vm.sh("sed -i \"s/^menuentry 'Windows/menuentry 'Hidden/\" /boot/grub/grub.cfg; sed -i 's/LOCAL/UTC/' /etc/adjtime")
+    if a.firmware != "bios":
+        vm.sh("cp /boot/efi/EFI/nex/shimx64.efi /boot/efi/EFI/Boot/bootx64.efi")
+    broken = "disk utc " + ("none" if a.firmware == "bios" else "ours")
+    check("nex boot sees the damage", vm.sh(state)[1] == broken, vm.sh(state)[1])
+    guest("nex boot fix works", "yes | LANG=C.UTF-8 nex-boot fix", True, timeout=200)
+    check("everything is repaired", vm.sh(state)[1] == good, vm.sh(state)[1])
+
+
 def start_windows():
     """Choose Windows in the menu once, then come back to NEX OS."""
     serial = vm.out / f"{name}-disk-serial.log"
@@ -169,6 +183,11 @@ try:
             vm.keys("i")
     vm.wait_shell()
     if a.door:
+        look = "runuser -u nex -- env DISPLAY=:0 XAUTHORITY=/home/nex/.Xauthority xwininfo -root -tree | grep -F '\"NEX OS\"'"
+        check("the installer asks for the language", vm.wait_for(look, 420))
+        time.sleep(5)
+        vm.shot("0-language")
+        vm.keys("ret")  # the first button: Bahasa Indonesia
         check("boot entry opens the installer", vm.wait_for("grep -qw nex.mode=install /proc/cmdline && pgrep -x calamares", 420))
     else:
         assert vm.wait_for("pgrep -u nex -x xfdesktop && pgrep -u nex -x xfce4-panel", 420), "no live desktop"
@@ -276,6 +295,8 @@ try:
         guest("root is on an encrypted device", "lsblk -rno TYPE,MOUNTPOINT | grep '^crypt /$'")
         guest("key file is private", "find /boot/initrd.img-* /crypto_keyfile.bin -perm /077 2>/dev/null | grep . && exit 1 || true")
     guest("time zone and locale", "readlink /etc/localtime | grep Jakarta && grep LANG= /etc/default/locale /etc/locale.conf 2>/dev/null", True)
+    if a.door:
+        guest("the system speaks the language of the installer", "grep -q '^LANG=id_ID' /etc/default/locale")
     guest("firewall, no SSH server", "nft list chain inet nex_firewall input | grep -q 'policy drop' && ! command -v sshd")
     guest("no failed services", "x=$(systemctl --failed --plain --no-legend); test -z \"$x\" || { echo \"$x\"; false; }")
     guest("machine ID is unique", "test $(stat -c %s /etc/machine-id) = 33")
@@ -294,6 +315,8 @@ try:
     c, o = vm.user("nex doctor", name="next", timeout=150)
     check("nex doctor reports no failures", c in (0, 1) and "firewall" in o.lower(), o)
     if a.dualboot:
+        repair_windows()
+        check_windows()
         start_windows()
         vm.qmp("system_reset")
     else:

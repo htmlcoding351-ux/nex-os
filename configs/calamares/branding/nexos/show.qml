@@ -5,6 +5,9 @@ import calamares.slideshow 1.0
 Presentation {
     id: show
 
+    // The installer's language: English, or Indonesian.
+    function tr(en, id) { return Qt.locale().name.substring(0, 2) === "id" ? id : en; }
+
     function onActivate() { timer.running = true; }
     function onLeave() { timer.running = false; }
 
@@ -53,18 +56,32 @@ Presentation {
         }
     }
 
-    Page { heading: "Welcome to NEX OS"; picture: "icon-welcome.png"
-        body: "A light, stable system built on Debian 13. Installation takes a few minutes, and you can leave this window open." }
-    Page { heading: "Cyber Desktop Experience"; picture: "icon-desktop.png"
-        body: "XFCE with a dark, consistent look. On older laptops, turn on Performance Mode from the menu to switch off visual effects." }
-    Page { heading: "Built for Developers"; picture: "icon-developer.png"
-        body: "Git, GCC, CMake and Python are ready to use. Add Rust with one command: rustup default stable." }
-    Page { heading: "Rust and C Systems Tools"; picture: "icon-tools.png"
-        body: "Type nex in a terminal to view your system, check its health, and review updates before they are installed." }
-    Page { heading: "NEX Assistant powered by Hermes Agent"; picture: "icon-assistant.png"
-        body: "An optional AI helper for code, Git and Linux. It only reads files you attach, and every command waits for your approval." }
-    Page { heading: "Privacy and Security"; picture: "icon-privacy.png"
-        body: "No telemetry. The firewall blocks incoming connections, and security updates install automatically." }
-    Page { heading: "Ready for Everyday Computing"; picture: "icon-everyday.png"
-        body: "Browser, media, documents and tools are included. Find more software with: sudo apt install <name>." }
+    Page { picture: "icon-welcome.png"
+        heading: show.tr("Welcome to NEX OS", "Selamat datang di NEX OS")
+        body: show.tr("A light, stable system built on Debian 13. Installation takes a few minutes, and you can leave this window open.",
+                      "Sistem yang ringan dan stabil, dibuat di atas Debian 13. Pemasangan butuh beberapa menit, dan jendela ini boleh dibiarkan terbuka.") }
+    Page { picture: "icon-desktop.png"
+        heading: show.tr("Cyber Desktop Experience", "Desktop Bergaya Cyber")
+        body: show.tr("XFCE with a dark, consistent look. On older laptops, turn on Performance Mode in NEX Control Center to switch off visual effects.",
+                      "XFCE dengan tampilan gelap yang seragam. Di laptop lama, nyalakan Mode Performa di Pusat Kontrol NEX untuk mematikan efek visual.") }
+    Page { picture: "icon-developer.png"
+        heading: show.tr("Ready for School, Work and Code", "Siap untuk Sekolah, Kerja, dan Coding")
+        body: show.tr("LibreOffice, printers, Git, GCC and Python are ready to use. Choose more programs in NEX Welcome.",
+                      "LibreOffice, printer, Git, GCC, dan Python siap dipakai. Aplikasi lain bisa dipilih di NEX Welcome.") }
+    Page { picture: "icon-tools.png"
+        heading: show.tr("Every Setting in One Place", "Semua Pengaturan di Satu Tempat")
+        body: show.tr("Open NEX Control Center for the look, updates, security, devices, and Windows next to NEX OS.",
+                      "Buka Pusat Kontrol NEX untuk tampilan, update, keamanan, perangkat, dan Windows di sebelah NEX OS.") }
+    Page { picture: "icon-assistant.png"
+        heading: show.tr("NEX Assistant powered by Hermes Agent", "NEX Assistant dengan Hermes Agent")
+        body: show.tr("An optional AI helper for code, Git and Linux. It only reads files you attach, and every command waits for your approval.",
+                      "Asisten AI pilihan untuk kode, Git, dan Linux. Ia hanya membaca file yang kamu lampirkan, dan setiap perintah menunggu izinmu.") }
+    Page { picture: "icon-privacy.png"
+        heading: show.tr("Privacy and Security", "Privasi dan Keamanan")
+        body: show.tr("No telemetry. The firewall blocks incoming connections, and security updates install automatically.",
+                      "Tanpa telemetri. Firewall memblokir koneksi masuk, dan update keamanan terpasang otomatis.") }
+    Page { picture: "icon-everyday.png"
+        heading: show.tr("Ready for Everyday Computing", "Siap Dipakai Setiap Hari")
+        body: show.tr("Browser, media, documents and tools are included. Find more in the app store.",
+                      "Browser, media, dokumen, dan alat sudah ada. Cari aplikasi lain di toko aplikasi.") }
 }

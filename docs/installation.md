@@ -14,9 +14,9 @@
 ## 1. Periksa ISO dan buat USB
 
 ```bash
-sha256sum -c nex-os-0.6.2-alpha-xfce-amd64.iso.sha256
+sha256sum -c nex-os-0.7.0-alpha-xfce-amd64.iso.sha256
 lsblk                       # cari nama USB Anda, misalnya /dev/sdX
-sudo dd if=nex-os-0.6.2-alpha-xfce-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=nex-os-0.7.0-alpha-xfce-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 `dd` menghapus seluruh isi USB. Pastikan nama perangkatnya benar. Di Windows, gunakan Rufus dalam mode *DD Image* atau balenaEtcher.
@@ -94,3 +94,7 @@ Titik pulih disimpan di disk yang sama, jadi bukan pengganti cadangan dokumen. Y
 - Layar hitam: pilih **Try NEX OS (safe graphics)** atau **Install NEX OS (safe graphics)**.
 - Desktop gagal muncul: pilih **recovery mode**, lalu jalankan `nex doctor`.
 - Membuka port firewall: ubah `/etc/nex/firewall.d/local.nft`, lalu `sudo systemctl reload nex-firewall`.
+
+## Memperbaiki dual boot
+
+Kalau Windows hilang dari menu boot, atau jam di Windows meleset, buka **Pusat Kontrol NEX > Windows dan menu boot > Periksa dan perbaiki**, atau jalankan `nex boot fix`. Alat ini menulis ulang menu boot, menyimpan jam sebagai waktu lokal seperti Windows, dan mengembalikan file boot cadangan Microsoft kalau tertimpa. Partisi dan file Windows tidak diubah, dan kamu ditanya dulu.

@@ -11,12 +11,11 @@ import subprocess
 import sys
 
 sys.path.insert(0, "/usr/lib/nex/python")
+import nexlook  # noqa: E402
 import nexui  # noqa: E402
-from nexui import GLib, Gtk, _, label, open_terminal  # noqa: E402
-from gi.repository import GdkPixbuf  # noqa: E402
+from nexui import GLib, Gtk, _, label, live, open_terminal, settings  # noqa: E402
 
 DONE = os.path.join(GLib.get_user_config_dir(), "nex", "welcome-done")
-WALLPAPERS = ["nex-cyber-core", "nex-neon-grid", "nex-midnight", "nex-emerald", "nex-minimal"]
 
 
 def N_(text):  # marks text that is translated where it is shown
@@ -62,19 +61,7 @@ CSS = b"""
 .nex-title { font-size: 170%; font-weight: bold; }
 .nex-dim { color: #93A0AF; }
 .nex-ok { color: #00FFAA; }
-.nex-wall { padding: 4px; border-radius: 10px; }
-.nex-wall:checked { background: #00E5FF; }
 """
-
-
-def settings(*args):
-    r = subprocess.run(["/usr/bin/nex-settings", *args], capture_output=True, text=True, timeout=30)
-    return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr).strip()
-
-
-def live():
-    with open("/proc/cmdline", encoding="utf-8") as f:
-        return "boot=live" in f.read().split()
 
 
 class Window(Gtk.ApplicationWindow):
@@ -85,7 +72,7 @@ class Window(Gtk.ApplicationWindow):
         self.set_default_size(760, min(560, nexui.free_height(self)))
         self.set_position(Gtk.WindowPosition.CENTER)
         self.connect("delete-event", self.on_close)
-        self.page, self.new_language = 0, False
+        self.page, self.new_language = self.PAGES.index(app.page), False
         self.build()
 
     def build(self):
@@ -177,63 +164,7 @@ class Window(Gtk.ApplicationWindow):
 
     def page_look(self, box):
         self.head(box, _("Look"), _("Changes are visible immediately."))
-        row = Gtk.Box(spacing=18)
-        current, group = settings("get", "variant")[1], None
-        for code, name in (("dark", _("Dark")), ("light", _("Light"))):
-            r = Gtk.RadioButton.new_with_label_from_widget(group, name)
-            group = group or r
-            r.set_active(code == current)
-            r.connect("toggled", lambda w, c=code: w.get_active() and self.change("variant", c))
-            row.add(r)
-        box.add(row)
-        grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3, min_children_per_line=2,
-                           row_spacing=8, column_spacing=8, homogeneous=True)
-        current, group = settings("get", "wallpaper")[1], None
-        for name in WALLPAPERS:
-            r = Gtk.RadioButton.new_from_widget(group)
-            group = group or r
-            r.set_mode(False)  # looks like a button
-            r.set_tooltip_text(name.removeprefix("nex-").replace("-", " ").title())
-            r.get_accessible().set_name(r.get_tooltip_text())
-            r.get_style_context().add_class("nex-wall")
-            try:
-                r.add(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                    f"/usr/share/backgrounds/nex/{name}/{name}-dark-1366x768.png", 196, 110, True)))
-            except GLib.Error:
-                r.add(Gtk.Label(label=r.get_tooltip_text()))
-            r.set_active(name == current)
-            r.connect("toggled", lambda w, n=name: w.get_active() and self.change("wallpaper", n))
-            grid.add(r)
-        box.add(grid)
-        ok, current = settings("taskbar")
-        if ok:
-            box.add(label(_("Taskbar"), "nex-ok"))
-            row, group = Gtk.Box(spacing=18), None
-            for code, name in (("pill", "Floating Pill"), ("dual", "Dual-Bar"), ("edge", "Edge-to-Edge"), ("classic", _("Classic with dock"))):
-                r = Gtk.RadioButton.new_with_label_from_widget(group, name)
-                group = group or r
-                r.set_active(code == current)
-                r.connect("toggled", lambda w, c=code: w.get_active() and self.run_setting("taskbar", c))
-                row.add(r)
-            box.add(row)
-            blur = Gtk.CheckButton(label=_("Blur behind the taskbar, for faster computers"))
-            blur.set_active(settings("blur")[1] == "on")
-            blur.connect("toggled", lambda w: self.run_setting("blur", "on" if w.get_active() else "off"))
-            box.add(blur)
-        perf = Gtk.CheckButton(label=_("Performance mode: no visual effects, for older computers"))
-        perf.set_active(settings("get", "performance_mode")[1] == "true")
-        perf.connect("toggled", lambda w: self.change("performance_mode", "on" if w.get_active() else "off"))
-        box.add(perf)
-
-    def run_setting(self, *args):
-        ok, text = settings(*args)
-        if not ok:
-            self.problem(text)
-
-    def change(self, key, value):
-        ok, text = settings("set", key, value)
-        if not ok:
-            self.problem(text)
+        nexlook.fill(box, self.problem)
 
     def page_desktop(self, box):
         self.head(box, _("Desktop"), _("NEX OS uses XFCE. You can add another desktop: it is downloaded, and XFCE stays. "
@@ -319,12 +250,13 @@ class Window(Gtk.ApplicationWindow):
 
 
 class App(Gtk.Application):
-    def __init__(self):
+    def __init__(self, page):
         super().__init__(application_id="id.nexos.Welcome")
+        self.page = page
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
-        nexui.style(CSS)
+        nexui.style(CSS + nexlook.CSS)
         nexui.use_language(settings("get", "language")[1])
 
     def do_activate(self):
@@ -339,4 +271,10 @@ if __name__ == "__main__":
         if os.path.exists(DONE) or live():
             sys.exit(0)
     signal.signal(signal.SIGINT, signal.SIG_DFL)
-    sys.exit(App().run(sys.argv))
+    page = "language"
+    if "--page" in sys.argv:  # used by NEX Control Center
+        at = sys.argv.index("--page")
+        page = sys.argv[at + 1] if sys.argv[at + 1:] else ""
+        if page not in Window.PAGES:
+            sys.exit("nex-welcome --page " + " | ".join(Window.PAGES))
+    sys.exit(App(page).run(sys.argv[:1]))

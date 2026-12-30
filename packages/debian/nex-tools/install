@@ -9,4 +9,5 @@ scripts/install-hermes.sh /usr/lib/nex/install-hermes.sh 755
 agent/hermes-requirements.txt /usr/share/nex/hermes-requirements.txt
 packages/rust/target/release/nex-backup /usr/bin/nex-backup 755
 apps/lib/nexui.py /usr/lib/nex/python/nexui.py
+apps/lib/nexlook.py /usr/lib/nex/python/nexlook.py
 build/nex-os.mo /usr/share/locale/id/LC_MESSAGES/nex-os.mo

@@ -40,7 +40,7 @@
         <value type="string" value="nex-assistant.desktop"/>
         <value type="string" value="nex-update.desktop"/>
         <value type="string" value="nex-doctor.desktop"/>
-        <value type="string" value="xfce-settings-manager.desktop"/>
+        <value type="string" value="nex-control.desktop"/>
       </property>
     </property>
     <property name="plugin-8" type="string" value="separator">

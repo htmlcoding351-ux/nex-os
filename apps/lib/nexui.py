@@ -42,8 +42,22 @@ def label(text, *classes, selectable=False):
 
 def open_terminal(*argv):
     term = "xfce4-terminal" if GLib.find_program_in_path("xfce4-terminal") else "x-terminal-emulator"
-    flag = ["--hold", "-x"] if term == "xfce4-terminal" else ["-e"]
-    subprocess.Popen([term, *flag, *argv], start_new_session=True)
+    # "hold" keeps the window open until Enter, in every terminal
+    subprocess.Popen([term, "-x" if term == "xfce4-terminal" else "-e", "/usr/lib/nex/hold", *argv], start_new_session=True)
+
+
+def settings(*args):
+    """Run nex-settings; returns (worked, output or reason)."""
+    try:
+        r = subprocess.run(["/usr/bin/nex-settings", *args], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+    return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr).strip()
+
+
+def live():
+    with open("/proc/cmdline", encoding="utf-8") as f:
+        return "boot=live" in f.read().split()
 
 
 def free_height(widget):

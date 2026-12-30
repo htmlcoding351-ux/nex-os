@@ -1,0 +1,102 @@
+#!/bin/bash
+# Windows next to NEX OS: show what is wrong with the start menu, the clock and
+# Microsoft's spare boot file, and repair it. Asks before every change.
+set -u
+ROOT=${NEX_ROOT_DIR:-}   # only for tests
+case ${LANGUAGE:-${LANG:-}} in id*) ID=1 ;; *) ID= ;; esac
+say() { if [[ $ID ]]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }
+ask() { local a; say "$1 [y/N] " "$2 [y/T] "; read -r a && [[ $a == [yY]* ]]; }
+die() { say "$1" "$2" >&2; exit 1; }
+
+MENU=$ROOT/boot/grub/grub.cfg
+EFI=$ROOT/boot/efi/EFI
+WINDOWS=$EFI/Microsoft/Boot/bootmgfw.efi
+SPARE=$EFI/Boot/bootx64.efi
+
+firmware() { if [[ -d $ROOT/sys/firmware/efi ]]; then echo uefi; else echo bios; fi; }
+in_menu() { grep -q "^menuentry 'Windows" "$MENU" 2>/dev/null; }
+# A Windows disk has an NTFS partition, or a partition only Microsoft uses. Those can be seen without administrator rights.
+on_disk() { lsblk -rno FSTYPE,PARTTYPE 2>/dev/null | grep -Eqi '^ntfs |e3c9e316-0b5c-4db8-817d-f92df00215ae'; }
+clock() { if [[ $(sed -n 3p "$ROOT/etc/adjtime" 2>/dev/null) == LOCAL ]]; then echo local; else echo utc; fi; }
+
+# ours: Debian's GRUB or shim is in the place of Microsoft's spare boot file.
+spare() {
+    if [[ $(firmware) == bios ]]; then echo none
+    elif [[ ! -r $EFI || ! -x $EFI ]]; then echo unknown   # needs administrator rights
+    elif [[ ! -f $WINDOWS || ! -f $SPARE ]]; then echo none
+    elif cmp -s "$WINDOWS" "$SPARE"; then echo microsoft
+    elif grep -qaE '(shim|grub)\.debian' "$SPARE" || cmp -s "$SPARE" "$EFI/nex/shimx64.efi" || cmp -s "$SPARE" "$EFI/nex/grubx64.efi"; then echo ours
+    else echo other; fi
+}
+
+# For NEX Control Center: one KEY=VALUE per line, never translated.
+state() {
+    local w=no
+    if in_menu; then w=menu; elif on_disk; then w=disk; fi
+    printf 'firmware=%s\nwindows=%s\nclock=%s\nspare=%s\n' "$(firmware)" "$w" "$(clock)" "$(spare)"
+}
+
+status() {
+    say "Start mode: $(firmware)" "Mode boot: $(firmware)"
+    if in_menu; then say "Windows: in the start menu" "Windows: ada di menu boot"
+    elif on_disk; then say "Windows: maybe on a disk, but not in the start menu" "Windows: mungkin ada di disk, tapi tidak ada di menu boot"
+    else say "Windows: not found" "Windows: tidak ditemukan"; return; fi
+    if [[ $(clock) == local ]]; then say "Clock: local time, like Windows" "Jam: waktu lokal, sama seperti Windows"
+    else say "Clock: UTC, so the clock in Windows can be hours off" "Jam: UTC, jadi jam di Windows bisa meleset beberapa jam"; fi
+    case $(spare) in
+        microsoft) say "Microsoft's spare boot file: fine" "File boot cadangan Microsoft: baik" ;;
+        ours) say "Microsoft's spare boot file: replaced by NEX OS" "File boot cadangan Microsoft: tertimpa NEX OS" ;;
+        unknown) say "Microsoft's spare boot file: checked by nex boot fix" "File boot cadangan Microsoft: diperiksa oleh nex boot fix" ;;
+    esac
+    if ! in_menu || [[ $(clock) == utc || $(spare) == ours ]]; then echo; say "Repair: nex boot fix" "Perbaiki: nex boot fix"; fi
+}
+
+# Runs as root through "nex boot fix". Microsoft's own file is only read.
+restore_spare() {
+    [[ $(spare) == ours ]] || return 0
+    local free size
+    free=$(df --output=avail -B1 "$EFI" | tail -1); size=$(stat -c %s "$WINDOWS" "$SPARE" | awk '{s += $1} END {print s}')
+    ((free > size + 1048576)) || die "The EFI partition is too full." "Partisi EFI terlalu penuh."
+    # The new file is complete on the disk before it takes the old one's place.
+    cp "$SPARE" "$SPARE.nex-backup" && cp "$WINDOWS" "$SPARE.new" && sync && cmp -s "$WINDOWS" "$SPARE.new" && mv "$SPARE.new" "$SPARE" && sync &&
+        cmp -s "$WINDOWS" "$SPARE" || { rm -f "$SPARE.new"; die "The spare boot file could not be restored." "File boot cadangan gagal dikembalikan."; }
+    say "Microsoft's spare boot file is back." "File boot cadangan Microsoft sudah kembali."
+}
+
+fix() {
+    [[ ! -e /run/live/medium ]] || die "Start the installed NEX OS first." "Nyalakan NEX OS yang sudah terpasang dulu."
+    status
+    in_menu || on_disk || exit 0
+    echo
+    say "This will:" "Yang akan dilakukan:"
+    say "  1. look for Windows and write the start menu again" "  1. mencari Windows dan menulis ulang menu boot"
+    say "  2. store the time as local time, like Windows does" "  2. menyimpan jam sebagai waktu lokal, seperti Windows"
+    [[ $(firmware) == bios ]] || say "  3. put Microsoft's spare boot file back, if NEX OS replaced it" "  3. mengembalikan file boot cadangan Microsoft, kalau tertimpa NEX OS"
+    say "Partitions and Windows' files are not changed." "Partisi dan file Windows tidak diubah."
+    ask "Continue?" "Lanjut?" || { say "Nothing was changed." "Tidak ada yang diubah."; exit 0; }
+    local bad=0
+    echo
+    if sudo update-grub 2>&1 | grep -i 'windows\|error'; then :; fi
+    if in_menu; then say "Windows is in the start menu." "Windows ada di menu boot."
+    else say "No Windows was found that can be started, so the clock stays as it is." "Tidak ada Windows yang bisa dinyalakan, jadi jam dibiarkan."; exit 1; fi
+    if [[ $(clock) == utc ]]; then
+        # A wrong clock must not be written to the hardware.
+        if [[ $(timedatectl show -p NTPSynchronized --value) == yes ]] || ask "Is this the right time: $(date '+%d-%m-%Y %H:%M')?" "Apakah ini jam yang benar: $(date '+%d-%m-%Y %H:%M')?"; then
+            if sudo timedatectl set-local-rtc 1; then say "The clock now matches Windows." "Jam sekarang cocok dengan Windows."; else bad=1; fi
+        else
+            say "Connect to the internet, or set the time, and try again." "Sambungkan ke internet, atau atur jamnya, lalu coba lagi."; bad=1
+        fi
+    fi
+    [[ $(firmware) == bios ]] || sudo LANG="${LANG:-C.UTF-8}" LANGUAGE="${LANGUAGE:-}" /usr/bin/nex-boot restore-spare || bad=1
+    echo
+    if ((bad)); then say "Not everything could be repaired. See the messages above." "Belum semuanya beres. Baca pesan di atas."; exit 1; fi
+    say "Done. Restart to see the start menu." "Selesai. Mulai ulang untuk melihat menu boot."
+}
+
+case ${1:-status} in
+    status) status ;;
+    state) state ;;
+    fix) fix ;;
+    restore-spare) [[ $EUID == 0 ]] || die "Use: nex boot fix" "Pakai: nex boot fix"; restore_spare ;;
+    *) say "Usage: nex boot [status | fix]" "Cara pakai: nex boot [status | fix]"; [[ $1 == -h || $1 == --help ]] || exit 2 ;;
+esac
