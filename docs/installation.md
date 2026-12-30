@@ -98,3 +98,13 @@ Titik pulih disimpan di disk yang sama, jadi bukan pengganti cadangan dokumen. Y
 ## Memperbaiki dual boot
 
 Kalau Windows hilang dari menu boot, atau jam di Windows meleset, buka **Pusat Kontrol NEX > Windows dan menu boot > Periksa dan perbaiki**, atau jalankan `nex boot fix`. Alat ini menulis ulang menu boot, menyimpan jam sebagai waktu lokal seperti Windows, dan mengembalikan file boot cadangan Microsoft kalau tertimpa. Partisi dan file Windows tidak diubah, dan kamu ditanya dulu.
+
+## Pindah dari Windows
+
+Buka **Pindah dari Windows** di menu. Pilih disk Windows, pilih akunnya, lalu klik **Salin**. Dokumen, gambar, video, musik, unduhan, dan bookmark (Chrome, Edge, Brave, Firefox) disalin ke folder *Windows* di tiap tempat. Disk Windows dibuka hanya-baca, dan file yang sudah ada tidak diganti.
+
+Tidak bisa disalin: kata sandi di browser, program Windows, disk yang masih dikunci BitLocker, dan file OneDrive yang belum diunduh.
+
+## Backup file pribadi
+
+Buka **Pusat Kontrol NEX > File saya > Backup file saya**, lalu pilih hardisk eksternal atau USB. Kalau memakai kata sandi, catat: tanpa kata sandi itu backup tidak bisa dibuka. Untuk mengembalikan file, pilih **Kembalikan file yang hilang**.
