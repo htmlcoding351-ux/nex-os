@@ -21,19 +21,32 @@ def run(vm, check):
 
 def steps(vm, check):
     def window(title, timeout=150):
-        """Wait for a visible window; returns its position and width."""
-        end = time.time() + timeout
+        """Wait for a visible window that has stopped moving; returns its position and width."""
+        end, last = time.time() + timeout, None
         while time.time() < end:
             out = vm.user(f"for w in $(xdotool search --onlyvisible --name '^{title}$'); do xdotool getwindowgeometry --shell $w; done")[1]
             g = dict(line.split("=") for line in out.splitlines() if "=" in line)
             if int(g.get("WIDTH", 0)) > 100:
-                return int(g["X"]), int(g["Y"]), int(g["WIDTH"])
-            time.sleep(1)
+                now = int(g["X"]), int(g["Y"]), int(g["WIDTH"])
+                if now == last:
+                    return now
+                last = now
+            time.sleep(2)
         raise Missing(title)
 
     def press(x, y, wait):
         vm.click(x, y, hold=0.4)
         time.sleep(wait)
+
+    def until(action, title):
+        """Repeat a click until its window comes."""
+        for _ in range(4):
+            action()
+            try:
+                return window(title, 40)
+            except Missing:
+                pass
+        raise Missing(title)
 
     def forward(title, wait):
         x, y, width = window(title)
@@ -47,21 +60,29 @@ def steps(vm, check):
             "echo halo > ~/Documents/sub/'tugas sekolah.txt'; echo unduhan > ~/Downloads/a.txt; "
             "cd ~; find Documents Downloads -type f -exec md5sum {} + > /tmp/sums")
     vm.user("GSK_RENDERER=cairo setsid -f deja-dup >/tmp/deja-dup.log 2>&1")
-    first = window("Backups")
+    window("Backups")
     check("backup app opens", True)
     time.sleep(6)
-    press(first[0] + first[2] // 2, first[1] + 411, 0)  # Create Your First Backup
-    window("Back Up")
+
+    def first_backup():
+        x, y, width = window("Backups")
+        press(x + width // 2, y + 411, 0)  # Create Your First Backup
+
+    until(first_backup, "Back Up")
     time.sleep(6)
     forward("Back Up", 8)
     check("backup app reaches the choice of a disk", alive(), vm.user("tail -2 /tmp/deja-dup.log")[1])
     if not alive():
         return
     vm.shot("backup-place")
-    x, y, width = window("Back Up")
-    press(x + 383, y + 180, 4)  # the list of places
+
+    def places():
+        x, y, _ = window("Back Up")
+        press(x + 383, y + 180, 0)
+
+    x, y, _ = until(places, "Déjà Dup Backups")  # the list is a window of its own
     vm.shot("backup-places")
-    press(x + 408, y + 330, 3)
+    press(x + 49, y + 162, 3)  # the fourth place, after the three on the internet
     forward("Back Up", 2)
     out = vm.user(SETTINGS)[1]
     check("USB disk can be chosen", out.split() == ["'drive'", "'STICK'"], out)

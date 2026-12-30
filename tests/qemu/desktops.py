@@ -109,9 +109,20 @@ try:
     code, out = vm.sh(f"echo y | {asuser} remove {desktop}", 900)
     check("desktop is removed", code == 0 and vm.sh(f"dpkg-query -W -f '${{db:Status-Status}}' nex-desktop-{desktop} | grep -qx installed")[0] != 0, out)
     check("packages are consistent after the removal", vm.sh("test -z \"$(dpkg --audit)\" && apt-get check -qq && dpkg-query -W nex-desktop-xfce lightdm slick-greeter light-locker mate-polkit network-manager-gnome")[0] == 0)
+    old, begin = vm.sh("cat /proc/sys/kernel/random/boot_id")[1], time.time()
     vm.sh("systemctl --no-block reboot")
-    time.sleep(25)
-    vm.wait_shell(400)
+    new = old
+    while new in ("", old) and time.time() - begin < 400:  # the old system may still answer for a while
+        time.sleep(3)
+        try:
+            new = vm.sh("cat /proc/sys/kernel/random/boot_id", 5)[1]
+        except (TimeoutError, OSError):
+            vm.wait_shell(400)
+            new = ""
+    took = time.time() - begin
+    check("restart after the removal", new not in ("", old), f"{took:.0f} s")
+    if took > 60:
+        print(vm.sh("journalctl -b -1 --no-pager -o short-monotonic | grep -iE 'timed out|SIGKILL|killing|Stopp|Reached target' | tail -40")[1], flush=True)
     check("the login screen of NEX OS is back", vm.wait_for("pgrep -x slick-greeter", 240), vm.sh("journalctl -b -u display-manager -u lightdm --no-pager | tail")[1])
     time.sleep(30)
     vm.shot("removed-login")
