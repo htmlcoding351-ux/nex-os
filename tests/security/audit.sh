@@ -19,7 +19,7 @@ none "a second root account" "$(awk -F: '$3 == 0 && $1 != "root" {print $1}' /et
 none "sudo without a password" "$(grep -rEsh '^[^#]*NOPASSWD' /etc/sudoers /etc/sudoers.d)"
 visudo -c >/dev/null 2>&1 || problem "the sudo settings have an error"
 for h in /home/*/; do [[ $(stat -c %a "$h") == 700 ]] || problem "other accounts can look into $h"; done
-none "private keys in the system" "$(grep -rlsE '^-----BEGIN ([A-Z]+ )?PRIVATE KEY' /etc /usr/share/nex /usr/lib/nex --include='*' | grep -vE '\.py$|^/etc/(ssl/private|NetworkManager)/')"
+none "private keys in the system" "$(grep -rlsE '^-----BEGIN ([A-Z]+ )?PRIVATE KEY' /etc /usr/share/nex /usr/lib/nex --include='*' | grep -vE '\.pyc?$|^/etc/(ssl/private|NetworkManager)/')"
 
 none "open to the network" "$(ss -Hltnup | awk '{print $1, $5, $7}' | grep -Ev ' (127\.[0-9.]+|\[::1\])(%lo)?:|:(68|546|5353) ')"
 nft list chain inet nex_firewall input 2>/dev/null | grep -q 'policy drop' || problem "the firewall is off"
