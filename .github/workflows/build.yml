@@ -17,7 +17,7 @@ jobs:
       - run: make -C packages/c/nex-hwinfo check
       - run: python3 tests/check-translations.py
       - run: python3 tests/check/test_check.py
-      - run: tests/boot/run.sh
+      - run: sudo tests/boot/run.sh   # only a temporary folder is changed
   iso:
     # Large and slow: a release is started by hand from the Actions tab.
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/test/')
