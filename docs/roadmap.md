@@ -9,7 +9,7 @@
 | Alpha 0.6 | Desktop tambahan, NEX Laptop Check, model AI sendiri, dual boot yang aman | terbit, terakhir 0.6.2 |
 | Alpha 0.7 | Pusat Kontrol NEX, `nex boot fix` untuk dual boot, installer berbahasa Indonesia | terbit |
 | Alpha 0.8 | `nex-move`: pindah dari Windows; backup file pribadi dengan Deja Dup | terbit |
-| Alpha 0.9 | Audit keamanan ([security.md](security.md)), NEX OS Recovery di menu boot | dibuat |
+| Alpha 0.9 | Audit keamanan ([security.md](security.md)), NEX OS Recovery di menu boot | terbit |
 | 1.0 Beta | Hanya perbaikan bug, dan syarat Beta di bawah terpenuhi | belum |
 | RC | Tanpa fitur baru | belum |
 | Stable | Dukungan mengikuti Debian 13 | belum |
