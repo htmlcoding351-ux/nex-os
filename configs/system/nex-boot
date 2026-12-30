@@ -82,7 +82,9 @@ fix() {
     if [[ $(clock) == utc ]]; then
         # A wrong clock must not be written to the hardware.
         if [[ $(timedatectl show -p NTPSynchronized --value) == yes ]] || ask "Is this the right time: $(date '+%d-%m-%Y %H:%M')?" "Apakah ini jam yang benar: $(date '+%d-%m-%Y %H:%M')?"; then
-            if sudo timedatectl set-local-rtc 1; then say "The clock now matches Windows." "Jam sekarang cocok dengan Windows."; else bad=1; fi
+            # The time service remembers the old setting and would do nothing; it starts again by itself.
+            sudo systemctl stop systemd-timedated.service
+            if sudo timedatectl set-local-rtc 1 && [[ $(clock) == local ]]; then say "The clock now matches Windows." "Jam sekarang cocok dengan Windows."; else bad=1; fi
         else
             say "Connect to the internet, or set the time, and try again." "Sambungkan ke internet, atau atur jamnya, lalu coba lagi."; bad=1
         fi
