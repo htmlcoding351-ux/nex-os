@@ -9,17 +9,17 @@ pub fn sensitive_path(path: &Path) -> Option<&'static str> {
     let has = |n: &str| path.components().any(|c| c.as_os_str() == n);
     let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     if has(".ssh") || has(".gnupg") || name.starts_with("id_") && !name.ends_with(".pub") {
-        return Some("it is in a key directory or is a private key");
+        return Some(tr("it is in a key directory or is a private key", "berada di folder kunci (key directory) atau kunci pribadi"));
     }
     if has(".password-store") || has("keyrings") || has(".aws") || has(".kube") || has(".mozilla") || has("chromium") || has(".hermes") {
-        return Some("it is in a credential or browser profile directory");
+        return Some(tr("it is in a credential or browser profile directory", "berada di folder kata sandi atau profil browser"));
     }
     let secret_names = [".env", ".netrc", ".pgpass", ".git-credentials", ".npmrc", ".pypirc", "shadow", "gshadow", "credentials", "credentials.json"];
     if secret_names.contains(&name.as_str()) || name.starts_with(".env.") {
-        return Some("it usually stores passwords or tokens");
+        return Some(tr("it usually stores passwords or tokens", "biasanya berisi kata sandi atau token"));
     }
     if [".pem", ".key", ".p12", ".pfx", ".kdbx", ".keystore", ".jks"].iter().any(|e| name.ends_with(e)) {
-        return Some("it is a key or password container");
+        return Some(tr("it is a key or password container", "berisi kunci atau kata sandi"));
     }
     None
 }
@@ -48,10 +48,12 @@ pub fn redact(text: &str) -> String {
     out
 }
 
+pub const KEY_INSIDE: (&str, &str) = ("it contains something that looks like a key or token", "isinya mirip API key atau token");
+
 /// Refusals that the user may overrule after reading them.
 pub fn private(what: &str, why: &str) -> anyhow::Error {
     let text = tr("Not sent: {} looks private. Send it only if you are sure.", "Tidak dikirim: {} tampaknya rahasia. Kirim hanya kalau kamu yakin.");
-    Failure::new("private", &text.replace("{}", what), &format!("{why}; --allow-sensitive")).into()
+    Failure::new("private", &text.replace("{}", what), why).into()
 }
 
 /// Read a file the user explicitly named. Private-looking files need `allow_sensitive`.
@@ -69,7 +71,7 @@ pub fn read_selected(path: &Path, max: u64, allow_sensitive: bool) -> Result<(Pa
     if let Some(kind) = document::kind(&real) {
         let mut text = document::text(&real, &kind)?;
         if contains_secret(&text) && !allow_sensitive {
-            return Err(private(&path.display().to_string(), "it contains something that looks like a key or token"));
+            return Err(private(&path.display().to_string(), tr(KEY_INSIDE.0, KEY_INSIDE.1)));
         }
         if text.len() as u64 > max {
             let end = (0..=max as usize).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
@@ -87,7 +89,7 @@ pub fn read_selected(path: &Path, max: u64, allow_sensitive: bool) -> Result<(Pa
         bail!("{} is not a text file", path.display());
     }
     if contains_secret(&text) && !allow_sensitive {
-        return Err(private(&path.display().to_string(), "it contains something that looks like a key or token"));
+        return Err(private(&path.display().to_string(), tr(KEY_INSIDE.0, KEY_INSIDE.1)));
     }
     Ok((real, text))
 }

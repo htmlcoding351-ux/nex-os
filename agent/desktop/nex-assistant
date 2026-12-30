@@ -311,6 +311,7 @@ class Window(Gtk.ApplicationWindow):
             return
         self.clear()
         self.session = session
+        self.show_page("chat")  # the focus is in the input before the labels come, or GTK selects the first one
         for m in data["messages"]:
             if m["role"] == "user":
                 self.say(m["text"], "nex-user")
@@ -318,7 +319,6 @@ class Window(Gtk.ApplicationWindow):
                 view = self.answer()
                 view.set_markdown(m["text"])
                 self.add_copy(view, m["text"])
-        self.show_page("chat")
         self.refresh()
 
     def show_audit(self):
@@ -484,6 +484,7 @@ class Window(Gtk.ApplicationWindow):
         if proc is not self.proc or not self.get_realized():
             return
         self.proc = None
+        self.refresh()
         self.done_waiting()
         self.busy(False)
         text, files = self.last

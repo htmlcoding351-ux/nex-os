@@ -266,7 +266,7 @@ fn ask(question: &str, files: &[PathBuf], allow_sensitive: bool, session: Option
         bail!("the question is empty");
     }
     if (safety::contains_secret(question) || safety::contains_secret(input)) && !allow_sensitive {
-        return Err(safety::private(tr("your text", "teksmu"), "it contains something that looks like a key or token"));
+        return Err(safety::private(tr("your text", "teksmu"), tr(safety::KEY_INSIDE.0, safety::KEY_INSIDE.1)));
     }
     let files = files.iter().map(|f| safety::read_selected(f, max, allow_sensitive)).collect::<Result<Vec<_>>>()?;
     let prompt = build_prompt(question, Some(input).filter(|i| !i.is_empty()), &files);
@@ -451,6 +451,9 @@ fn main() -> ExitCode {
     nex_common::logging::init("nex-agent", false);
     run(cli).unwrap_or_else(|e| {
         eprintln!("nex-agent: {e:#}");
+        if e.downcast_ref::<hermes::Failure>().is_some_and(|f| f.kind == "private") {
+            eprintln!("--allow-sensitive");
+        }
         ExitCode::FAILURE
     })
 }
