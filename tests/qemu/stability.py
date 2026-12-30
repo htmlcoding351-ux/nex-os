@@ -144,10 +144,14 @@ try:
     check("the desktop survives 2 minutes of full load", pids() == old)
     guest("no failed services at the end", "x=$(systemctl --failed --plain --no-legend); test -z \"$x\" || { echo \"$x\"; false; }")
     guest("system clock runs", "a=$(date +%s); sleep 3; test $(($(date +%s) - a)) -ge 3")
+    # Rarely, these two miss the request to stop (one in a hundred, when the computer
+    # is switched off while it starts). SIGCONT does nothing, so here they always miss it.
+    vm.sh("for d in udisks2 user@; do mkdir -p /run/systemd/system/$d.service.d; "
+          "printf '[Service]\\nKillSignal=SIGCONT\\n' > /run/systemd/system/$d.service.d/lost.conf; done; systemctl daemon-reload")
     vm.sh("systemctl --no-block poweroff")
     t = time.time()
     ok = vm.wait_exit(180)
-    check("shutdown", ok and time.time() - t < 60, f"{int(time.time() - t)} s")
+    check("shutdown, although two services hang", ok and time.time() - t < 60, f"{int(time.time() - t)} s")
 finally:
     vm.close()
     disk.unlink(missing_ok=True)
