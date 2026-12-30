@@ -145,7 +145,10 @@ try:
         opens("app store opens", "gtk-launch org.gnome.Software", '"gnome-software"', "store", 25)
         check("app store keeps running", vm.sh("pgrep -x gnome-software")[0] == 0)
     vm.sh("systemctl --no-block poweroff")
-    check("shutdown", vm.wait_exit(150))
+    t = time.time()
+    ok = vm.wait_exit(150)
+    # Nothing may wait for a key or a timeout (90 s) at the end.
+    check("shutdown", ok and time.time() - t < 60, f"{int(time.time() - t)} s")
 finally:
     vm.close()
 print(f"\n{vm.name}: {'all tests passed' if not fails else f'{fails} failed'}")

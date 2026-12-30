@@ -34,6 +34,11 @@ update-initramfs -u -k all
 systemctl enable nex-firewall.service nex-first-lists.timer NetworkManager.service
 systemctl set-default graphical.target
 
+# Debian's live system asks to remove the medium and press ENTER at the very end.
+# In safe graphics mode that keeps the computer on for minutes; just switch off.
+mkdir -p /etc/live
+echo 'LIVE_MEDIUM_EJECT_VERBOSE=false' > /etc/live/tools.conf
+
 # No server may listen by default.
 if [ -e /usr/sbin/sshd ] || dpkg-query -W -f '${db:Status-Status}\n' openssh-server 2>/dev/null | grep -qx installed; then
     echo "openssh-server must not be installed" >&2
