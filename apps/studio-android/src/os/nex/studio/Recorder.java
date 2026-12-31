@@ -167,6 +167,7 @@ public class Recorder extends Service {
 
     private void pause() {
         paused = !paused;
+        android.util.Log.i("NexStudio", paused ? "paused" : "continued");
         if (paused) {
             pausedAt = SystemClock.elapsedRealtime();
             encoder.pause(true);
@@ -210,6 +211,7 @@ public class Recorder extends Service {
             } else {
                 if (uri != null) getContentResolver().delete(uri, null, null);  // only the unusable file of this recording
                 message = getString(R.string.failed, problem);
+                android.util.Log.e("NexStudio", "failed: " + problem);
             }
         }
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -236,7 +238,6 @@ public class Recorder extends Service {
                 .addAction(new Notification.Action.Builder(null, getString(R.string.stop), action(1, STOP)).build());
         if (!starting) {
             b.addAction(new Notification.Action.Builder(null, getString(paused ? R.string.go_on : R.string.pause), action(2, PAUSE)).build());
-            if (!paused) b.setUsesChronometer(true).setWhen(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - began - pausedFor));
         }
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         return b.build();

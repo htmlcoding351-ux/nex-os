@@ -171,7 +171,7 @@ class Encoder {
                     to.putShort((short) Math.max(-32768, Math.min(32767, v)));
                 }
                 long real = now() - CHUNK * 1000000L / RATE;
-                if (Math.abs(real - time) > 150000) time = real;  // the sound card was interrupted
+                if (real - time > 150000) time = real;  // the sound was interrupted; the time never goes back
                 audio.queueInputBuffer(in, 0, a.length * 2, time, last ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
                 ended = last;
             }
@@ -214,11 +214,12 @@ class Encoder {
             first = t;
         }
         t = Math.max(0, t - first - cut);
-        t = Math.max(t, (isVideo ? lastVideo : lastAudio) + 1);
         if (isVideo) {
+            t = Math.max(t, lastVideo + 1000);  // the MP4 writer of some phones does not take two pictures at one time
             lastVideo = t;
             pictures++;
         } else {
+            if (lastAudio >= 0 && t < lastAudio + 10000) return;
             lastAudio = t;
         }
         MediaCodec.BufferInfo i = new MediaCodec.BufferInfo();
@@ -261,7 +262,11 @@ class Encoder {
         if (audio != null) audio.release();
         video.release();
         surface.release();
-        muxer.release();
+        try {
+            muxer.release();
+        } catch (IllegalStateException e) {  // it could not write the end of the file
+            if (result == null) result = String.valueOf(e.getMessage());
+        }
         return result;
     }
 }

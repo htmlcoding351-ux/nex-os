@@ -42,12 +42,22 @@ def screen():
     return out
 
 
+known = {}  # where a button was when it was last seen
+
+
+def tap_known(text):
+    """For the page of the app while it records: the time changes every second, and then Android gives no list of the texts."""
+    sh("input tap {} {}".format(*known[text]))
+    time.sleep(1.5)
+
+
 def tap(pattern, timeout=20):
     """Tap the first thing whose text matches; says whether it was there."""
     end = time.time() + timeout
     while time.time() < end:
         for text, _, x, y in screen():
             if re.fullmatch(pattern, text, re.I | re.S):
+                known[text] = x, y
                 sh(f"input tap {x} {y}")
                 time.sleep(1.5)
                 return True
@@ -111,6 +121,9 @@ wants = sh(f"dumpsys package {APP}")
 check("the app is installed", APP in sh("pm list packages"))
 check("the app cannot use the internet", "android.permission.INTERNET" not in wants)
 sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; settings put system screen_off_timeout 1800000")
+tone = tmp / "tone.apk"
+subprocess.run([str(Path(__file__).parent / "tone" / "build.sh"), str(tone)], check=True)
+adb("install", str(tone))
 sh(f"am start -W -n {APP}/.MainActivity")
 time.sleep(3)
 shot("start")
@@ -129,11 +142,7 @@ check("nothing is recorded without permission", "Not recording: you did not allo
 
 def record():
     front()
-    tap("Record")
-    ok = allow_screen()
-    time.sleep(2)
-    front()
-    return ok
+    return tap("Record") and allow_screen()
 
 
 tap("Record")
@@ -141,7 +150,7 @@ shot("question")
 check("the question of Android is answered", allow_screen())
 time.sleep(2)
 front()
-check("it records", any(t.startswith("Recording 00:") for t in texts()), texts())
+check("it records", APP + "/.Recorder" in sh(f"dumpsys activity services {APP}"))
 shot("recording")
 check("a notification stays visible", APP in sh("dumpsys notification --noredact | grep 'pkg='"))
 # Something that moves, in another app.
@@ -149,16 +158,19 @@ sh("input keyevent KEYCODE_HOME")
 sh("am start -a android.settings.SETTINGS")
 for _ in range(4):
     sh("input swipe 300 900 300 300 300; input swipe 300 300 300 900 300")
+sh("am start -W -n os.nex.tone/.Tone")  # stands for a game with sound
+time.sleep(5)
+sh("am force-stop os.nex.tone")
 front()
-tap("Stop")
+tap_known("Record")  # the same button stops
 time.sleep(3)
 shot("saved")
 check("the video is saved in Movies/NEX Studio", len(videos()) == 1, videos())
 f = last_video()
 i = video.info(f)
-if i["audio"] is None:
-    print(sh("logcat -d | grep -iE 'AudioRecord|AudioFlinger|APM|AudioPolicy|AudioService|audioserver|NexStudio|MediaProjection' | tail -60"))
+print(sh("logcat -d | grep -E 'NexStudio|MPEG4Writer|MediaMuxer|MediaAdapter' | tail -40"))
 check("the video is good and has sound", i["video"] == "h264" and i["seconds"] > 5 and i["frames"] > 20 and not i["errors"] and i["audio"] == "aac", i)
+check("the sound of the game is in the video", video.loudness(f) > -25, f"{video.loudness(f)} dB")
 w, h = (int(v) for v in re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
 check("the picture is not squeezed", abs(i["width"] / max(1, i["height"]) - w / h) < 0.02, f"{i['width']}x{i['height']} of {w}x{h}")
 frames = [video.frame(f, s)[2] for s in (1, i["seconds"] / 2)]
@@ -206,8 +218,9 @@ time.sleep(12)
 front()
 check("the app shows the pause", any(t.startswith("Paused 00:") for t in texts()), texts())
 begun = [t for t in texts() if t.startswith("Paused")]
-check("it goes on", tap("Continue"))
-time.sleep(4)
+check("it goes on", tap("Continue") and "continued" in sh("logcat -d -s NexStudio"))
+sh("input keyevent KEYCODE_HOME")
+time.sleep(3)
 check("stop in the notification", notification("Stop"))
 time.sleep(3)
 front()

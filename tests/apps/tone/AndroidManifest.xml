@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="os.nex.tone">
+    <application android:label="Tone">
+        <activity android:name=".Tone" android:exported="true"/>
+    </application>
+</manifest>
