@@ -10,12 +10,18 @@ class Missing(Exception):
     """A window of the backup app did not come."""
 
 
+def screen_text(vm):
+    """The words on the screen, read by the text recognition of NEX OS."""
+    return vm.user("rm -f /tmp/words.png; xfce4-screenshooter -f -s /tmp/words.png >/dev/null 2>&1; tesseract /tmp/words.png - --psm 11 2>/dev/null | xargs -d '\n' echo")[1]
+
+
 def run(vm, check):
     try:
         steps(vm, check)
     except Missing as e:
         vm.shot("backup-missing")
         print(vm.user("xwininfo -root -tree | grep -i dejadup; xdotool getmouselocation getactivewindow getwindowname; ps -u nex -o etime,time,args | grep -E '[d]eja-dup|[d]uplicity'")[1], flush=True)
+        print("     on the screen: " + screen_text(vm)[:900], flush=True)
         check(f"window '{e}' of the backup app opens", False, vm.user("tail -2 /tmp/deja-dup.log")[1])
     vm.sh("pkill -x deja-dup")
 
@@ -86,8 +92,13 @@ def steps(vm, check):
 
     until(first_backup, "Back Up")
     time.sleep(6)
-    forward("Back Up", 8)
-    check("backup app reaches the choice of a disk", alive(), vm.user("tail -2 /tmp/deja-dup.log")[1])
+    # A click can also change only the colours of the window, so look for the words of the next page.
+    for _ in range(4):
+        forward("Back Up", 8)
+        arrived = any(word in screen_text(vm) for word in ("Location", "Storage"))
+        if arrived or not alive():
+            break
+    check("backup app reaches the choice of a disk", alive() and arrived, vm.user("tail -2 /tmp/deja-dup.log")[1])
     if not alive():
         return
     vm.shot("backup-place")
