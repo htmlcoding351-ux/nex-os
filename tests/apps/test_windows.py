@@ -61,6 +61,9 @@ def made(text):
 
 sound = "--no-sound-card" not in sys.argv
 t = target()
+time.sleep(2)
+subprocess.run([exe, "--measure", str(tmp / "ms.txt"), "NEX TEST TARGET"], timeout=100)
+print((tmp / "ms.txt").read_text(), flush=True)
 file, code, text = record("screen.mp4", 6, "--text", "HALO NEX", "--picture", str(tmp / "blue.png"))
 check("the screen is recorded", code == 0 and file.exists(), f"code {code} {text}")
 i = video.info(file)

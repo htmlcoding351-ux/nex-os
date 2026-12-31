@@ -547,6 +547,7 @@ struct Engine {
         return {z.cx & ~1L, z.cy & ~1L};
     }
 
+    std::atomic<LONGLONG> ms_draw{0}, ms_write{0};
     std::atomic<int> made{0}, lost{0};  // pictures of the last video, for the tests
 
     // What the window shows about the live stream.
@@ -677,12 +678,16 @@ struct Engine {
                     continue;
                 }
                 if (quit) break;
+                LONGLONG t0 = writer ? writer->clock() : 0;
                 if (canvas && usable && working) canvas->draw(scene, camera);
+                if (writer) ms_draw += writer->clock() - t0;
                 if (writer) {
                     if (live) pause = false;  // viewers would only see a stream that hangs
                     writer->pause(pause);
                     LONGLONG t = writer->time();
+                    LONGLONG t1 = writer->clock();
                     if (!pause) writer->picture(canvas->pixels, t);
+                    ms_write += writer->clock() - t1;
                     if (computer) computer->read();
                     if (microphone) microphone->read();
                     LONGLONG n = (t - SECOND / 10) * RATE / SECOND - writer->sound;
@@ -1517,7 +1522,7 @@ static int record_once(int n, wchar_t **v) {
     engine.end();
     // A program with a window has no output of its own, so the result goes next to the video.
     if (FILE *f = _wfopen((v[2] + wstring(L".txt")).c_str(), L"w, ccs=UTF-8")) {
-        fwprintf(f, L"%ls\n%ls%ls\nlive %d %ls\nmade %d lost %d\n", engine.error.c_str(), engine.note.c_str(), engine.no_camera ? L" no camera" : L"", engine.live_state.load(), engine.live_reason.c_str(), engine.made.load(), engine.lost.load());
+        fwprintf(f, L"%ls\n%ls%ls\nlive %d %ls\nmade %d lost %d draw %lld write %lld ms\n", engine.error.c_str(), engine.note.c_str(), engine.no_camera ? L" no camera" : L"", engine.live_state.load(), engine.live_reason.c_str(), engine.made.load(), engine.lost.load(), engine.ms_draw.load() / 10000, engine.ms_write.load() / 10000);
         fclose(f);
     }
     if (FILE *f = _wfopen((v[2] + wstring(L".start")).c_str(), L"w")) {
@@ -1527,9 +1532,83 @@ static int record_once(int n, wchar_t **v) {
     return engine.error.empty() ? 0 : 1;
 }
 
+// Temporary: how long each way to take a picture of the screen needs here.
+#include <d3d11.h>
+#include <dxgi1_2.h>
+static int measure(const wchar_t *file, const wchar_t *title) {
+    FILE *f = _wfopen(file, L"w");
+    auto now = [] { LARGE_INTEGER a, b; QueryPerformanceCounter(&a); QueryPerformanceFrequency(&b); return a.QuadPart * 1000. / b.QuadPart; };
+    auto time = [&](const char *what, auto run) {
+        double t = now(), worst = 0;
+        for (int i = 0; i < 40; i++) { double u = now(); run(); worst = std::max(worst, now() - u); }
+        fprintf(f, "%s: %.1f ms, worst %.1f\n", what, (now() - t) / 40, worst);
+    };
+    find_sources();
+    int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
+    HWND win = nullptr;
+    for (auto &x : sources) if (x.window && x.name.find(title) != wstring::npos) win = x.window;
+    Canvas c(w, h), big(1920, 1080);
+    Camera cam;
+    Scene scene, only;
+    scene.area = {0, 0, w, h};
+    only.window = win;
+    fprintf(f, "screen %dx%d, %u processors\n", w, h, std::thread::hardware_concurrency());
+    time("bitblt captureblt", [&] { BitBlt(c.dc, 0, 0, w, h, c.screen, 0, 0, SRCCOPY | CAPTUREBLT); GdiFlush(); });
+    time("bitblt", [&] { BitBlt(c.dc, 0, 0, w, h, c.screen, 0, 0, SRCCOPY); GdiFlush(); });
+    time("bitblt 100x100", [&] { BitBlt(c.dc, 0, 0, 100, 100, c.screen, 0, 0, SRCCOPY); GdiFlush(); });
+    HBITMAP same = CreateCompatibleBitmap(c.screen, w, h);
+    HDC part = CreateCompatibleDC(c.screen);
+    SelectObject(part, same);
+    time("bitblt to device bitmap", [&] { BitBlt(part, 0, 0, w, h, c.screen, 0, 0, SRCCOPY); GdiFlush(); });
+    if (win) {
+        time("printwindow", [&] { PrintWindow(win, part, PW_RENDERFULLCONTENT); });
+        HDC d = GetDC(win);
+        time("window dc", [&] { BitBlt(c.dc, 0, 0, 640, 400, d, 0, 0, SRCCOPY); GdiFlush(); });
+        ReleaseDC(win, d);
+    }
+    time("draw screen", [&] { c.draw(scene, cam); });
+    time("draw screen 1080", [&] { big.draw(scene, cam); });
+    Nap nap;
+    time("nap 5 ms", [&] { nap.wait(50000); });
+    time("sleep 5 ms", [&] { Sleep(5); });
+    HMODULE lib = LoadLibrary(L"d3d11.dll");
+    auto create = reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(reinterpret_cast<void *>(GetProcAddress(lib, "D3D11CreateDevice")));
+    for (D3D_DRIVER_TYPE kind : {D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP}) {
+        Com<ID3D11Device> device;
+        Com<ID3D11DeviceContext> context;
+        HRESULT r = create ? create(nullptr, kind, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context) : E_FAIL;
+        fprintf(f, "d3d11 kind %d: 0x%08lX\n", kind, static_cast<unsigned long>(r));
+        if (FAILED(r)) continue;
+        Com<IDXGIDevice> dx;
+        Com<IDXGIAdapter> adapter;
+        device->QueryInterface(IID_PPV_ARGS(&dx));
+        dx->GetAdapter(&adapter);
+        for (UINT i = 0;; i++) {
+            Com<IDXGIOutput> o;
+            if (FAILED(adapter->EnumOutputs(i, &o))) { fprintf(f, "outputs: %u\n", i); break; }
+            Com<IDXGIOutput1> one;
+            o->QueryInterface(IID_PPV_ARGS(&one));
+            Com<IDXGIOutputDuplication> dup;
+            r = one->DuplicateOutput(device.p, &dup);
+            fprintf(f, "duplicate %u: 0x%08lX\n", i, static_cast<unsigned long>(r));
+            if (FAILED(r)) continue;
+            int got = 0;
+            time("duplication frame", [&] {
+                DXGI_OUTDUPL_FRAME_INFO info;
+                Com<IDXGIResource> res;
+                if (SUCCEEDED(dup->AcquireNextFrame(100, &info, &res))) got++, dup->ReleaseFrame();
+            });
+            fprintf(f, "got %d\n", got);
+        }
+    }
+    fclose(f);
+    return 0;
+}
+
 int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR, int show) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (__argc == 4 && !wcscmp(__wargv[1], L"--measure")) return measure(__wargv[2], __wargv[3]);
     ULONG_PTR gdi;
     Gdiplus::GdiplusStartupInput input;
     Gdiplus::GdiplusStartup(&gdi, &input, nullptr);
