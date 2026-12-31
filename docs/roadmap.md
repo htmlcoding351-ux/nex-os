@@ -13,6 +13,7 @@
 | Alpha 0.9.1 | Perbaikan backup file pribadi ke USB (di 0.8 dan 0.9 aplikasinya tertutup sendiri) dan penghapusan desktop tambahan. Tes otomatis baru: backup ke USB, titik pulih di disk terenkripsi dan dari menu Recovery, hapus desktop | terbit |
 | Alpha 0.10 | NEX Assistant baru (jawaban langsung tampil, PDF dan dokumen office, riwayat, penjelasan error), salin teks dari layar, riwayat clipboard, cahaya malam, alat berkas di klik kanan | terbit |
 | Alpha 0.11 | NEX Search (`Super+S`), timer fokus, perekam layar. Putaran fitur terakhir sebelum Beta | dibuat |
+| NEX Studio | Aplikasi rekam layar dan live streaming, lihat [Rencana NEX Studio](#rencana-nex-studio) | rencana |
 | 1.0 Beta | Hanya perbaikan bug, dan syarat Beta di bawah terpenuhi | belum |
 | RC | Tanpa fitur baru | belum |
 | Stable | Dukungan mengikuti Debian 13 | belum |
@@ -33,6 +34,21 @@ NEX OS baru disebut Beta kalau semua ini terpenuhi:
 - [x] Dual boot di sebelah disk tiruan Windows (BIOS dan UEFI), listrik mati mendadak, memori penuh, dan update dari versi sebelumnya dites otomatis sebelum setiap rilis.
 - [ ] Dual boot dengan Windows asli di komputer asli.
 - [x] NEX Laptop Check (`nex check`): tes perangkat keras dengan laporan tanpa data pribadi.
+
+## Rencana NEX Studio
+
+Rekam layar dan live streaming dengan tampilan NEX OS sendiri. Ini rencana, belum dikerjakan.
+
+**Mesin:** `libobs` dari Debian (30.2.3, lisensi GPL-2+). Kodenya terbuka, jadi tidak perlu reverse engineering. NEX Studio hanya membuat tampilannya sendiri di atas mesin itu, kode sumbernya terbuka dengan lisensi yang cocok dengan GPL, dan OBS Project disebut di halaman Tentang. Nama dan logo OBS tidak dipakai untuk aplikasi ini. Unduhan `obs-studio` dan pustakanya sekitar 8,5 MB di atas sistem NEX OS.
+
+| Tahap | Isi | Selesai kalau |
+| --- | --- | --- |
+| 1 | Pratinjau, sumber layar, jendela, webcam, gambar, dan teks; rekam ke MKV atau MP4 | Video hasil rekaman lolos `ffprobe` di mesin virtual, dan pratinjau jalan tanpa GPU |
+| 2 | Adegan, pindah adegan, mixer suara, peredam bising mikrofon, tombol pintas | Pindah adegan saat merekam tidak memutus video |
+| 3 | Live ke YouTube, Twitch, atau server RTMP sendiri; sambung ulang otomatis; rekam sambil live | Siaran diterima server RTMP tiruan, termasuk setelah koneksi diputus |
+| 4 | Encoder GPU (NVENC, VA-API) dan tes kecepatan yang memilih resolusi | Diuji di GPU asli |
+
+Aturan keamanan: stream key disimpan di gnome-keyring, tidak pernah tampil di layar atau log. Mikrofon dan webcam mati sampai dipilih. Tidak ada siaran tanpa menekan tombol Live dan konfirmasi.
 
 ## Rencana 2.0
 
