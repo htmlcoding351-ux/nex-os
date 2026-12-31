@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=NEX Search
+Name[id]=NEX Search
+Comment=Programs, files, settings and sums in one box
+Comment[id]=Aplikasi, berkas, pengaturan, dan hitungan dalam satu kotak
+Exec=nex-search
+Icon=nex-search
+Categories=Utility;
+Keywords=search;find;cari;hitung;kalkulator;
+OnlyShowIn=XFCE;

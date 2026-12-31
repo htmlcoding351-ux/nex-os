@@ -10,10 +10,10 @@ navigation: widget
 strings:
   productName: "NEX OS"
   shortProductName: "NEX OS"
-  version: "0.10 Alpha"
-  shortVersion: "0.10"
-  versionedName: "NEX OS 0.10 Alpha"
-  shortVersionedName: "NEX OS 0.10"
+  version: "0.11 Alpha"
+  shortVersion: "0.11"
+  versionedName: "NEX OS 0.11 Alpha"
+  shortVersionedName: "NEX OS 0.11"
   bootloaderEntryName: "NEX OS"
 images:
   productLogo: "logo.png"

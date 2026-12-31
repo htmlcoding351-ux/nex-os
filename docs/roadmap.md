@@ -12,15 +12,16 @@
 | Alpha 0.9 | Audit keamanan ([security.md](security.md)), NEX OS Recovery di menu boot | terbit |
 | Alpha 0.9.1 | Perbaikan backup file pribadi ke USB (di 0.8 dan 0.9 aplikasinya tertutup sendiri) dan penghapusan desktop tambahan. Tes otomatis baru: backup ke USB, titik pulih di disk terenkripsi dan dari menu Recovery, hapus desktop | terbit |
 | Alpha 0.10 | NEX Assistant baru (jawaban langsung tampil, PDF dan dokumen office, riwayat, penjelasan error), salin teks dari layar, riwayat clipboard, cahaya malam, alat berkas di klik kanan | terbit |
+| Alpha 0.11 | NEX Search (`Super+S`), timer fokus, perekam layar. Putaran fitur terakhir sebelum Beta | dibuat |
 | 1.0 Beta | Hanya perbaikan bug, dan syarat Beta di bawah terpenuhi | belum |
 | RC | Tanpa fitur baru | belum |
 | Stable | Dukungan mengikuti Debian 13 | belum |
+| 2.0 | Fitur besar berikutnya, lihat [Rencana 2.0](#rencana-20) | rencana |
 
 ## Prioritas berikutnya
 
 1. **Laptop fisik.** Wi-Fi, Bluetooth, suspend, kecerahan, tombol Fn, webcam, dan monitor eksternal tidak bisa diuji di QEMU.
 2. **Desktop tambahan.** Diuji di mesin virtual tanpa GPU: pasang, login, kunci layar. Belum diuji di laptop asli. Dengan AVX emulasi QEMU, Cinnamon crash di penggambar CPU Mesa (llvmpipe); tanpa AVX stabil. Di mesin virtual tanpa akselerasi 3D, XFCE paling aman.
-3. **Toggle grafis untuk `nex-settings`.**
 
 ## Rencana Beta
 
@@ -32,6 +33,20 @@ NEX OS baru disebut Beta kalau semua ini terpenuhi:
 - [x] Dual boot di sebelah disk tiruan Windows (BIOS dan UEFI), listrik mati mendadak, memori penuh, dan update dari versi sebelumnya dites otomatis sebelum setiap rilis.
 - [ ] Dual boot dengan Windows asli di komputer asli.
 - [x] NEX Laptop Check (`nex check`): tes perangkat keras dengan laporan tanpa data pribadi.
+
+## Rencana 2.0
+
+Ini rencana, belum dikerjakan. Fitur yang tidak lolos tes tidak ikut rilis.
+
+| Fitur | Isi | Yang harus dibuktikan dulu |
+| --- | --- | --- |
+| AI tanpa internet | Memasang model di komputer sendiri dengan beberapa klik, dipilih menurut memori komputer | Lisensi model, ukuran unduhan, dan kecepatan di laptop 8 GB |
+| Mengetik dengan suara | Suara jadi teks di komputer sendiri, bahasa Indonesia dan Inggris | Ketepatan bahasa Indonesia |
+| Sambungan ke HP | Kirim berkas dan clipboard lewat jaringan rumah | Butuh port terbuka, jadi mati secara bawaan dan firewall hanya dibuka selama dipakai |
+| Mode keluarga | Batas waktu dan daftar aplikasi untuk akun anak | Tidak bisa dilewati tanpa kata sandi admin |
+| Update yang bisa dibatalkan dari menu boot | Setiap update punya titik kembali di menu boot | Butuh Btrfs, jadi hanya untuk instalasi baru |
+| Desktop Wayland | Skala layar per monitor dan blur bawaan | Dukungan Wayland di XFCE pada Debian stable |
+| Komputer ARM64 | ISO kedua | Perangkat asli untuk menguji |
 
 ## Isi 0.5: sekolah, kantor, dan keamanan
 

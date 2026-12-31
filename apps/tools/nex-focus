@@ -1,0 +1,211 @@
+#!/usr/bin/python3 -I
+"""NEX Focus: work or study for a while without notifications, then take a break.
+
+The minutes of each day stay in ~/.local/share/nex/focus.json on this computer.
+"""
+import datetime
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexui  # noqa: E402
+from nexui import GLib, Gtk, _, label, settings  # noqa: E402
+
+CSS = b"""
+.nex-clock { font-size: 420%; font-weight: 700; }
+.nex-title { font-size: 130%; font-weight: 700; }
+.nex-dim { opacity: .7; }
+.nex-focus progressbar trough, .nex-focus progressbar progress { min-height: 8px; border-radius: 4px; }
+"""
+DATA = os.path.join(GLib.get_user_data_dir(), "nex", "focus.json")
+QUIET = ("-c", "xfce4-notifyd", "-p", "/do-not-disturb")
+PLANS = ((25, 5), (50, 10), (15, 3))
+
+
+def load():
+    try:
+        with open(DATA, encoding="utf-8") as f:
+            found = json.load(f)
+        days = {str(k): int(v) for k, v in found.get("days", {}).items()}
+        return {"days": days, "restore": found.get("restore") is True}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {"days": {}, "restore": False}
+
+
+def save(data):
+    os.makedirs(os.path.dirname(DATA), exist_ok=True)
+    data["days"] = dict(sorted(data["days"].items())[-400:])
+    with open(DATA + ".new", "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(DATA + ".new", DATA)
+
+
+def quiet():
+    try:
+        return subprocess.run(["xfconf-query", *QUIET], capture_output=True, text=True, timeout=10).stdout.strip() == "true"
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def set_quiet(on):
+    try:
+        subprocess.run(["xfconf-query", *QUIET, "-n", "-t", "bool", "-s", str(on).lower()], capture_output=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=_("Focus timer"), icon_name="nex-focus", resizable=False, window_position=Gtk.WindowPosition.CENTER)
+        self.get_style_context().add_class("nex-focus")
+        self.data = load()
+        if self.data["restore"]:  # the computer was switched off during a session
+            self.loud()
+        # phase: None, "focus" or "break". end is set while the clock runs, left while it is paused.
+        self.phase, self.end, self.left, self.total, self.plan, self.counted = None, None, 0, 1, PLANS[0], 0
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=24, width_request=360)
+        self.add(box)
+        self.head = label("", "nex-title")
+        self.head.set_xalign(.5)
+        self.clock = Gtk.Label()
+        self.clock.get_style_context().add_class("nex-clock")
+        self.bar = Gtk.ProgressBar()
+        self.choice = Gtk.Box(spacing=6, homogeneous=True)
+        self.plans, group = [], None
+        for work, rest in PLANS:
+            r = Gtk.RadioButton.new_with_label_from_widget(group, _("{} min").format(work))
+            r.set_mode(False)
+            r.set_tooltip_text(_("{} minutes of work, {} minutes of break").format(work, rest))
+            group = group or r
+            r.connect("toggled", self.on_plan, (work, rest))
+            self.choice.add(r)
+            self.plans.append(r)
+        row = Gtk.Box(spacing=8, homogeneous=True)
+        self.main = Gtk.Button()
+        self.main.get_style_context().add_class("suggested-action")
+        self.main.connect("clicked", self.on_main)
+        self.stop = Gtk.Button(label=_("Stop"))
+        self.stop.connect("clicked", lambda *_a: self.finish())
+        row.add(self.main)
+        row.add(self.stop)
+        self.today = label("", "nex-dim")
+        self.today.set_justify(Gtk.Justification.CENTER)
+        self.today.set_xalign(.5)
+        for w in (self.head, self.clock, self.bar, self.choice, row, self.today):
+            box.add(w)
+        self.connect("destroy", lambda *_a: self.finish(closing=True))
+        self.timer = GLib.timeout_add(500, self.tick)
+        box.show_all()
+        self.main.grab_focus()
+        self.show_state()
+
+    def on_plan(self, radio, plan):
+        if radio.get_active() and not self.phase:
+            self.plan = plan
+            self.show_state()
+
+    def on_main(self, *_a):
+        if not self.phase:
+            self.begin("focus")
+        elif self.end:  # pause
+            self.left, self.end = max(0, self.end - time.monotonic()), None
+        else:
+            self.end = time.monotonic() + self.left
+        self.show_state()
+
+    def begin(self, phase):
+        self.phase, self.counted = phase, 0
+        self.total = self.plan[phase == "break"] * 60
+        self.end = time.monotonic() + self.total
+        if phase == "focus" and not quiet():
+            self.data["restore"] = True
+            save(self.data)
+            set_quiet(True)
+
+    def loud(self):
+        """Notifications come again, unless the user had switched them off before."""
+        if self.data["restore"]:
+            set_quiet(False)
+            self.data["restore"] = False
+            save(self.data)
+
+    def count(self):
+        """Add the finished minutes of this session to today."""
+        if self.phase != "focus":
+            return
+        left = self.end - time.monotonic() if self.end else self.left
+        done = int((self.total - max(0, left)) // 60)
+        if done > self.counted:
+            day = datetime.date.today().isoformat()
+            self.data["days"][day] = self.data["days"].get(day, 0) + done - self.counted
+            self.counted = done
+            save(self.data)
+
+    def finish(self, closing=False):
+        self.count()
+        self.phase, self.end = None, None
+        self.loud()
+        if closing:
+            GLib.source_remove(self.timer)
+        else:
+            self.show_state()
+
+    def tick(self):
+        if self.end:
+            self.count()
+            if time.monotonic() >= self.end:
+                was = self.phase
+                if was == "focus":
+                    self.loud()
+                    self.tell(_("Time for a break"), _("Stand up, drink something and look into the distance."))
+                    self.begin("break")
+                else:
+                    self.phase, self.end = None, None
+                    self.tell(_("The break is over"), _("Start the next round when you are ready."))
+            self.show_state()
+        return True
+
+    def tell(self, title, text):
+        for argv in (["notify-send", "-i", "nex-focus", "-u", "critical", "-t", "20000", title, text],
+                     ["pw-play", "/usr/share/sounds/freedesktop/stereo/complete.oga"]):
+            try:
+                subprocess.Popen(argv, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+        self.present()
+
+    def show_state(self):
+        left = self.plan[0] * 60 if not self.phase else max(0, self.end - time.monotonic()) if self.end else self.left
+        seconds = int(left + .999)
+        self.clock.set_text(f"{seconds // 60:02}:{seconds % 60:02}")
+        self.head.set_text({None: _("Ready to focus?"), "focus": _("Focus"), "break": _("Break")}[self.phase] if self.end or not self.phase else _("Paused"))
+        self.bar.set_fraction(0 if not self.phase else min(1, 1 - left / self.total))
+        self.main.set_label(_("Start") if not self.phase else _("Pause") if self.end else _("Continue"))
+        self.stop.set_sensitive(bool(self.phase))
+        self.choice.set_sensitive(not self.phase)
+        self.set_title(f"{self.clock.get_text()} {_('Focus timer')}" if self.phase else _("Focus timer"))
+        today = datetime.date.today()
+        days = [self.data["days"].get((today - datetime.timedelta(days=d)).isoformat(), 0) for d in range(7)]
+        self.today.set_text(_("Today: {} minutes. Last 7 days: {} minutes.").format(days[0], sum(days)) + "\n" + _("Notifications are silent while you focus."))
+
+
+def main():
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    app = Gtk.Application(application_id="id.nexos.Focus")
+
+    def startup(_app):
+        nexui.style(CSS)
+        nexui.use_language(settings("get", "language")[1] or "system")
+        # Logging out ends the session in the same way as closing the window.
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: [w.destroy() for w in app.get_windows()] and False)
+
+    app.connect("startup", startup)
+    app.connect("activate", lambda a: (a.get_active_window() or Window(a)).present())
+    return app.run([])
+
+
+sys.exit(main())

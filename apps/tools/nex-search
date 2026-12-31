@@ -1,0 +1,316 @@
+#!/usr/bin/python3 -I
+"""NEX Search: programs, files, settings and sums in one box (Super+S).
+
+File names are read when the window opens and forgotten when it closes; no index
+is kept. Nothing leaves the computer unless a row for the web or the assistant is chosen.
+"""
+import locale
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+import unicodedata
+from urllib.parse import quote
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexui  # noqa: E402
+from nexui import Gdk, GLib, Gtk, _, open_terminal, settings  # noqa: E402
+import gi  # noqa: E402
+gi.require_version("GdkX11", "3.0")
+from gi.repository import GdkX11, Gio, Pango  # noqa: E402
+from nexcalc import calculate  # noqa: E402
+from nexpages import PAGE_WORDS, PAGES, has  # noqa: E402
+
+CSS = b"""
+window.nex-search { background-color: #0F151D; border: 1px solid alpha(#00E5FF, .35); color: #E5E7EB; }
+.nex-search entry { font-size: 140%; padding: 10px 14px; border: none; box-shadow: none; background: transparent; color: #E5E7EB; }
+.nex-search list { background: transparent; }
+.nex-search row { padding: 7px 14px; border-radius: 10px; margin: 0 8px; color: #E5E7EB; }
+.nex-search row:selected { background: alpha(#00E5FF, .18); color: #FFFFFF; }
+.nex-search .small { font-size: 85%; color: #A3AFBD; }
+.nex-search .answer { font-size: 150%; font-weight: 700; }
+"""
+MOST_FILES, MOST_SECONDS = 80000, 6
+SKIP = {"node_modules", "__pycache__", "lost+found"}
+
+
+def plain(text):
+    """Lower case without accents, so that "cafe" finds "Café"."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+
+
+def score(words, name, more=""):
+    """0 when a word is missing. The start of a name counts most, then the start of a word."""
+    name, more, total = plain(name), plain(more), 0
+    starts = " ".join((name.replace("-", " ").replace("_", " ").replace(".", " "), name.replace("-", "")))  # "wifi" also finds "Wi-Fi"
+    for w in words:
+        if name.startswith(w):
+            total += 100
+        elif f" {w}" in starts:
+            total += 60
+        elif w in name:
+            total += 30
+        elif f" {w}" in f" {more}":
+            total += 15
+        else:
+            return 0
+    return total / len(words) - min(len(name), 60) / 20
+
+
+class Files:
+    """The names below the home folder, without hidden folders."""
+
+    def __init__(self, ready):
+        self.names, self.stop = [], False
+        threading.Thread(target=self.read, args=(ready,), daemon=True).start()
+
+    def read(self, ready):
+        end, todo, found = time.monotonic() + MOST_SECONDS, [GLib.get_home_dir()], []
+        while todo and not self.stop and len(found) < MOST_FILES and time.monotonic() < end:
+            folder, deeper = todo.pop(0), []
+            try:
+                with os.scandir(folder) as entries:
+                    for e in entries:
+                        if e.name.startswith(".") or e.name in SKIP:
+                            continue
+                        is_folder = e.is_dir(follow_symlinks=False)
+                        found.append((e.name, e.path, is_folder))
+                        if is_folder:
+                            deeper.append(e.path)
+            except OSError:
+                continue
+            todo += deeper
+        self.names = found
+        GLib.idle_add(ready)
+
+    def search(self, words, most):
+        hits = []
+        for name, path, is_folder in self.names:
+            s = score(words, name)
+            if s:
+                hits.append((s + is_folder, name, path, is_folder))
+        hits.sort(key=lambda h: (-h[0], h[2].count("/"), h[1].lower()))
+        return hits[:most]
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="NEX Search", decorated=False, resizable=False, skip_taskbar_hint=True, skip_pager_hint=True,
+                         type_hint=Gdk.WindowTypeHint.DIALOG, icon_name="edit-find")
+        self.get_style_context().add_class("nex-search")
+        self.set_keep_above(True)
+        self.was_active, self.actions = False, {}
+        self.comma = locale.localeconv()["decimal_point"] == ","
+        self.apps = [a for a in Gio.AppInfo.get_all() if a.should_show()]
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.entry = Gtk.Entry(placeholder_text=_("Programs, files, settings, or a sum such as 20% of 50"), width_request=600)
+        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "edit-find-symbolic")
+        self.entry.connect("changed", lambda *_a: self.fill())
+        self.entry.connect("activate", lambda *_a: self.choose())
+        self.list = Gtk.ListBox(activate_on_single_click=True, margin_bottom=8, no_show_all=True)
+        self.list.connect("row-activated", lambda _l, row: self.choose(row))
+        box.add(self.entry)
+        box.add(self.list)
+        self.add(box)
+        box.show_all()
+        self.connect("key-press-event", self.on_key)
+        self.connect("notify::is-active", self.on_active)
+        self.connect("destroy", self.on_destroy)
+        self.files = Files(self.fill)
+        self.place()
+
+    def place(self):
+        """In the middle, in the upper part, so that the results have room."""
+        screen = self.get_display().get_primary_monitor() or self.get_display().get_monitor(0)
+        area = screen.get_workarea()
+        self.move(area.x + (area.width - self.get_preferred_width()[1]) // 2, area.y + area.height // 6)
+
+    def on_active(self, *_a):
+        if self.is_active():
+            self.was_active = True
+        elif self.was_active:
+            self.destroy()
+
+    def on_destroy(self, *_a):
+        self.files.stop = True
+
+    def on_key(self, _w, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.destroy()
+            return True
+        if event.keyval in (Gdk.KEY_Down, Gdk.KEY_Up, Gdk.KEY_Tab):
+            rows, now = self.list.get_children(), self.list.get_selected_row()
+            if rows:
+                step = -1 if event.keyval == Gdk.KEY_Up else 1
+                self.list.select_row(rows[(rows.index(now) + step) % len(rows)] if now else rows[0])
+            return True
+        if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and event.state & Gdk.ModifierType.CONTROL_MASK:
+            self.choose(folder=True)
+            return True
+        return False
+
+    # ---- Results
+    def fill(self):
+        if not self.get_realized() and not self.get_visible():
+            return False
+        text = self.entry.get_text().strip()
+        for w in self.list.get_children():
+            w.destroy()
+        self.actions = {}
+        words = plain(text).split()
+        if not words:
+            self.list.hide()
+            return False
+        answer = calculate(text, self.comma)
+        if answer:
+            self.row("accessories-calculator", answer[0], _("Enter copies the result"), lambda: self.copy(answer[1]), big=True)
+        hits, names = [], set()
+        for s, app in self.programs(words)[:5]:
+            names.add(app.get_display_name())
+            hits.append((s, app.get_icon() or "application-x-executable", app.get_display_name(), app.get_description() or _("Program"), lambda a=app: self.launch(a)))
+        for s, title, about, command, terminal, icon in self.options(words)[:4]:
+            if title not in names:  # some settings are programs of the menu too
+                hits.append((s, icon, title, about, lambda c=command, t=terminal: self.start(c, t)))
+        for hit in sorted(hits, key=lambda h: -h[0])[:6]:
+            self.row(*hit[1:])
+        if len(plain(text)) > 1:
+            home = GLib.get_home_dir()
+            for _s, name, path, is_folder in self.files.search(words, 5):
+                kind, _sure = Gio.content_type_guess(name, None)
+                icon = "folder" if is_folder else Gio.content_type_get_icon(kind)
+                folder = os.path.dirname(path).replace(home, "~", 1)
+                self.row(icon, name, folder, lambda p=path: self.open(p), path)
+        if not answer:
+            self.row("nex-assistant", _("Ask NEX Assistant"), text, lambda: self.ask(text))
+            self.row("web-browser", _("Search the web"), text, lambda: self.open_uri("https://duckduckgo.com/?q=" + quote(text)))
+        self.list.show()
+        self.list.select_row(self.list.get_row_at_index(0))
+        return False
+
+    def programs(self, words):
+        hits = []
+        for a in self.apps:
+            more = " ".join([*(a.get_keywords() or []), a.get_generic_name() or "", a.get_name() or "", os.path.basename(a.get_executable() or "")])
+            s = score(words, a.get_display_name(), more)
+            if s:
+                hits.append((s, a))
+        return sorted(hits, key=lambda h: (-h[0], h[1].get_display_name().lower()))
+
+    def options(self, words):
+        hits = []
+        for name, (icon, title, rows) in PAGES.items():
+            s = score(words, _(title), PAGE_WORDS[name])
+            if s:
+                hits.append((s, _(title), "NEX Control Center", ["nex-control", name], False, icon))
+            for row in rows:
+                s = score(words, _(row[0]), f"{row[0]} {row[2]}")
+                if s and has(row[3]) and row[3] != ["nex-search"]:
+                    hits.append((s, _(row[0]), _(row[1]), row[3], row[4], icon))
+        hits.sort(key=lambda h: -h[0])
+        return hits
+
+    def row(self, icon, title, about, action, path=None, big=False):
+        line = Gtk.Box(spacing=12)
+        image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.DND) if isinstance(icon, str) else Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DND)
+        image.set_pixel_size(28)
+        line.add(image)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        for value, name in ((title, "answer" if big else ""), (about, "small")):
+            w = Gtk.Label(label=value.replace("\n", " "), xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE if path else Pango.EllipsizeMode.END, max_width_chars=62)
+            if name:
+                w.get_style_context().add_class(name)
+            text.add(w)
+        line.add(text)
+        row = Gtk.ListBoxRow(can_focus=False)
+        row.add(line)
+        row.get_accessible().set_name(f"{title}, {about}")
+        row.show_all()
+        self.list.add(row)
+        self.actions[row] = (action, path)
+
+    # ---- What Enter does
+    def choose(self, row=None, folder=False):
+        row = row or self.list.get_selected_row()
+        if row not in self.actions:
+            return
+        action, path = self.actions[row]
+        if folder and path:
+            self.open(os.path.dirname(path))
+        else:
+            action()
+        self.hide()
+        # A copied result stays only while someone offers it; give the clipboard history a moment.
+        GLib.timeout_add(700, self.destroy)
+
+    def context(self):
+        c = self.get_display().get_app_launch_context()
+        c.set_timestamp(Gtk.get_current_event_time())
+        return c
+
+    def launch(self, app):
+        try:
+            app.launch([], self.context())
+        except GLib.Error as e:
+            self.problem(e.message)
+
+    def open(self, path):
+        self.open_uri(Gio.File.new_for_path(path).get_uri())
+
+    def open_uri(self, uri):
+        try:
+            Gio.AppInfo.launch_default_for_uri(uri, self.context())
+        except GLib.Error as e:
+            self.problem(e.message)
+
+    def start(self, command, terminal):
+        if terminal:
+            open_terminal(*command)
+        else:
+            subprocess.Popen(command, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def ask(self, text):
+        # Through a pipe: other people on this computer can read the arguments of programs.
+        p = subprocess.Popen(["/usr/bin/nex-assistant", "--ask"], stdin=subprocess.PIPE, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        p.stdin.write(text.encode())
+        p.stdin.close()
+
+    def copy(self, text):
+        c = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        c.set_text(text, -1)
+        c.store()
+
+    def problem(self, text):
+        subprocess.Popen(["notify-send", "-i", "dialog-error", _("This could not be opened"), text], start_new_session=True)
+
+
+def activate(app):
+    # The shortcut opens and closes the window.
+    if app.get_active_window():
+        app.get_active_window().destroy()
+        return
+    w = Window(app)
+    w.realize()
+    # Ask for the keyboard now, or the window manager may keep it elsewhere.
+    w.present_with_time(GdkX11.x11_get_server_time(w.get_window()))
+
+
+def startup(_app):
+    nexui.style(CSS)
+    nexui.use_language(settings("get", "language")[1] or "system")
+
+
+def main():
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    try:
+        locale.setlocale(locale.LC_ALL, "")
+    except locale.Error:
+        pass
+    app = Gtk.Application(application_id="id.nexos.Search")
+    app.connect("startup", startup)
+    app.connect("activate", activate)
+    return app.run([])
+
+
+sys.exit(main())

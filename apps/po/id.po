@@ -1154,3 +1154,132 @@ msgstr "Selesai:"
 
 msgid "Close"
 msgstr "Tutup"
+
+msgid "Record the screen"
+msgstr "Rekam layar"
+
+msgid "A video of the screen, with sound if you want. Super+Shift+R"
+msgstr "Video dari layar, dengan suara kalau kamu mau. Super+Shift+R"
+
+msgid "Search everything"
+msgstr "Cari semuanya"
+
+msgid "Programs, files, settings and sums in one box. Super+S"
+msgstr "Aplikasi, berkas, pengaturan, dan hitungan dalam satu kotak. Super+S"
+
+msgid "Focus timer"
+msgstr "Timer fokus"
+
+msgid "Study or work without notifications, with breaks"
+msgstr "Belajar atau bekerja tanpa notifikasi, dengan istirahat"
+
+msgid "Programs, files, settings, or a sum such as 20% of 50"
+msgstr "Aplikasi, berkas, pengaturan, atau hitungan seperti 20% dari 50"
+
+msgid "Enter copies the result"
+msgstr "Enter menyalin hasilnya"
+
+msgid "Program"
+msgstr "Aplikasi"
+
+msgid "Search the web"
+msgstr "Cari di internet"
+
+msgid "This could not be opened"
+msgstr "Ini tidak bisa dibuka"
+
+msgid "{} min"
+msgstr "{} menit"
+
+msgid "{} minutes of work, {} minutes of break"
+msgstr "{} menit bekerja, {} menit istirahat"
+
+msgid "Time for a break"
+msgstr "Waktunya istirahat"
+
+msgid "Stand up, drink something and look into the distance."
+msgstr "Berdiri, minum, dan lihat ke tempat yang jauh."
+
+msgid "The break is over"
+msgstr "Istirahat selesai"
+
+msgid "Start the next round when you are ready."
+msgstr "Mulai ronde berikutnya kalau sudah siap."
+
+msgid "Ready to focus?"
+msgstr "Siap fokus?"
+
+msgid "Focus"
+msgstr "Fokus"
+
+msgid "Break"
+msgstr "Istirahat"
+
+msgid "Paused"
+msgstr "Dijeda"
+
+msgid "Start"
+msgstr "Mulai"
+
+msgid "Pause"
+msgstr "Jeda"
+
+msgid "Continue"
+msgstr "Lanjutkan"
+
+msgid "Today: {} minutes. Last 7 days: {} minutes."
+msgstr "Hari ini: {} menit. 7 hari terakhir: {} menit."
+
+msgid "Notifications are silent while you focus."
+msgstr "Notifikasi dibisukan selama kamu fokus."
+
+msgid "Whole screen"
+msgstr "Seluruh layar"
+
+msgid "An area that I draw"
+msgstr "Area yang saya gambar"
+
+msgid "No sound"
+msgstr "Tanpa suara"
+
+msgid "Sound of the computer"
+msgstr "Suara komputer"
+
+msgid "My microphone"
+msgstr "Mikrofon saya"
+
+msgid "Computer and microphone"
+msgstr "Komputer dan mikrofon"
+
+msgid "Picture"
+msgstr "Gambar"
+
+msgid "Start recording"
+msgstr "Mulai merekam"
+
+msgid "Stop recording"
+msgstr "Berhenti merekam"
+
+msgid "Everything on the screen is in the video, also messages and passwords that you show. Super+Shift+R stops."
+msgstr "Semua yang ada di layar ikut terekam, termasuk pesan dan kata sandi yang kamu tampilkan. Super+Shift+R untuk berhenti."
+
+msgid "Play"
+msgstr "Putar"
+
+msgid "No area was chosen."
+msgstr "Tidak ada area yang dipilih."
+
+msgid "There is too little free space on the disk."
+msgstr "Ruang kosong di disk terlalu sedikit."
+
+msgid "Recording"
+msgstr "Rekaman"
+
+msgid "The recording is saved"
+msgstr "Rekaman tersimpan"
+
+msgid "The recording did not work."
+msgstr "Perekaman gagal."
+
+msgid "The recording was stopped before it began."
+msgstr "Perekaman dihentikan sebelum sempat mulai."

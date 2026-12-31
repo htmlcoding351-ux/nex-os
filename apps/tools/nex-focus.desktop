@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Focus timer
+Name[id]=Timer fokus
+Comment=Study or work without notifications, with breaks
+Comment[id]=Belajar atau bekerja tanpa notifikasi, dengan istirahat
+Exec=nex-focus
+Icon=nex-focus
+Categories=Utility;
+Keywords=pomodoro;study;belajar;fokus;timer;
+OnlyShowIn=XFCE;

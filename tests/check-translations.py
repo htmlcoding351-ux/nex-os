@@ -7,7 +7,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 used = set()
-for f in ("agent/desktop/nex-assistant", "agent/desktop/nex-ai-model", "apps/welcome/nex-welcome", "apps/quick/nex-quick", "apps/check/nex-check", "apps/taskbar/nex-taskbar", "apps/control/nex-control", "apps/lib/nexlook.py", "apps/lib/nexmd.py", "apps/move/nex-move", "apps/tools/nex-copytext", "apps/tools/nex-files",
+for f in ("agent/desktop/nex-assistant", "agent/desktop/nex-ai-model", "apps/welcome/nex-welcome", "apps/quick/nex-quick", "apps/check/nex-check", "apps/taskbar/nex-taskbar", "apps/control/nex-control", "apps/lib/nexlook.py", "apps/lib/nexmd.py", "apps/lib/nexpages.py", "apps/tools/nex-search", "apps/tools/nex-focus", "apps/tools/nex-record", "apps/move/nex-move", "apps/tools/nex-copytext", "apps/tools/nex-files",
           "configs/calamares/scripts/install-session"):
     tree = ast.parse((root / f).read_text())
     for n in ast.walk(tree):

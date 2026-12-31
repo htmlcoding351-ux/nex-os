@@ -1,0 +1,245 @@
+#!/usr/bin/python3 -I
+"""Record the screen: all of it or an area, with sound if the user wants.
+
+ffmpeg writes the video on this computer. Super+Shift+R starts, and pressed again stops.
+The microphone is off until the user chooses it.
+"""
+import datetime
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexui  # noqa: E402
+from nexui import GLib, Gtk, _, label, settings  # noqa: E402
+
+CSS = b"""
+.nex-clock { font-size: 260%; font-weight: 700; }
+.nex-dim { opacity: .7; }
+.nex-bad { color: #FF5C7A; }
+"""
+SPARE = 500 * 1000 * 1000  # bytes that stay free on the disk
+SOUNDS = {"none": [], "computer": ["@DEFAULT_MONITOR@"], "microphone": ["@DEFAULT_SOURCE@"], "both": ["@DEFAULT_MONITOR@", "@DEFAULT_SOURCE@"]}
+
+
+def even(x, y, w, h):
+    """The video format needs even sizes."""
+    return x, y, w - w % 2, h - h % 2
+
+
+def screen(widget):
+    """The monitor with the pointer, in real pixels."""
+    display = widget.get_display()
+    _screen, x, y = display.get_default_seat().get_pointer().get_position()
+    m = display.get_monitor_at_point(x, y)
+    g, k = m.get_geometry(), m.get_scale_factor()
+    return g.x * k, g.y * k, g.width * k, g.height * k
+
+
+def area():
+    """Let the user draw a rectangle; None after Escape."""
+    r = subprocess.run(["slop", "-f", "%x %y %w %h", "-b", "2", "-c", "0,0.9,1,1"], capture_output=True, text=True, timeout=300)
+    try:
+        x, y, w, h = (int(n) for n in r.stdout.split())
+    except ValueError:
+        return None
+    return (x, y, w, h) if r.returncode == 0 and w >= 16 and h >= 16 else None
+
+
+def folder():
+    path = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS) or GLib.get_home_dir()
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def command(place, sound, out):
+    x, y, w, h = even(*place)
+    argv = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-n", "-thread_queue_size", "512",
+            "-f", "x11grab", "-framerate", "30", "-video_size", f"{w}x{h}", "-i", f"{os.environ.get('DISPLAY', ':0')}+{x},{y}"]
+    sources = SOUNDS[sound]
+    for s in sources:
+        argv += ["-thread_queue_size", "1024", "-f", "pulse", "-i", s]
+    if len(sources) == 2:
+        argv += ["-filter_complex", "[1:a][2:a]amix=inputs=2:duration=longest:normalize=0[a]", "-map", "0:v", "-map", "[a]"]
+    if sources:
+        argv += ["-c:a", "aac", "-b:a", "160k"]
+    # yuv420p plays on phones and in every browser.
+    return [*argv, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title=_("Record the screen"), icon_name="nex-record", resizable=False, window_position=Gtk.WindowPosition.CENTER)
+        self.proc, self.path, self.began, self.starting = None, None, None, False
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=20, width_request=380)
+        self.add(box)
+        self.clock = Gtk.Label(label="00:00")
+        self.clock.get_style_context().add_class("nex-clock")
+        grid = Gtk.Grid(column_spacing=12, row_spacing=10)
+        self.what, self.sound = Gtk.ComboBoxText(hexpand=True), Gtk.ComboBoxText(hexpand=True)
+        for key, name in (("screen", _("Whole screen")), ("area", _("An area that I draw"))):
+            self.what.append(key, name)
+        for key, name in (("none", _("No sound")), ("computer", _("Sound of the computer")), ("microphone", _("My microphone")), ("both", _("Computer and microphone"))):
+            self.sound.append(key, name)
+        self.what.set_active_id("screen")
+        self.sound.set_active_id("none")
+        for i, (name, w) in enumerate(((_("Picture"), self.what), (_("Sound"), self.sound))):
+            grid.attach(label(name), 0, i, 1, 1)
+            grid.attach(w, 1, i, 1, 1)
+        self.button = Gtk.Button(label=_("Start recording"))
+        self.button.get_style_context().add_class("suggested-action")
+        self.button.connect("clicked", lambda *_a: self.toggle())
+        self.note = label(_("Everything on the screen is in the video, also messages and passwords that you show. Super+Shift+R stops."), "nex-dim")
+        self.note.set_max_width_chars(44)
+        self.result = Gtk.Box(spacing=8, homogeneous=True, no_show_all=True)
+        for name, action in ((_("Play"), lambda: self.path), (_("Open the folder"), lambda: os.path.dirname(self.path))):
+            b = Gtk.Button(label=name)
+            b.connect("clicked", lambda _w, a=action: subprocess.Popen(["xdg-open", a()], start_new_session=True))
+            b.show()
+            self.result.add(b)
+        for w in (self.clock, grid, self.button, self.note, self.result):
+            box.add(w)
+        self.connect("delete-event", self.on_close)
+        self.timer = GLib.timeout_add(500, self.tick)
+        self.connect("destroy", lambda *_a: GLib.source_remove(self.timer))
+        box.show_all()
+        self.button.grab_focus()
+
+    def toggle(self):
+        if self.proc:
+            self.stop()
+        elif not self.starting:
+            self.start()
+
+    def say(self, text, bad=False):
+        self.note.set_text(text)
+        c = self.note.get_style_context()
+        (c.add_class if bad else c.remove_class)("nex-bad")
+
+    def start(self):
+        self.starting = True
+        self.result.hide()
+        self.button.set_sensitive(False)
+        self.iconify()
+
+        def go(place):
+            if place is None:
+                self.idle(_("No area was chosen."))
+                return False
+            GLib.timeout_add(600, self.record, place)  # the window is gone from the picture by then
+            return False
+
+        if self.what.get_active_id() == "screen":
+            go(screen(self))
+            return
+
+        def choose():
+            try:
+                found = area()
+            except (OSError, subprocess.TimeoutExpired):
+                found = None
+            GLib.idle_add(go, found)
+        threading.Thread(target=choose, daemon=True).start()
+
+    def record(self, place):
+        try:
+            where = folder()
+            if shutil.disk_usage(where).free < 2 * SPARE:
+                self.idle(_("There is too little free space on the disk."), True)
+                return False
+            stem = os.path.join(where, _("Recording") + datetime.datetime.now().strftime(" %Y-%m-%d %H.%M.%S"))
+            self.path = stem + ".mp4"
+            self.proc = subprocess.Popen(command(place, self.sound.get_active_id(), self.path), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                         stderr=subprocess.PIPE, text=True, errors="replace")
+        except OSError as e:
+            self.idle(str(e), True)
+            return False
+        self.began, self.starting = None, False
+        self.button.set_label(_("Stop recording"))
+        self.button.set_sensitive(True)
+        self.what.set_sensitive(False)
+        self.sound.set_sensitive(False)
+        threading.Thread(target=self.watch, args=(self.proc,), daemon=True).start()
+        return False
+
+    def watch(self, proc):
+        error = proc.stderr.read()
+        proc.wait()
+        GLib.idle_add(self.ended, error)
+
+    def stop(self):
+        if self.proc:
+            self.button.set_sensitive(False)
+            self.proc.send_signal(signal.SIGINT)  # ffmpeg then finishes the file
+
+    def ended(self, error):
+        self.proc = None
+        good = os.path.isfile(self.path) and os.path.getsize(self.path) > 0
+        if good:
+            self.idle(_("Saved: {}").format(self.path.replace(GLib.get_home_dir(), "~", 1)))
+            self.result.show()
+            subprocess.Popen(["notify-send", "-i", "nex-record", _("The recording is saved"), os.path.basename(self.path)], start_new_session=True)
+        elif self.began is None and not error.strip():
+            self.idle(_("The recording was stopped before it began."))
+        else:
+            self.idle(_("The recording did not work.") + " " + (error.strip().splitlines() or [""])[-1][:200], True)
+        return False
+
+    def idle(self, text, bad=False):
+        self.starting = False
+        self.button.set_label(_("Start recording"))
+        for w in (self.button, self.what, self.sound):
+            w.set_sensitive(True)
+        self.set_title(_("Record the screen"))
+        self.say(text, bad)
+        self.deiconify()
+        self.present()
+
+    def tick(self):
+        if self.proc:
+            if self.began is None and os.path.isfile(self.path):  # ffmpeg needs a moment the first time
+                self.began = time.monotonic()
+            seconds = int(time.monotonic() - self.began) if self.began is not None else 0
+            self.clock.set_text(f"{seconds // 60:02}:{seconds % 60:02}")
+            self.set_title("● " + self.clock.get_text())
+            if seconds % 10 == 0 and shutil.disk_usage(os.path.dirname(self.path)).free < SPARE:
+                self.stop()
+        return True
+
+    def on_close(self, *_a):
+        """Closing the window during a recording finishes the video first."""
+        if self.proc:
+            self.stop()
+            return True
+        return self.starting
+
+
+def activate(app):
+    window = app.get_active_window() or next(iter(app.get_windows()), None)
+    if window and (window.proc or window.starting):
+        window.stop()
+    else:
+        (window or Window(app)).present()
+
+
+def main():
+    if len(sys.argv) > 1:
+        sys.exit("nex-record takes no arguments")
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    app = Gtk.Application(application_id="id.nexos.Record")
+
+    def startup(_app):
+        nexui.style(CSS)
+        nexui.use_language(settings("get", "language")[1] or "system")
+
+    app.connect("startup", startup)
+    app.connect("activate", activate)
+    return app.run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

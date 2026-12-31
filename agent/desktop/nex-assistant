@@ -582,11 +582,22 @@ class App(Gtk.Application):
     def do_startup(self):
         Gtk.Application.do_startup(self)
         nexui.style(CSS)
+        action = Gio.SimpleAction.new("ask", GLib.VariantType.new("s"))
+        action.connect("activate", self.ask)
+        self.add_action(action)
         self.language = subprocess.run(["/usr/bin/nex-settings", "get", "language"], capture_output=True, text=True, timeout=30).stdout.strip() or "system"
         nexui.use_language(self.language)
 
     def do_activate(self):
         (self.get_active_window() or Window(self)).present()
+
+    def ask(self, _action, text):
+        """A question from NEX Search. It is sent, or put in the input while another answer is being written."""
+        self.do_activate()
+        window = self.get_active_window()
+        window.show_page("chat")
+        window.text.set_text(text.get_string())
+        window.on_send()
 
     def do_open(self, files, _count, _hint):
         """Files from the file manager. They are attached, and sent only with a question."""
@@ -599,4 +610,11 @@ if __name__ == "__main__":
     if os.geteuid() == 0:
         sys.exit("NEX Assistant must not run as root")
     signal.signal(signal.SIGINT, signal.SIG_DFL)
-    sys.exit(App().run(sys.argv))
+    app = App()
+    if sys.argv[1:] == ["--ask"]:  # the question comes through a pipe, where other people cannot read it
+        question = sys.stdin.read(20000).strip()
+        app.register(None)
+        if question:
+            app.activate_action("ask", GLib.Variant("s", question))
+        del sys.argv[1:]
+    sys.exit(app.run(sys.argv))

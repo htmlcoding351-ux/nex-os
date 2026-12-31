@@ -13,6 +13,8 @@
       <property name="&lt;Super&gt;w" type="string" value="exo-open --launch WebBrowser"/>
       <property name="&lt;Super&gt;a" type="string" value="nex-assistant"/>
       <property name="&lt;Super&gt;v" type="string" value="xfce4-popup-clipman"/>
+      <property name="&lt;Super&gt;s" type="string" value="nex-search"/>
+      <property name="&lt;Shift&gt;&lt;Super&gt;r" type="string" value="nex-record"/>
       <property name="&lt;Shift&gt;&lt;Super&gt;t" type="string" value="nex-copytext"/>
       <property name="&lt;Super&gt;l" type="string" value="xflock4"/>
       <property name="&lt;Primary&gt;&lt;Alt&gt;l" type="string" value="xflock4"/>

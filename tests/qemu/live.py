@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import assistant  # noqa: E402
 import filebackup  # noqa: E402
+import tools  # noqa: E402
 from vm import VM  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -137,12 +138,14 @@ try:
             check(name, ok)
             vm.shot(shot)
 
-        opens("control center opens", "nex-control", '"NEX Control Center"', "control")
+        opens("control center opens", "sh -c \"exec nex-control 2>/tmp/control.log\"", '"NEX Control Center"', "control")
         for p in ("look", "devices", "files", "update", "security", "boot", "apps", "language", "about"):
             vm.user(f"nex-control {p}")  # the open window changes its page
             time.sleep(4)
             vm.shot(f"control-{p}")
         guest("control center has one window and no errors", "test $(pgrep -u nex -fc '^/usr/bin/python3 -I /usr/bin/nex-control') = 1")
+        c, o = vm.sh("grep -A30 Traceback /tmp/control.log")
+        check("every page of the control center is filled", c != 0, o[-280:])
         vm.sh("pkill -f /usr/bin/nex-control")
         opens("move from Windows opens", "nex-move", '"Move from Windows"', "move")
         vm.sh("pkill -f /usr/bin/nex-move")
@@ -153,6 +156,7 @@ try:
         opens("assistant window opens", "nex-assistant", '"NEX Assistant"', "apps")
         vm.sh("pkill -x nex-assistant; pkill -x xfce4-terminal")
         assistant.run(vm, check)
+        tools.run(vm, check)
         opens("welcome window opens", "nex-welcome", '"Welcome to NEX OS"', "welcome")
         vm.sh("pkill -x nex-welcome")
         env = "/proc/$(pgrep -u nex -x xfwm4 | head -1)/environ"

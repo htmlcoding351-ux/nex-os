@@ -6,6 +6,12 @@ apps/tools/clipboard /usr/lib/nex/clipboard 755
 apps/tools/nex-clipboard.desktop /etc/xdg/autostart/nex-clipboard.desktop
 apps/tools/nex-copytext /usr/bin/nex-copytext 755
 apps/tools/nex-copytext.desktop /usr/share/applications/nex-copytext.desktop
+apps/tools/nex-search /usr/bin/nex-search 755
+apps/tools/nex-search.desktop /usr/share/applications/nex-search.desktop
+apps/tools/nex-focus /usr/bin/nex-focus 755
+apps/tools/nex-focus.desktop /usr/share/applications/nex-focus.desktop
+apps/tools/nex-record /usr/bin/nex-record 755
+apps/tools/nex-record.desktop /usr/share/applications/nex-record.desktop
 apps/tools/nex-files /usr/bin/nex-files 755
 branding/qt/qt5ct.conf /etc/xdg/nex-xfce/qt5ct/qt5ct.conf
 branding/qt/qt6ct.conf /etc/xdg/nex-xfce/qt6ct/qt6ct.conf

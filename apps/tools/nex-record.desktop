@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Record the screen
+Name[id]=Rekam layar
+Comment=A video of the screen, with sound if you want
+Comment[id]=Video dari layar, dengan suara kalau kamu mau
+Exec=nex-record
+Icon=nex-record
+Categories=AudioVideo;Recorder;
+Keywords=screen;video;rekam;layar;perekam;
+OnlyShowIn=XFCE;
