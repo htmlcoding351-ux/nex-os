@@ -92,7 +92,8 @@ public class Recorder extends Service {
             paused = false;
             int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
             if (Build.VERSION.SDK_INT >= 30) {
-                if (voice) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+                // Also for the sound of other apps: a permission "only while using the app" ends with the window otherwise.
+                if (voice || game) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
                 if (camera) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
             }
             startForeground(1, notification(), type);

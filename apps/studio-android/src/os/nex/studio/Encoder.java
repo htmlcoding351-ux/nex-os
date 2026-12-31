@@ -64,13 +64,14 @@ class Encoder {
         surface = video.createInputSurface();
         video.start();
 
+        int buffer = Math.max(RATE / 2, 4 * AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT));
         AudioFormat sound = new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_STEREO).build();
         if (withGame) {
             AudioPlaybackCaptureConfiguration what = new AudioPlaybackCaptureConfiguration.Builder(projection).addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                     .addMatchingUsage(AudioAttributes.USAGE_GAME).addMatchingUsage(AudioAttributes.USAGE_UNKNOWN).build();
-            game = started(new AudioRecord.Builder().setAudioFormat(sound).setBufferSizeInBytes(RATE).setAudioPlaybackCaptureConfig(what));
+            game = started(new AudioRecord.Builder().setAudioFormat(sound).setBufferSizeInBytes(buffer).setAudioPlaybackCaptureConfig(what));
         }
-        if (withVoice) voice = started(new AudioRecord.Builder().setAudioFormat(sound).setBufferSizeInBytes(RATE).setAudioSource(MediaRecorder.AudioSource.MIC));
+        if (withVoice) voice = started(new AudioRecord.Builder().setAudioFormat(sound).setBufferSizeInBytes(buffer).setAudioSource(MediaRecorder.AudioSource.MIC));
         if (hasSound()) {
             MediaFormat a = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2);
             a.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);

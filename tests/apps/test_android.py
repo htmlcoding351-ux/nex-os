@@ -25,8 +25,12 @@ def sh(cmd):
 
 def screen():
     """All things on the screen with a text: (text, class, middle x, middle y)."""
-    sh("uiautomator dump /sdcard/ui.xml")
-    t = adb("exec-out", "cat", "/sdcard/ui.xml")
+    t = ""
+    for _ in range(4):  # it gives up while something moves on the screen, and must not show an old state then
+        sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        t = adb("exec-out", "cat", "/sdcard/ui.xml")
+        if "<hierarchy" in t:
+            break
     out = []
     try:
         for n in ET.fromstring(t[t.index("<?xml"):]).iter("node"):
@@ -152,6 +156,8 @@ shot("saved")
 check("the video is saved in Movies/NEX Studio", len(videos()) == 1, videos())
 f = last_video()
 i = video.info(f)
+if i["audio"] is None:
+    print(sh("logcat -d | grep -iE 'AudioRecord|AudioFlinger|APM|AudioPolicy|AudioService|audioserver|NexStudio|MediaProjection' | tail -60"))
 check("the video is good and has sound", i["video"] == "h264" and i["seconds"] > 5 and i["frames"] > 20 and not i["errors"] and i["audio"] == "aac", i)
 w, h = (int(v) for v in re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
 check("the picture is not squeezed", abs(i["width"] / max(1, i["height"]) - w / h) < 0.02, f"{i['width']}x{i['height']} of {w}x{h}")

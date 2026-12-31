@@ -27,6 +27,7 @@
     <string name="videos">My videos</string>
     <string name="none">There is no video yet.</string>
     <string name="channel">Recording</string>
+    <string name="play">Play</string>
     <string name="share">Share</string>
     <string name="delete">Delete</string>
     <string name="delete_ask">Delete %s for good?</string>

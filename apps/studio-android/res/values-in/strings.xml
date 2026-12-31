@@ -27,6 +27,7 @@
     <string name="videos">Videoku</string>
     <string name="none">Belum ada video.</string>
     <string name="channel">Rekaman</string>
+    <string name="play">Putar</string>
     <string name="share">Bagikan</string>
     <string name="delete">Hapus</string>
     <string name="delete_ask">Hapus %s selamanya?</string>

@@ -125,19 +125,28 @@ public class MainActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
-            boolean on = Recorder.running;
-            record.setText(on ? R.string.stop : R.string.record);
-            record.setTextColor(on ? WHITE : BACK);
-            ((GradientDrawable) record.getBackground()).setColor(on ? RED : CYAN);
-            pause.setVisibility(on && !Recorder.starting ? View.VISIBLE : View.GONE);
-            pause.setText(Recorder.paused ? R.string.go_on : R.string.pause);
-            for (View v : new View[] {game, microphone, camera, countdown, label, gameVolume, voiceVolume}) v.setEnabled(!on);
-            for (RadioGroup g : new RadioGroup[] {size, speed}) for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).setEnabled(!on);
-            if (Recorder.last != listed) showVideos();
-            state.setText(on ? Recorder.starting ? getString(R.string.starting) : getString(Recorder.paused ? R.string.paused : R.string.recording, Recorder.time()) : Recorder.message != null ? Recorder.message : getString(R.string.ready));
+            show();
             clock.postDelayed(this, 300);
         }
     };
+    private String shown = "";
+
+    private void show() {
+        boolean on = Recorder.running;
+        String now = on ? Recorder.starting ? getString(R.string.starting) : getString(Recorder.paused ? R.string.paused : R.string.recording, Recorder.time())
+                : Recorder.message != null ? Recorder.message : getString(R.string.ready);
+        if (now.equals(shown)) return;  // a screen reader would be told about every change
+        shown = now;
+        record.setText(on ? R.string.stop : R.string.record);
+        record.setTextColor(on ? WHITE : BACK);
+        ((GradientDrawable) record.getBackground()).setColor(on ? RED : CYAN);
+        pause.setVisibility(on && !Recorder.starting ? View.VISIBLE : View.GONE);
+        pause.setText(Recorder.paused ? R.string.go_on : R.string.pause);
+        for (View v : new View[] {game, microphone, camera, countdown, label, gameVolume, voiceVolume}) v.setEnabled(!on);
+        for (RadioGroup g : new RadioGroup[] {size, speed}) for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).setEnabled(!on);
+        if (Recorder.last != listed) showVideos();
+        state.setText(now);
+    }
 
     private void toggle() {
         if (Recorder.running) {
@@ -214,7 +223,7 @@ public class MainActivity extends Activity {
     }
 
     private void menu(Uri uri, String name) {
-        new AlertDialog.Builder(this).setTitle(name).setPositiveButton(android.R.string.ok, (d, w) -> open(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")))
+        new AlertDialog.Builder(this).setTitle(name).setPositiveButton(R.string.play, (d, w) -> open(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")))
                 .setNeutralButton(R.string.share, (d, w) -> open(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), name)))
                 .setNegativeButton(R.string.delete, (d, w) -> new AlertDialog.Builder(this).setMessage(getString(R.string.delete_ask, name))
