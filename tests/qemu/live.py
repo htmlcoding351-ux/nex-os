@@ -169,11 +169,18 @@ try:
         check("app store keeps running", vm.sh("pgrep -x gnome-software")[0] == 0)
     code, out = vm.user("systemctl --user show -P TimeoutStopUSec xdg-document-portal")
     check("a hanging document portal cannot delay the shutdown", out.strip() == "5s", out)
+    check("a hanging service cannot delay the shutdown for long", "45s" in vm.sh("systemctl show -P DefaultTimeoutStopUSec")[1])
+    # Not stopped by the shutdown itself: after 15 s it writes to the serial log what is still in the way.
+    vm.sh("systemd-run -q -p DefaultDependencies=no -p StandardOutput=file:/dev/ttyS0 bash -c "
+          "'sleep 15; echo NEX-LATE; systemctl list-jobs --no-pager; ps -eo pid,etimes,stat,wchan:20,cgroup:60,args --sort=cgroup | grep -v \\\\[; echo NEX-END'")
     vm.sh("systemctl --no-block poweroff")
     t = time.time()
     ok = vm.wait_exit(150)
     # Nothing may wait for a key or a timeout (90 s) at the end.
-    check("shutdown", ok and time.time() - t < 60, f"{int(time.time() - t)} s")
+    seconds = int(time.time() - t)
+    if not ok or seconds > 14:
+        print((vm.out / f"{vm.name}-serial.log").read_text(errors="replace").rpartition("NEX-LATE")[2][:9000])
+    check("shutdown", ok and seconds < 60, f"{seconds} s")
 finally:
     vm.close()
 print(f"\n{vm.name}: {'all tests passed' if not fails else f'{fails} failed'}")
