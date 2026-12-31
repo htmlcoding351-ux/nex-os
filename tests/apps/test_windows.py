@@ -59,7 +59,7 @@ check("the screen is recorded", code == 0 and file.exists(), f"code {code} {text
 i = video.info(file)
 check("video is H.264 and complete", i["video"] == "h264" and not i["errors"], i)
 check("size is that of the screen", (i["width"], i["height"]) == (user.GetSystemMetrics(0) & ~1, user.GetSystemMetrics(1) & ~1), f"{i['width']}x{i['height']}")
-check("length is right", abs(i["seconds"] - 6) < 1, i["seconds"])
+check("length is right", abs(i["seconds"] - 6) < 0.6, f"{i['seconds']} s, the encoder took {Path(str(file) + '.start').read_text()} ms to start")
 check("enough pictures", i["frames"] > 6 * 8, i["frames"])
 p = video.frame(file, 3)
 video.show("screen", file)

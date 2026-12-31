@@ -145,6 +145,7 @@ public class Recorder extends Service {
             display = projection.createVirtualDisplay("NEX Studio", w, h, getResources().getDisplayMetrics().densityDpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, encoder.surface, null, null);
             began = SystemClock.elapsedRealtime();
+            android.util.Log.i("NexStudio", "recording");
             pausedFor = 0;
             starting = false;
             getSystemService(NotificationManager.class).notify(1, notification());
@@ -189,6 +190,7 @@ public class Recorder extends Service {
                 if (overlay.cameraFailed) note += "\n" + getString(R.string.no_camera);
                 overlay.close();
             }
+            android.util.Log.i("NexStudio", "stopped");
             if (encoder != null) {
                 String p = encoder.finish();
                 if (problem == null) problem = p;

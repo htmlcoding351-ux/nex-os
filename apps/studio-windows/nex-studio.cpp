@@ -468,6 +468,7 @@ struct Engine {
     std::vector<BYTE> preview = std::vector<BYTE>(PREVIEW_W * PREVIEW_H * 4);
 
     std::atomic<bool> quit{false}, record{false}, recording{false}, pause{false}, show{true}, shot_done{false}, shot_ok{false}, no_camera{false};
+    std::atomic<bool> writing{false};  // the encoder is ready, from here on everything is in the video
     std::atomic<LONGLONG> length{0};
     std::atomic<int> computer_peak{0}, microphone_peak{0};
     HWND tell = nullptr;
@@ -513,6 +514,7 @@ struct Engine {
                 }
             }
             writer.reset();
+            writing = false;
             computer.reset();
             microphone.reset();
             computer_peak = microphone_peak = 0;
@@ -575,6 +577,7 @@ struct Engine {
                         note = n;
                     }
                     writer = std::make_unique<Writer>(to, z.cx, z.cy, o.fps, computer || microphone);
+                    writing = true;
                 }
                 if (writer && record && count == 1 && scene.window && !IsWindow(scene.window)) {
                     {
@@ -1116,7 +1119,9 @@ static LRESULT CALLBACK handle(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_HSCROLL: read_options(); return 0;
     case WM_SIZE: engine.show = a != SIZE_MINIMIZED; return 0;
     case WM_TIMER:
-        if (engine.recording && engine.record) {
+        if (engine.recording && engine.record && !engine.writing) {
+            say(tr(L"Getting ready, not recording yet ...", L"Menyiapkan, belum merekam ..."));
+        } else if (engine.recording && engine.record) {
             int s = static_cast<int>(engine.length / SECOND);
             wchar_t text[160];
             swprintf(text, 160, L"%ls %02d:%02d:%02d%ls", engine.pause ? tr(L"Paused", L"Dijeda") : tr(L"Recording", L"Merekam"), s / 3600, s / 60 % 60, s % 60,
@@ -1203,6 +1208,9 @@ static int record_once(int n, wchar_t **v) {
     engine.recording = engine.record = true;
     engine.start(nullptr);
     ULONGLONG begin = GetTickCount64();
+    while (engine.recording && !engine.writing) Sleep(5);
+    ULONGLONG waited = GetTickCount64() - begin;
+    begin += waited;
     while (engine.recording) {
         double t = static_cast<double>(GetTickCount64() - begin) / 1000;
         if (t >= seconds) break;
@@ -1218,6 +1226,10 @@ static int record_once(int n, wchar_t **v) {
     // A program with a window has no output of its own, so the result goes next to the video.
     if (FILE *f = _wfopen((engine.file + L".txt").c_str(), L"w, ccs=UTF-8")) {
         fwprintf(f, L"%ls\n%ls%ls\n", engine.error.c_str(), engine.note.c_str(), engine.no_camera ? L" no camera" : L"");
+        fclose(f);
+    }
+    if (FILE *f = _wfopen((engine.file + L".start").c_str(), L"w")) {
+        fprintf(f, "%llu", waited);
         fclose(f);
     }
     return engine.error.empty() ? 0 : 1;

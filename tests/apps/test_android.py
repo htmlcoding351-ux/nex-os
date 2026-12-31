@@ -217,7 +217,6 @@ check("pause in the notification", notification("Pause"))
 time.sleep(12)
 front()
 check("the app shows the pause", any(t.startswith("Paused 00:") for t in texts()), texts())
-begun = [t for t in texts() if t.startswith("Paused")]
 check("it goes on", tap("Continue") and "continued" in sh("logcat -d -s NexStudio"))
 sh("input keyevent KEYCODE_HOME")
 time.sleep(3)
@@ -228,8 +227,12 @@ print("     says:", [t for t in texts() if "Saved" in t or "failed" in t])
 check("a second video is saved", len(videos()) == 2, videos())
 f = last_video()
 i = video.info(f)
-shown = int(begun[0][-2:]) + 60 * int(begun[0][-5:-3]) if begun else 0
-check("the pause is cut out", i["audio"] == "aac" and not i["errors"] and shown < i["seconds"] < shown + 14, f"{shown} s before the pause, {i}")
+at = {}  # what the program did, and when; the last recording wins
+for t, what in re.findall(r"(\d+:\d+:\d+\.\d+) .*NexStudio: (recording|paused|continued|stopped)", sh("logcat -d -s NexStudio")):
+    a, b, c = t.split(":")
+    at[what] = int(a) * 3600 + int(b) * 60 + float(c)
+wanted = at.get("paused", 0) - at.get("recording", 0) + at.get("stopped", 0) - at.get("continued", 0)
+check("the pause is cut out", i["audio"] == "aac" and not i["errors"] and len(at) == 4 and abs(i["seconds"] - wanted) < 1.5, f"{wanted:.1f} s without the pause of {at.get('continued', 0) - at.get('paused', 0):.1f} s, {i}")
 check("720p is respected", min(i["width"], i["height"]) in range(700, 721), i)
 video.show("everything", f)
 check("the videos are listed in the app", find_and_tap("NEX 20.*"))
