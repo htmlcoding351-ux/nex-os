@@ -199,28 +199,42 @@ on_top = sh("dumpsys window windows | grep -c 'Window{.*" + APP + "'").strip()
 print("     cameras:", sh("dumpsys media.camera | grep -i 'number of camera'").strip(), "windows on top:", on_top)
 
 
-def notification(button):
-    sh("cmd statusbar expand-notifications")
-    time.sleep(2)
-    ok = tap(button, 6)
-    if not ok:  # a folded notification hides its buttons
-        for text, _, x, y in screen():
-            if text == "NEX Studio":
-                sh(f"input swipe {x} {y} {x} {y + 400} 300")
-        ok = tap(button, 10)
-    sh("cmd statusbar collapse")
-    time.sleep(1)
-    return ok
+def notification(button, word):
+    """Taps a button of the notification, and looks in the log whether the program got it."""
+    def count():
+        return sh("logcat -d -s NexStudio").count("NexStudio: " + word)
+    before = count()
+    for attempt in range(1, 4):
+        sh("cmd statusbar expand-notifications")
+        old, now = None, screen()
+        for _ in range(6):  # until nothing moves
+            if now and now == old:
+                break
+            time.sleep(1)
+            old, now = now, screen()
+        if not any(re.fullmatch(button, x[0], re.I) for x in now):  # a folded notification hides its buttons
+            for text, _, x, y in now:
+                if text == "NEX Studio":
+                    sh(f"input swipe {x} {y} {x} {y + 400} 300")
+                    time.sleep(2)
+        found = tap(button, 10)
+        shot(f"notification-{word}-{attempt}")
+        sh("cmd statusbar collapse")
+        time.sleep(1)
+        if count() > before:
+            return True
+        print(f"NOTE try {attempt}: {button} was {'tapped, but the program did not get it' if found else 'not there'}")
+    return False
 
 
-check("pause in the notification", notification("Pause"))
+check("pause in the notification", notification("Pause", "paused"))
 time.sleep(12)
 front()
 check("the app shows the pause", any(t.startswith("Paused 00:") for t in texts()), texts())
 check("it goes on", tap("Continue") and "continued" in sh("logcat -d -s NexStudio"))
 sh("input keyevent KEYCODE_HOME")
 time.sleep(3)
-check("stop in the notification", notification("Stop"))
+check("stop in the notification", notification("Stop", "stopped"))
 time.sleep(3)
 front()
 print("     says:", [t for t in texts() if "Saved" in t or "failed" in t])
