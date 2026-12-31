@@ -20,3 +20,6 @@ configs/calamares/scripts/nex-live-session /usr/lib/nex/installer/live-session 7
 configs/calamares/nex-live-session.desktop /etc/xdg/autostart/nex-live-session.desktop
 configs/calamares/scripts/install-session /usr/lib/nex/installer/install-session 755
 configs/calamares/58nex-install /etc/X11/Xsession.d/58nex-install
+build/chroot-trixie/opt/nex-installer/libcalamares.so.3.3 /usr/lib/nex/installer/lib/libcalamares.so.3.3
+packages/patches/calamares-progress-thread.patch /usr/share/doc/nex-calamares-settings/calamares-progress-thread.patch
+packages/debian/nex-calamares-settings/copyright /usr/share/doc/nex-calamares-settings/copyright

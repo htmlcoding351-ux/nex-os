@@ -11,7 +11,8 @@ if [ "${width:-9999}" -lt 1024 ]; then
 fi
 # If the installer ever stops by itself, its last words and how it ended are here.
 log=${XDG_RUNTIME_DIR:-$HOME}/nex-installer.log
-sudo -n env DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" XDG_RUNTIME_DIR=/run/nex-installer \
+# The first directory holds one library of Calamares with a fix; see packages/patches in the source.
+sudo -n env LD_LIBRARY_PATH=/usr/lib/nex/installer/lib DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" XDG_RUNTIME_DIR=/run/nex-installer \
     QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=Fusion LANG="${LANG:-en_US.UTF-8}" calamares "$@" 2>"$log"
 code=$?
 echo "calamares ended with $code" >>"$log"

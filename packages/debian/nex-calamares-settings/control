@@ -1,9 +1,11 @@
 Package: nex-calamares-settings
-Architecture: all
+Architecture: amd64
 Section: admin
 Priority: optional
 Maintainer: NEX OS Project <maintainers@nexos.invalid>
-Depends: calamares, qml6-module-qtquick, qml6-module-qtquick-window, sudo, rsync, squashfs-tools
+Depends: calamares (= 3.3.14-1), qml6-module-qtquick, qml6-module-qtquick-window, sudo, rsync, squashfs-tools
 Description: NEX OS installer configuration
  Calamares settings, NEX branding and slideshow. Present on the live system
  only and removed after installation.
+ Includes one library of Calamares 3.3.14-1 with a fix that keeps the installer
+ from stopping while it copies files.

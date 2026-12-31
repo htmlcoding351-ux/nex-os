@@ -28,6 +28,7 @@ Kernel Debian + systemd + APT            <- pembaruan langsung dari Debian
 | Titik pulih memakai Timeshift | Sudah matang, ada di Debian, dan bisa memulihkan dari USB live. `nex-backup` hanya memilih opsi aman, memeriksa ruang disk, dan meminta konfirmasi. |
 | Toko aplikasi adalah GNOME Software | Mendukung paket Debian dan Flatpak sekaligus. Fungsi update-nya dimatikan supaya semua update lewat NEX Update dan titik pulih. |
 | Flathub harus dinyalakan pengguna | Dikelola pihak ketiga dan sebagian aplikasinya tidak open source. |
+| Satu pustaka Calamares dibuat ulang dari sumber Debian dengan perbaikan satu baris | Calamares 3.3.14 membaca teks kemajuan dari thread yang salah, sehingga pemasang kadang berhenti saat menyalin file. Lihat `packages/patches`. |
 | Pilihan desktop di Calamares ditunda | Butuh repository APT NEX OS yang online. Lihat roadmap. |
 
 ## Utilitas Rust

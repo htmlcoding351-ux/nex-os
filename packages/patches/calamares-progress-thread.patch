@@ -1,0 +1,19 @@
+Description: Report progress in the thread of the jobs
+ The object that receives the progress of a job belongs to the main thread, so
+ Qt ran emitProgress() there. It then copied the status text of the job while
+ the job itself was replacing it, which damages the memory of the installer and
+ can end it in the middle of an installation. The comment above emitProgress()
+ already says that it must only run in the thread of the jobs.
+Author: NEX OS Project
+License: GPL-3.0-or-later
+--- a/src/libcalamares/JobQueue.cpp
++++ b/src/libcalamares/JobQueue.cpp
+@@ -436,7 +436,7 @@
+                          << ')';
+                 o.refresh();  // So next time it shows the function header again
+                 emitProgress( 0.0 );  // 0% for *this job*
+-                connect( jobitem.job.data(), &Job::progress, this, &JobThread::emitProgress );
++                connect( jobitem.job.data(), &Job::progress, this, &JobThread::emitProgress, Qt::DirectConnection );
+                 auto result = jobitem.job->exec();
+                 if ( !failureEncountered && !result )
+                 {
