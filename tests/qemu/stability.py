@@ -23,7 +23,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("disk")
 ap.add_argument("vars")
 ap.add_argument("firmware", choices=["bios", "uefi"])
-ap.add_argument("--cycles", type=int, default=5)
+ap.add_argument("--cycles", type=int, default=8)
 a = ap.parse_args()
 name = f"stability-{a.firmware}"
 work = Path("build/qemu")
@@ -95,7 +95,8 @@ try:
             time.sleep(9)
             vm.qmp("system_reset")
         else:
-            vm.sh("systemctl --no-block reboot")
+            seconds = vm.leave("reboot")
+            check(f"{label}: it starts again in time", seconds is not None and seconds < 90, f"{seconds:.0f} s" if seconds is not None else "not in 180 s")
         time.sleep(20)
         vm.wait_shell(900)
         login(label)

@@ -192,6 +192,8 @@ class VM:
                 d = self.s.recv(65536)
             except socket.timeout:
                 break
+            if not d:  # the machine is off
+                break
             buf += d
             t = buf.decode(errors="replace")
             if mark in t and t.split(mark)[1].count("_"):
@@ -231,6 +233,32 @@ class VM:
         q = cmd.replace("'", "'\\''")
         return self.sh(f"u=$(id -u {name}); runuser -u {name} -- env HOME=/home/{name} DISPLAY=:0 XDG_CURRENT_DESKTOP=XFCE XDG_RUNTIME_DIR=/run/user/$u "
                        f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$u/bus XAUTHORITY=/home/{name}/.Xauthority LANG=C.UTF-8 bash -c '{q}'", timeout)
+
+    def leave(self, action, timeout=180):
+        """Switch off or restart. The test shell lives until the end, so it can tell what is in the way.
+
+        Returns the seconds until the system was gone, or None after the time limit."""
+        boot = self.sh("cat /proc/sys/kernel/random/boot_id")[1]
+        self.sh(f"systemctl --no-block {action}")
+        start, told = time.time(), False
+        while time.time() - start < timeout:
+            if self.p.poll() is not None:
+                return time.time() - start
+            late = time.time() - start > 12
+            try:
+                if self.sh("cat /proc/sys/kernel/random/boot_id", 1 if late else 2)[1] != boot:
+                    return time.time() - start
+                if late and not told:
+                    told = True
+                    print(f"     {action} is slow, in the way are:", flush=True)
+                    print(self.sh("systemctl list-jobs --no-pager; for u in $(systemctl list-units --state=deactivating --plain --no-legend | awk '{print $1}'); do "
+                                  "systemctl status --no-pager -n 4 $u; done; for u in $(loginctl list-users --no-legend | awk '{print $1}'); do echo \"account $u\"; "
+                                  "cat /sys/fs/cgroup/user.slice/user-$u.slice/cgroup.procs /sys/fs/cgroup/user.slice/user-$u.slice/*/cgroup.procs 2>/dev/null; done; "
+                                  "ps -eo pid,ppid,etimes,stat,wchan:22,user:12,args | grep -v ' \\[' | cut -c1-200; journalctl -b -q -n 30 -o short-monotonic --no-pager | cut -c1-220", 20)[1], flush=True)
+            except (TimeoutError, OSError):
+                pass
+            time.sleep(1)
+        return None
 
     def wait_exit(self, timeout=120):
         try:

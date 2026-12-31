@@ -44,12 +44,12 @@ def steps(vm, check):
         vm.click(x, y, *screen, hold=0.4)
         time.sleep(wait)
 
-    def until(action, title):
+    def until(action, title, tries=4, timeout=40):
         """Repeat a click until its window comes."""
-        for _ in range(4):
+        for _ in range(tries):
             action()
             try:
-                return window(title, 40)
+                return window(title, timeout)
             except Missing:
                 pass
         raise Missing(title)
@@ -94,9 +94,11 @@ def steps(vm, check):
 
     def places():
         x, y, _ = window("Back Up")
+        # GTK sometimes misses the first click after the page has moved, so come from another place each time.
+        vm.click(x + 200, y + 60, *screen)
         press(x + 383, y + 180, 0)
 
-    x, y, _ = until(places, "Déjà Dup Backups")  # the list is a window of its own
+    x, y, _ = until(places, "Déjà Dup Backups", 14, 10)  # the list is a window of its own
     vm.shot("backup-places")
     press(x + 49, y + 162, 3)  # the fourth place, after the three on the internet
     forward("Back Up", 2)
