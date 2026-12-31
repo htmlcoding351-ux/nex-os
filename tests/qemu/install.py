@@ -243,7 +243,8 @@ try:
         vm.shot("not-started")
         (vm.out / f"{name}-calamares.log").write_text(vm.sh(f"uptime; pgrep -af calamares; cat {LOG}")[1])
         raise AssertionError("the installer did not start")
-    guest("the installer uses the corrected library", "grep -q /usr/lib/nex/installer/lib/libcalamares.so /proc/$(pgrep -x calamares | head -1)/maps")
+    if current:  # the update test starts from the published release
+        guest("the installer uses the corrected library", "grep -q /usr/lib/nex/installer/lib/libcalamares.so /proc/$(pgrep -x calamares | head -1)/maps")
     measure()
     check("installer window fits", SIZE == [1024, 600], SIZE)
     if a.door:
