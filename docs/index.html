@@ -74,7 +74,7 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
   <div>
     <h1>OS untuk semua.</h1>
     <p class="dim">Untuk sekolah, kerja, coding, dan sehari-hari. NEX OS dibangun dari Debian 13, dan bisa dicoba dari USB tanpa menghapus apa pun.</p>
-    <p><a class="btn" id="latest" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.9.1/nex-os-0.9.1-alpha-xfce-amd64.iso">Download versi 0.9.1</a></p>
+    <p><a class="btn" id="latest" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.10.0/nex-os-0.10.0-alpha-xfce-amd64.iso">Download versi 0.10.0</a></p>
     <p class="dim small" id="latest-info">File .iso, 1,86 GB, untuk laptop dan PC 64-bit (Intel atau AMD)</p>
   </div>
   <img class="shot" src="images/desktop.png" width="1280" height="720" alt="Desktop NEX OS 0.5 dengan taskbar melayang di bawah">
@@ -85,8 +85,13 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
   <p class="dim" id="status">Dari yang terbaru sampai rilis publik pertama.</p>
   <ol class="list" id="list" reversed>
     <li class="rel">
-      <div><h3>NEX OS 0.9.1<span class="tag">Terbaru</span></h3><div class="dim small">30 Desember 2026, 1,86 GB</div></div>
-      <a class="btn" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.9.1/nex-os-0.9.1-alpha-xfce-amd64.iso">Download .iso</a>
+      <div><h3>NEX OS 0.10.0<span class="tag">Terbaru</span></h3><div class="dim small">31 Desember 2026, 1,87 GB</div></div>
+      <a class="btn" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.10.0/nex-os-0.10.0-alpha-xfce-amd64.iso">Download .iso</a>
+      <details><summary>Checksum SHA-256</summary><pre><code>ef7033dbf6c327af75a1a3e739d822b3f34585107243125a6e8b2ad7bb9d4980</code></pre></details>
+    </li>
+    <li class="rel">
+      <div><h3>NEX OS 0.9.1</h3><div class="dim small">30 Desember 2026, 1,86 GB</div></div>
+      <a class="btn alt" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.9.1/nex-os-0.9.1-alpha-xfce-amd64.iso">Download .iso</a>
       <details><summary>Checksum SHA-256</summary><pre><code>0d892f5fa343276e85c135be980f07b7ac422c92a47e0a2d53fbb21aeb3bd44d</code></pre></details>
     </li>
     <li class="rel">
@@ -184,6 +189,10 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
       <h3>Alpha 0.9<span class="tag">Sudah rilis</span></h3>
       <ul><li>Pemeriksaan keamanan menyeluruh</li><li>Pemulihan langsung dari menu boot kalau sistem tidak mau menyala</li></ul>
     </li>
+    <li class="step done" data-version="0.10.0">
+      <h3>Alpha 0.10<span class="tag">Sudah rilis</span></h3>
+      <ul><li>NEX Assistant baru: jawaban langsung tampil, bisa membaca PDF dan dokumen office, dan ada riwayat</li><li>Salin teks dari layar, riwayat clipboard, dan cahaya malam</li></ul>
+    </li>
     <li class="step plan">
       <h3>1.0 Beta<span class="tag">Direncanakan</span></h3>
       <ul><li>Diuji di laptop fisik: Wi-Fi, Bluetooth, suspend, dan webcam</li><li>Terpasang di laptop asli sampai login dan update</li></ul>
@@ -236,6 +245,7 @@ const CHANGES = {
   "0.4.0": ["Panduan saat pertama menyala: bahasa, tampilan, dan model AI", "Toko aplikasi", "Bahasa Indonesia", "Titik pulih sebelum setiap update"],
   "0.4.1": ["Perbaikan: isi toko aplikasi langsung diunduh begitu komputer online"],
   "0.6.0": ["Pilih desktop lain di NEX Welcome: MATE, Cinnamon, KDE Plasma, atau GNOME", "NEX Laptop Check: cek Wi-Fi, suara, kamera, dan layar laptopmu", "Kunci layar berfungsi di setiap desktop"],
+  "0.10.0": ["NEX Assistant baru: jawaban langsung tampil, bisa membaca PDF, Word, dan Excel, ada riwayat, dan penyebab gagal dijelaskan", "Salin teks dari gambar di layar (Super+Shift+T), tanpa internet", "Riwayat clipboard (Super+V), terhapus saat logout", "Klik kanan berkas: jadikan PDF, gabung PDF, atau kecilkan", "Cahaya malam dan Layar tetap nyala di Quick Settings"],
   "0.9.1": ["Backup file ke USB diperbaiki. Di 0.8 dan 0.9.0 aplikasinya tertutup sendiri", "Hapus desktop tambahan: layar login baru diganti setelah kamu setuju"],
   "0.9.0": ["NEX OS Recovery di menu boot: titik pulih, perbaikan paket dan menu boot, kosongkan disk, reset desktop", "Audit keamanan di setiap build, dan pustaka AI yang punya celah sudah diganti"],
   "0.8.0": ["Pindah dari Windows: salin dokumen, foto, dan bookmark. Disk Windows hanya dibaca", "Backup file pribadi ke hardisk eksternal, bisa dengan kata sandi, dan bisa dikembalikan"],
