@@ -27,6 +27,8 @@
 #include <obs.h>
 #include <util/platform.h>
 
+#include "window.h"
+
 #define PLUGINS "/usr/lib/x86_64-linux-gnu/obs-plugins/"
 #define DATA "/usr/share/obs/obs-plugins/"
 #define MAX_ITEMS 32
@@ -241,6 +243,7 @@ static void do_start(obs_data_t *c)
 		for (size_t i = 0; i < sizeof(plugins) / sizeof(plugins[0]); i++)
 			if (!open_plugin(plugins[i]))
 				problem("plugin", plugins[i]);
+		register_window_source();
 		obs_post_load_modules();
 		scene = obs_scene_create("Scene");
 		obs_set_output_source(0, obs_scene_get_source(scene));
@@ -324,6 +327,29 @@ static void do_place(struct item *it, obs_data_t *c)
 	obs_sceneitem_set_pos(it->place, &pos);
 }
 
+/* A window has another number after a restart. Take the one with the same name and class. */
+static void find_window(obs_data_t *settings)
+{
+	const char *saved = obs_data_get_string(settings, "capture_window"), *rest = strstr(saved, "\r\n");
+	obs_properties_t *all = NULL;
+	obs_property_t *p = NULL;
+	obs_source_t *asked = rest ? obs_source_create_private(kind_id("window"), "list", NULL) : NULL;
+	if (asked) {
+		all = obs_source_properties(asked);
+		p = obs_properties_get(all, "capture_window");
+	}
+	const char *same = NULL;
+	for (size_t i = 0; p && i < obs_property_list_item_count(p); i++) {
+		const char *value = obs_property_list_item_string(p, i), *r = value ? strstr(value, "\r\n") : NULL;
+		if (r && strcmp(r, rest) == 0 && (!same || strcmp(value, saved) == 0))
+			same = value;
+	}
+	if (same)
+		obs_data_set_string(settings, "capture_window", same);
+	obs_properties_destroy(all);
+	obs_source_release(asked);
+}
+
 static void do_add(obs_data_t *c)
 {
 	const char *id = obs_data_get_string(c, "id"), *kind = kind_id(obs_data_get_string(c, "kind"));
@@ -332,7 +358,14 @@ static void do_add(obs_data_t *c)
 		return;
 	}
 	obs_data_t *settings = obs_data_get_obj(c, "settings");
+	const bool window = strcmp(kind, kind_id("window")) == 0;
+	if (window && settings)
+		find_window(settings);
 	obs_source_t *source = obs_source_create(kind, id, settings, NULL);
+	if (window && source && obs_source_get_width(source) == 0) { /* no GPU, see window.c */
+		obs_source_release(source);
+		source = obs_source_create(WINDOW_SOURCE, id, settings, NULL);
+	}
 	obs_data_release(settings);
 	if (!source) {
 		problem("add", id);

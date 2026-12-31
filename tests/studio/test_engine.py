@@ -31,8 +31,8 @@ class Engine:
         threading.Thread(target=lambda: [self.events.put(json.loads(line)) for line in self.p.stdout], daemon=True).start()
         threading.Thread(target=lambda: [self.errors.append(line) for line in self.p.stderr], daemon=True).start()
 
-    def do(self, what, **more):
-        self.p.stdin.write(json.dumps({"do": what, **more}) + "\n")
+    def do(self, command, **more):
+        self.p.stdin.write(json.dumps({"do": command, **more}) + "\n")
         self.p.stdin.flush()
 
     def wait(self, name, timeout=30, **match):
@@ -119,6 +119,36 @@ e.p.stdin.write("nonsense\n")
 e.do("remove", id="blue")
 e.do("remove", id="blue")
 check("wrong commands do no harm", e.wait("error", what="command", timeout=10) != {} and e.p.poll() is None)
+
+# A picture and the window of another program
+e.do("show", id="red", on=False)
+e.do("show", id="green", on=False)
+picture = folder + "/picture.png"
+subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=0xFF00FF:s=320x180", "-frames:v", "1", picture], check=True)
+e.do("add", id="picture", kind="image", settings={"file": picture}, x=0, y=0, w=W // 2, h=H // 2)
+other = subprocess.Popen(["python3", "-c", """import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, Gtk
+w = Gtk.Window(title="NEX test window", default_width=320, default_height=180)
+a = Gtk.DrawingArea()
+a.connect("draw", lambda _w, c: (c.set_source_rgb(1, 1, 0), c.paint()))
+w.add(a); w.show_all(); Gtk.main()"""], stderr=subprocess.DEVNULL)
+found, end = [], time.monotonic() + 15
+while not found and time.monotonic() < end:
+    time.sleep(1)
+    e.do("list", kind="window")
+    found = [i["value"] for i in e.wait("list", kind="window").get("items", []) if "NEX test window" in i["name"]]
+check("windows are listed", len(found) == 1)
+e.do("add", id="window", kind="window", settings={"capture_window": found[0] if found else ""}, x=W // 2, y=H // 2, w=W // 2, h=H // 2)
+time.sleep(2)
+e.do("record", path=folder + "/both.mkv", mp4="", crf=23)
+e.wait("recording")
+time.sleep(3)
+e.do("stop")
+e.wait("saved", 30)
+other.terminate()
+one, two = pixel(folder + "/both.mkv", 160, 90), pixel(folder + "/both.mkv", 480, 270)
+check("a picture and a window are recorded", near(one, (255, 0, 255)) and near(two, (255, 255, 0)), f"{one} {two}")
 
 # Sound: a tone that the computer plays has to arrive in the meter and in the video
 if subprocess.run(["sh", "-c", "pw-cli info 0"], capture_output=True).returncode == 0:

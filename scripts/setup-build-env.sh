@@ -26,9 +26,9 @@ command -v cargo >/dev/null || say "Rust is not installed. build-packages.sh nee
 
 # Headers and libraries of Debian for the engine of NEX Studio; the compiler itself is the one of this computer.
 studio_libraries() {
-  [[ -e $NEX_CHROOT/usr/include/obs/obs.h && -e $NEX_CHROOT/usr/include/X11/Xlib.h ]] && return
+  [[ -e $NEX_CHROOT/usr/include/obs/obs.h && -e $NEX_CHROOT/usr/include/xcb/composite.h && -e $NEX_CHROOT/usr/include/xcb/shm.h ]] && return
   chroot "$NEX_CHROOT" apt-get update -q
-  DEBIAN_FRONTEND=noninteractive chroot "$NEX_CHROOT" apt-get install -y -q --no-install-recommends gcc libc6-dev libobs-dev libx11-dev
+  DEBIAN_FRONTEND=noninteractive chroot "$NEX_CHROOT" apt-get install -y -q --no-install-recommends gcc libc6-dev libobs-dev libx11-dev libxcb-composite0-dev libxcb-shm0-dev
 }
 
 if [[ -e $NEX_CHROOT/.nex-ready ]]; then
