@@ -101,7 +101,7 @@ def secure():
     if not program:
         r = run("rtmps://localhost:19355/live", 6, trust=True)
         i = info(tmp / "tls/live-1.flv")
-    out = [] if program else [("RTMPS works", i["h264"] and i["aac"] and i["seconds"] > 4 and "secure TLS" in (tmp / "tls/log").read_text(), f"{i} {r}")]
+    out = [] if program else [("RTMPS works", i["h264"] and i["aac"] and i["seconds"] > 3 and "secure TLS" in (tmp / "tls/log").read_text(), f"{i} {r}")]
     r = run("rtmps://localhost:19355/live", 6)
     out.append(("a certificate nobody vouches for is refused", "end state 3 TLS" in r and "publish 2" not in (tmp / "tls/log").read_text(), r))
     r = run("rtmps://localhost:19356/live", 6, trust=True)

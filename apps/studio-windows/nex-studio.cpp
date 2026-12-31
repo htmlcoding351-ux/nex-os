@@ -493,6 +493,18 @@ struct Writer {
 
 // ---- Engine: one thread that draws the scenes all the time, for the preview and for the video -----------------------------
 
+// Sleep() wakes up only 64 times a second, which made 60 pictures per second impossible and 30 uneven.
+struct Nap {
+    HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 2 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, Windows 10 1803 */, TIMER_ALL_ACCESS);
+    ~Nap() { if (timer) CloseHandle(timer); }
+    void wait(LONGLONG t) const {
+        LARGE_INTEGER when;
+        when.QuadPart = -t;
+        if (timer && SetWaitableTimer(timer, &when, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE);
+        else Sleep(static_cast<DWORD>(t / 10000));
+    }
+};
+
 struct Engine {
     std::mutex lock;  // for the values up to the empty line
     std::vector<Scene> scenes{1};
@@ -550,6 +562,7 @@ struct Engine {
     }
 
     void loop(bool media) {
+        Nap nap;
         std::unique_ptr<Canvas> canvas;
         std::unique_ptr<Writer> writer;
         std::unique_ptr<Input> computer, microphone;
@@ -709,7 +722,7 @@ struct Engine {
                 finished(text(f));
                 if (!writer && !record) Sleep(100);
             }
-            if (next > 0) Sleep(static_cast<DWORD>(next / 10000));
+            if (next > 0) nap.wait(next);
         }
     }
 
