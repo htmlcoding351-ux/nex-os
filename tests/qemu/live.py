@@ -115,6 +115,8 @@ try:
         vm.user("nex-settings set language system")
         c, o = vm.user("env HOME=/home/nex sh -c 'mkdir -p /tmp/l/nex; echo \"language = \\\"id\\\"\" > /tmp/l/nex/settings.toml; XDG_CONFIG_HOME=/tmp/l; . /etc/X11/Xsession.d/56nex-language; echo $LANG'")
         check("chosen language is used at login", o.endswith("id_ID.UTF-8"), o)
+        # That also changed the language of programs which D-Bus starts; the later tests look for English titles.
+        vm.user("dbus-update-activation-environment --systemd LANG=C.UTF-8 LANGUAGE=en")
         guest("locales exist", "locale -a | grep -qi id_ID.utf8 && locale -a | grep -qi en_US.utf8")
         c, o = vm.user("gsettings get org.gnome.software allow-updates; gsettings get org.gnome.software download-updates")
         check("the app store leaves updates to NEX Update", o.split() == ["false", "false"], o)
