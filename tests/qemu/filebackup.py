@@ -6,6 +6,17 @@ DISK = "$(readlink -f /dev/disk/by-id/usb-*-0:0)"
 SETTINGS = "gsettings get org.gnome.DejaDup backend; gsettings get org.gnome.DejaDup.Drive name"
 
 
+# Says whether another program holds the mouse or the keyboard at this moment.
+GRAB = """import ctypes as C
+x = C.CDLL("libX11.so.6"); x.XOpenDisplay.restype = C.c_void_p; x.XDefaultRootWindow.argtypes = [C.c_void_p]; x.XDefaultRootWindow.restype = C.c_ulong
+x.XGrabPointer.argtypes = [C.c_void_p, C.c_ulong, C.c_int, C.c_uint, C.c_int, C.c_int, C.c_ulong, C.c_ulong, C.c_ulong]
+x.XGrabKeyboard.argtypes = [C.c_void_p, C.c_ulong, C.c_int, C.c_int, C.c_int, C.c_ulong]; x.XCloseDisplay.argtypes = [C.c_void_p]
+d = x.XOpenDisplay(None); r = x.XDefaultRootWindow(d)
+print("pointer", ("free", "taken", "old", "unseen", "frozen")[x.XGrabPointer(d, r, 0, 4, 1, 1, 0, 0, 0)], "keyboard", ("free", "taken", "old", "unseen", "frozen")[x.XGrabKeyboard(d, r, 0, 1, 1, 0)])
+x.XCloseDisplay(d)
+"""
+
+
 class Missing(Exception):
     """A window of the backup app did not come."""
 
@@ -105,11 +116,21 @@ def steps(vm, check):
 
     def places():
         x, y, _ = window("Back Up")
-        # GTK sometimes misses the first click after the page has moved, so come from another place each time.
-        vm.click(x + 200, y + 60, *screen)
+        vm.user("xdotool mousemove_relative -- -150 60")  # come from another place each time
         press(x + 383, y + 180, 0)
 
-    x, y, _ = until(places, "Déjà Dup Backups", 14, 10)  # the list is a window of its own
+    try:
+        x, y, _ = until(places, "Déjà Dup Backups", 5, 10)  # the list is a window of its own
+    except Missing:
+        # Now and then this one row does not answer the mouse in the test machine, for a reason not known yet.
+        print("     NOTE: the list of places did not open with the mouse, trying the keyboard", flush=True)
+        vm.shot("backup-list-mouse")
+        print(vm.user(f"python3 - <<'E'\n{GRAB}E\nxprop -root _NET_ACTIVE_WINDOW; pgrep -a picom; xdotool getmouselocation")[1], flush=True)
+        x, y, width = window("Back Up")
+        press(x + 374, y + 77, 5)  # Back
+        forward("Back Up", 8)
+        vm.keys("tab", "tab", "spc", pause=0.5)
+        x, y, _ = window("Déjà Dup Backups", 20)
     vm.shot("backup-places")
     press(x + 49, y + 162, 3)  # the fourth place, after the three on the internet
     forward("Back Up", 2)

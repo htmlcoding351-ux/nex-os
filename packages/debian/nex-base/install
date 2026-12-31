@@ -34,6 +34,7 @@ configs/system/nex-gpu.desktop /usr/share/applications/nex-gpu.desktop
 configs/system/nex-nvidia.sources /usr/share/nex/nex-nvidia.sources
 configs/system/motd /usr/share/nex/motd
 configs/system/document-portal.conf /usr/lib/systemd/user/xdg-document-portal.service.d/nex.conf
+configs/system/mpris-proxy.conf /usr/lib/systemd/user/mpris-proxy.service.d/nex.conf
 configs/system/udisks2-stop.conf /usr/lib/systemd/system/udisks2.service.d/nex.conf
 configs/system/user-stop.conf /usr/lib/systemd/system/user@.service.d/nex.conf
 configs/system/stop-time.conf /usr/lib/systemd/system.conf.d/50-nex-stop.conf

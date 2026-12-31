@@ -169,6 +169,8 @@ try:
         check("app store keeps running", vm.sh("pgrep -x gnome-software")[0] == 0)
     code, out = vm.user("systemctl --user show -P TimeoutStopUSec xdg-document-portal")
     check("a hanging document portal cannot delay the shutdown", out.strip() == "5s", out)
+    code, out = vm.user("systemctl --user show -P TimeoutStopUSec mpris-proxy")
+    check("a hanging Bluetooth helper cannot delay the shutdown", out.strip() == "2s", out)
     check("a hanging service cannot delay the shutdown for long", "45s" in vm.sh("systemctl show -P DefaultTimeoutStopUSec")[1])
     # Nothing may wait for a key or a timeout (90 s) at the end.
     seconds = vm.leave("poweroff", 150)
