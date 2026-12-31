@@ -8,6 +8,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import rtmp_server
 import video
 from video import check
 
@@ -119,6 +120,55 @@ check("a screenshot is saved while it records", code == 0 and (tmp / "shot.png")
 file, code, text = record("camera.mp4", 4, "--camera")
 check("without a webcam the recording goes on, and says so", code == 0 and "no camera" in text and video.info(file)["seconds"] > 3, text)
 
+# Live, to a server on this computer; the first connection is cut off after some seconds.
+KEY = "nexkey-4711-abcd"
+os.environ["NEX_STREAM_KEY"] = KEY
+
+
+def server(port, name, **more):
+    folder = tmp / name
+    rtmp_server.serve(port, folder, KEY, **more)
+    return lambda: (folder / "log").read_text() if (folder / "log").exists() else ""
+
+
+log = server(19350, "live", drop_after=6)
+file, code, text = record("live.mp4", 16, "--live", "rtmp://127.0.0.1:19350/live", "--size", "1080")
+print(text, log(), sep="\n")
+check("the live stream comes back after the connection was cut off", code == 0 and "cut off 1" in log() and "publish 2" in log() and "deleteStream" in log(), f"code {code}")
+for n in (1, 2):
+    part = tmp / "live" / f"live-{n}.flv"
+    i = video.info(part)
+    check(f"part {n} of the live stream is good", i["video"] == "h264" and i["audio"] == "aac" and (i["width"], i["height"]) == (1920, 1080) and i["frames"] > 5 * 10 and not (n == 2 and i["errors"]), i)
+p = video.frame(part, 3)
+video.show("live-2", part)
+check("the colours of the live stream are right", video.share(p, (255, 0, 0)) + video.share(p, (0, 255, 0)) > 0.05)
+if sound:
+    check("computer sound is in the live stream", video.loudness(part) > -30, video.loudness(part))
+i = video.info(file)
+check("the live stream is also saved as a video", abs(i["seconds"] - 16) < 1 and i["audio"] == "aac" and not i["errors"], i)
+log = server(19351, "fast")
+file, code, text = record("not-saved.mp4", 6, "--live", "rtmp://127.0.0.1:19351/live", "--no-file", "--size", "720", "--fps", "60")
+i = video.info(tmp / "fast/live-1.flv")
+check("only live, 60 pictures per second, no file", code == 0 and not file.exists() and i["frames"] > 5 * 40 and i["height"] == 720 and not i["errors"], f"{i} {text}")
+os.environ["NEX_STREAM_KEY"] = "wrong-key-777"
+start = time.time()
+file, code, text = record("wrong.mp4", 20, "--live", "rtmp://127.0.0.1:19351/live", "--no-file")
+check("a wrong key ends the stream with the reason, without showing it", time.time() - start < 12 and "live 3" in text and "***" in text and "777" not in text, text)
+os.environ["NEX_STREAM_KEY"] = KEY
+subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "//CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+                "-keyout", str(tmp / "k.pem"), "-out", str(tmp / "c.pem")], check=True, capture_output=True)
+log = server(19343, "tls", tls=(str(tmp / "c.pem"), str(tmp / "k.pem")))
+file, code, text = record("forged.mp4", 20, "--live", "rtmps://localhost:19343/live", "--no-file")
+check("a certificate nobody vouches for is refused", "live 3 TLS" in text and "connect" not in log(), f"{text} {log()}")
+# Only on the throwaway computers of the CI: trust this certificate for the next two runs.
+if os.environ.get("CI") and subprocess.run(["certutil", "-f", "-addstore", "Root", str(tmp / "c.pem")], capture_output=True).returncode == 0:
+    file, code, text = record("tls.mp4", 6, "--live", "rtmps://localhost:19343/live", "--no-file")
+    i = video.info(tmp / "tls/live-1.flv") if (tmp / "tls/live-1.flv").exists() else {}
+    check("RTMPS works", code == 0 and "live 1" in text and i.get("frames", 0) > 30 and not i["errors"], f"{text} {i}")
+    file, code, text = record("name.mp4", 20, "--live", "rtmps://127.0.0.1:19343/live", "--no-file")
+    check("the certificate of another server is refused", "live 3 TLS" in text, text)
+    subprocess.run(["certutil", "-delstore", "Root", "localhost"], capture_output=True)
+
 # The window, used with the mouse and the keyboard.
 folder = Path(os.environ["USERPROFILE"]) / "Videos" / "NEX Studio"
 before = set(folder.glob("*.mp4")) if folder.exists() else set()
@@ -205,6 +255,73 @@ try:
     app.wait(15)
 except subprocess.TimeoutExpired:
     app.kill()
+
+# Live from the window: nothing before the last question, and the key stays secret.
+log = server(19352, "window")
+app = subprocess.Popen([exe])
+time.sleep(4)
+w = user.FindWindowW("NexStudio", "NEX Studio")
+
+
+def question(answer):
+    """The text of the question that is open, and answers it: 6 is yes, 7 is no."""
+    for _ in range(20):
+        box = user.FindWindowW("#32770", "NEX Studio")
+        if box:
+            break
+        time.sleep(0.25)
+    text = ctypes.create_unicode_buffer(900)
+    user.SendMessageW(user.GetDlgItem(box, 0xFFFF), 0x000D, 900, text)
+    if answer:
+        user.PostMessageW(user.GetDlgItem(box, answer), 0x00F5, 0, 0)
+    else:
+        user.PostMessageW(box, 0x0010, 0, 0)
+    time.sleep(1)
+    return text.value
+
+
+def field(control, text):
+    user.SendMessageW(user.GetDlgItem(asks, control), 0x000C, 0, ctypes.c_wchar_p(text))
+    user.SendMessageW(asks, 0x0111, control | 0x0300 << 16, 0)
+
+
+click(121)
+asks = user.FindWindowW("NexStudioLive", None)
+check("the live window opens", bool(asks))
+user.SendMessageW(user.GetDlgItem(asks, 200), 0x014E, 2, 0)  # CB_SETCURSEL: own server
+user.SendMessageW(asks, 0x0111, 200 | 1 << 16, 0)
+field(201, "rtmp://127.0.0.1:19352/live")
+user.PostMessageW(user.GetDlgItem(asks, 1), 0x00F5, 0, 0)
+said = question(0)
+check("without a key it does not go live", "key" in said, said)
+field(202, KEY)
+user.PostMessageW(user.GetDlgItem(asks, 1), 0x00F5, 0, 0)
+time.sleep(1)
+subprocess.run([video.FFMPEG, "-v", "error", "-y", "-f", "gdigrab", "-framerate", "5", "-i", "desktop", "-frames:v", "1", str(tmp / "ui.png")])
+video.show("live-question", tmp / "ui.png")
+said = question(7)
+check("it asks first, and warns when the address is not encrypted", "Go live on 127.0.0.1" in said and "not encrypted" in said, said)
+check("nothing was sent before the answer", log() == "" and bool(user.IsWindow(asks)), log())
+before = set(folder.glob("*.mp4"))
+user.PostMessageW(user.GetDlgItem(asks, 1), 0x00F5, 0, 0)  # the key is stored by now
+question(6)
+time.sleep(7)
+shot("live")
+click(107)
+time.sleep(5)
+shot("live-ended")
+new = set(folder.glob("*.mp4")) - before
+i = video.info(tmp / "window/live-1.flv") if (tmp / "window/live-1.flv").exists() else {}
+check("after yes it is live, and the button ends it", i.get("frames", 0) > 30 and "deleteStream" in log() and len(new) == 1 and video.info(new.pop())["seconds"] > 3, f"{i} {log()}")
+user.PostMessageW(w, 0x0010, 0, 0)
+try:
+    app.wait(15)
+except subprocess.TimeoutExpired:
+    app.kill()
+stored = subprocess.run(["cmdkey", "/list"], capture_output=True, text=True).stdout
+settings = (Path(os.environ["APPDATA"]) / "NEX Studio/settings.ini").read_bytes()
+check("the key is in the store of Windows, not in the settings", "NEX Studio/own" in stored and KEY not in stored and KEY.encode() not in settings and KEY.encode("utf-16-le") not in settings, stored)
+subprocess.run(["cmdkey", "/delete:NEX Studio/own"], capture_output=True)
 t.kill()
 print("all tests passed" if not video.fails else f"{video.fails} failed")
 sys.exit(bool(video.fails))

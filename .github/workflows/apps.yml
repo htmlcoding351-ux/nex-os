@@ -20,6 +20,13 @@ jobs:
           JAVA_HOME=$JAVA_HOME_17_X64 PATH=$JAVA_HOME_17_X64/bin:$PATH apps/studio-android/build.sh output/apps
       - uses: actions/upload-artifact@v4
         with: {name: apps, path: output/apps, retention-days: 7}
+  streaming:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
+      - run: python3 tests/apps/test_live.py
   windows:
     needs: build
     strategy:

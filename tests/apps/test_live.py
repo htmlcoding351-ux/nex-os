@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Test the live stream of NEX Studio for Android without a phone: its network part is plain Java. Needs javac, ffmpeg and openssl."""
+"""Test the live stream of NEX Studio without a phone or Windows. Needs javac, ffmpeg and openssl.
+
+test_live.py                the Android version; its network part is plain Java
+test_live.py PROGRAM ...    the Windows version: tests/apps/live/live_test.cpp, for example under Wine (trusts no test certificate)
+"""
 import concurrent.futures
 import re
 import shutil
@@ -22,8 +26,10 @@ def check(label, ok, detail=""):
     print(f"{'ok  ' if ok else 'FAIL'} {label}{': ' + str(detail).strip()[:400] if detail else ''}", flush=True)
 
 
+program = sys.argv[1:]
 src = root / "apps/studio-android/src/os/nex/studio"
-subprocess.run(["javac", "-Xlint:all", "-Werror", "--release", "11", "-d", str(tmp / "c"), str(src / "Rtmp.java"), str(src / "Live.java"), str(root / "tests/apps/live/LiveTest.java")], check=True)
+if not program:
+    subprocess.run(["javac", "-Xlint:all", "-Werror", "--release", "11", "-d", str(tmp / "c"), str(src / "Rtmp.java"), str(src / "Live.java"), str(root / "tests/apps/live/LiveTest.java")], check=True)
 subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30", "-t", "20", "-c:v", "libx264", "-preset", "veryfast", "-bf", "0", "-g", "30",
                 "-b:v", "2M", "-x264-params", "aud=1", "-pix_fmt", "yuv420p", str(tmp / "v.h264")], check=True)
 subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=440:sample_rate=48000", "-t", "20", "-ac", "2", "-c:a", "aac", str(tmp / "a.aac")], check=True)
@@ -37,8 +43,11 @@ KEY = "abcd-secret-1234"
 
 def run(url, seconds, key=KEY, trust=False):
     more = [f"-Djavax.net.ssl.trustStore={tmp / 'trust'}", "-Djavax.net.ssl.trustStorePassword=changeit"] if trust else []
-    return subprocess.run(["java", *more, "-cp", str(tmp / "c"), "os.nex.studio.LiveTest", url, key, str(tmp / "v.h264"), str(tmp / "a.aac"), "30", str(seconds)],
-                          capture_output=True, text=True, timeout=seconds + 60)
+    command = [*(program or ["java", *more, "-cp", str(tmp / "c"), "os.nex.studio.LiveTest"]), url, key, str(tmp / "v.h264"), str(tmp / "a.aac"), "30", str(seconds)]
+    with tempfile.TemporaryFile("w+", dir=tmp) as f:  # not a pipe: Wine leaves programs behind that hold it open
+        subprocess.run(command, stdout=f, stderr=f, timeout=seconds + 60)
+        f.seek(0)
+        return f.read()
 
 
 def info(file):
@@ -54,7 +63,7 @@ def plain():
     r = run("rtmp://127.0.0.1:19351/live2", 8)
     log = (tmp / "plain/log").read_text()
     i = info(tmp / "plain/live-1.flv")
-    return [("the server gets the live stream", i["h264"] and i["aac"] and abs(i["seconds"] - 8) < 1.2 and not i["bad"], f"{i} {r.stdout}"),
+    return [("the server gets the live stream", i["h264"] and i["aac"] and abs(i["seconds"] - 8) < 1.2 and not i["bad"], f"{i} {r}"),
             ("the app of the address and the ping are right", "app=live2 tcUrl=rtmp://127.0.0.1:19351/live2" in log and "pong ping" in log, log),
             ("it says goodbye", "deleteStream" in log, log)]
 
@@ -67,33 +76,34 @@ def other():
     r = run("rtmp://127.0.0.1:19352/live", 6, "x")
     p.wait(15)
     i = info(out)
-    return [("ffmpeg as the server gets the stream too", i["h264"] and i["aac"] and i["seconds"] > 4 and not i["bad"], f"{i} {r.stdout}")]
+    return [("ffmpeg as the server gets the stream too", i["h264"] and i["aac"] and i["seconds"] > 4 and not i["bad"], f"{i} {r}")]
 
 
 def cut():
     rtmp_server.serve(19353, tmp / "cut", KEY, drop_after=4)
     r = run("rtmp://127.0.0.1:19353/live", 14)
     a, b = info(tmp / "cut/live-1.flv"), info(tmp / "cut/live-2.flv")
-    return [("a lost connection comes back by itself", 2 < a["seconds"] < 6 and 5 < b["seconds"] < 11 and not b["bad"] and " state 2 " in r.stdout, f"{a} {b} {r.stdout}")]
+    return [("a lost connection comes back by itself", 2 < a["seconds"] < 6 and 5 < b["seconds"] < 11 and not b["bad"] and " state 2 " in r, f"{a} {b} {r}")]
 
 
 def refused():
     rtmp_server.serve(19354, tmp / "refused", KEY)
     r = run("rtmp://127.0.0.1:19354/live", 8, "wrong-key-777")
-    text = r.stdout + r.stderr
+    text = r
     return [("a wrong key ends at once with the reason", "end state 3 unknown key ***" in text, text), ("the key is never shown", "wrong-key-777" not in text, "")]
 
 
 def secure():
     rtmp_server.serve(19355, tmp / "tls", KEY, tls=(str(tmp / "localhost.crt"), str(tmp / "localhost.key")))
     rtmp_server.serve(19356, tmp / "tls2", KEY, tls=(str(tmp / "somebody.else.crt"), str(tmp / "somebody.else.key")))
-    r = run("rtmps://localhost:19355/live", 6, trust=True)
-    i = info(tmp / "tls/live-1.flv")
-    out = [("RTMPS works", i["h264"] and i["aac"] and i["seconds"] > 4 and "secure TLS" in (tmp / "tls/log").read_text(), f"{i} {r.stdout}")]
+    if not program:
+        r = run("rtmps://localhost:19355/live", 6, trust=True)
+        i = info(tmp / "tls/live-1.flv")
+    out = [] if program else [("RTMPS works", i["h264"] and i["aac"] and i["seconds"] > 4 and "secure TLS" in (tmp / "tls/log").read_text(), f"{i} {r}")]
     r = run("rtmps://localhost:19355/live", 6)
-    out.append(("a certificate nobody vouches for is refused", "end state 3 TLS" in r.stdout and "publish 2" not in (tmp / "tls/log").read_text(), r.stdout))
+    out.append(("a certificate nobody vouches for is refused", "end state 3 TLS" in r and "publish 2" not in (tmp / "tls/log").read_text(), r))
     r = run("rtmps://localhost:19356/live", 6, trust=True)
-    out.append(("the certificate of another server is refused", "end state 3 TLS" in r.stdout and not list((tmp / "tls2").glob("*.flv")), r.stdout))
+    out.append(("the certificate of another server is refused", "end state 3 TLS" in r and not list((tmp / "tls2").glob("*.flv")), r))
     return out
 
 
@@ -131,12 +141,12 @@ def frozen():
     threading.Thread(target=loop, daemon=True).start()
     r = run("rtmp://127.0.0.1:19358/live", 34)
     b = info(tmp / "frozen/live-2.flv") if (tmp / "frozen/live-2.flv").exists() else {}
-    return [("a network that hangs is noticed, and the stream goes on", b.get("seconds", 0) > 3 and " state 2 " in r.stdout, f"{b} {r.stdout}")]
+    return [("a network that hangs is noticed, and the stream goes on", b.get("seconds", 0) > 3 and " state 2 " in r, f"{b} {r}")]
 
 
 def wrong():
     a, b = run("https://example.invalid/x", 2), run("rtmp://127.0.0.1:19359/live", 3)
-    return [("a wrong address is explained", a.stdout.startswith("address: "), a.stdout), ("no server there ends at once", "end state 3" in b.stdout, b.stdout)]
+    return [("a wrong address is explained", a.startswith("address: "), a), ("no server there ends at once", "end state 3" in b, b)]
 
 
 with concurrent.futures.ThreadPoolExecutor() as pool:

@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private RadioGroup size, speed, service;
     private CheckBox keep;
     private boolean goLive;
+    private ScrollView scroll;
     private long sentBefore, sentAt;
     private double rate;
     private SharedPreferences saved;
@@ -133,7 +134,7 @@ public class MainActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         column.addView(list);
 
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setBackgroundColor(BACK);
         scroll.addView(column);
         setContentView(scroll);
@@ -210,6 +211,7 @@ public class MainActivity extends Activity {
             new Rtmp(address, "");
         } catch (java.io.IOException e) {
             Recorder.message = getString(R.string.server_missing);
+            scroll.scrollTo(0, 0);
             return;
         }
         if (!typed.isEmpty()) {
@@ -224,6 +226,7 @@ public class MainActivity extends Activity {
         }
         if (!Keys.has(this, Recorder.SERVICES[s])) {
             Recorder.message = getString(R.string.key_missing);
+            scroll.scrollTo(0, 0);
             return;
         }
         int megabits = size.getCheckedRadioButtonId() > 720 ? 45 : 30;  // in tenths, as in Encoder
@@ -285,6 +288,7 @@ public class MainActivity extends Activity {
             return;
         }
         startForegroundService(new Intent(this, Recorder.class).setAction(Recorder.START).putExtra("result", result).putExtra("data", data).putExtra("live", goLive));
+        scroll.scrollTo(0, 0);  // to what it says now
         goLive = false;
     }
 

@@ -1,4 +1,4 @@
-// NEX Studio for Windows: scenes of a screen or window, webcam, text and picture, mixed with sound into an MP4 file.
+// NEX Studio for Windows: scenes of a screen or window, webcam, text and picture, mixed with sound into an MP4 file, a live stream or both.
 // Uses only what Windows 10 and 11 bring along (GDI, WASAPI, Media Foundation), so it is one file without an installer.
 #ifndef UNICODE
 #define UNICODE
@@ -8,7 +8,9 @@
 #endif
 #define NOMINMAX
 #define _WIN32_WINNT 0x0A00
+#include "live.h"  // before windows.h, for the newer network functions
 #include <windows.h>
+#include <wincred.h>
 #include <commctrl.h>
 #include <commdlg.h>
 #include <dwmapi.h>
@@ -16,6 +18,11 @@
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
+#include <mftransform.h>
+#include <mferror.h>
+#include <codecapi.h>
+#include <strmif.h>  // ICodecAPI
+#include <wmcodecdsp.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>  // after the headers of Media Foundation, or MinGW reports double definitions
 #include <shellapi.h>
@@ -359,6 +366,8 @@ struct Canvas {
     }
 };
 
+#include "stream.h"
+
 // ---- The video file ---------------------------------------------------------------------------------------------------
 
 struct Writer {
@@ -368,8 +377,13 @@ struct Writer {
     LONGLONG frame = 0, sound = 0;  // the number of the next frame and of the next sound sample
     LARGE_INTEGER freq, begin;
     LONGLONG paused = 0, pause_began = -1;
+    std::unique_ptr<Stream> stream;  // null: only a file
 
+    // Without a file name: only the live stream.
     Writer(const wstring &file, int w, int h, int fps, bool with_sound) : w(w), h(h), fps(fps) {
+        QueryPerformanceFrequency(&freq);
+        QueryPerformanceCounter(&begin);
+        if (file.empty()) return;
         const wchar_t *encoder = tr(L"The video encoder of Windows cannot be started", L"Pembuat video Windows tidak bisa dijalankan");
         Com<IMFMediaType> vo, vi, ao, ai;
         need(MFCreateSinkWriterFromURL(file.c_str(), nullptr, nullptr, &out), tr(L"The video file cannot be created", L"File video tidak bisa dibuat"));
@@ -406,7 +420,6 @@ struct Writer {
             need(out->SetInputMediaType(audio, ai.p, nullptr), encoder);
         }
         need(out->BeginWriting(), encoder);
-        QueryPerformanceFrequency(&freq);
         QueryPerformanceCounter(&begin);
     }
 
@@ -442,7 +455,8 @@ struct Writer {
 
     void picture(const BYTE *pixels, LONGLONG t) {
         frame = std::max(frame, t * fps / SECOND);  // a slow computer skips frames, the time stays right
-        write(video, pixels, w * h * 4, frame * SECOND / fps, SECOND / fps);
+        if (out) write(video, pixels, w * h * 4, frame * SECOND / fps, SECOND / fps);
+        if (stream) stream->picture(pixels, frame * SECOND / fps);
         frame++;
     }
 
@@ -450,11 +464,15 @@ struct Writer {
         std::vector<short> pcm(sum.size());
         for (size_t i = 0; i < pcm.size(); i++) pcm[i] = static_cast<short>(std::max(-32768, std::min(32767, sum[i])));
         LONGLONG n = static_cast<LONGLONG>(sum.size() / 2);
-        write(audio, pcm.data(), static_cast<DWORD>(n * 4), sound * SECOND / RATE, n * SECOND / RATE);
+        if (out) write(audio, pcm.data(), static_cast<DWORD>(n * 4), sound * SECOND / RATE, n * SECOND / RATE);
+        if (stream) stream->samples(pcm.data(), static_cast<size_t>(n), sound * SECOND / RATE);
         sound += n;
     }
 
-    void finish() { need(out->Finalize(), tr(L"The video could not be finished", L"Video tidak bisa diselesaikan")); }
+    void finish() {
+        if (stream) stream->finish();
+        if (out) need(out->Finalize(), tr(L"The video could not be finished", L"Video tidak bisa diselesaikan"));
+    }
 };
 
 // ---- Engine: one thread that draws the scenes all the time, for the preview and for the video -----------------------------
@@ -464,12 +482,17 @@ struct Engine {
     std::vector<Scene> scenes{1};
     size_t current = 0;
     Options options;
-    wstring file, shot, error, note;
+    wstring file, shot, error, note;  // file: empty when a live stream is not saved
+    live::Address address;
+    std::string key;
+    wstring live_reason;
     std::vector<BYTE> preview = std::vector<BYTE>(PREVIEW_W * PREVIEW_H * 4);
 
     std::atomic<bool> quit{false}, record{false}, recording{false}, pause{false}, show{true}, shot_done{false}, shot_ok{false}, no_camera{false};
     std::atomic<bool> writing{false};  // the encoder is ready, from here on everything is in the video
-    std::atomic<LONGLONG> length{0};
+    std::atomic<bool> live{false};
+    std::atomic<int> live_state{0};
+    std::atomic<LONGLONG> length{0}, live_sent{0};
     std::atomic<int> computer_peak{0}, microphone_peak{0};
     HWND tell = nullptr;
     std::thread thread;
@@ -489,11 +512,23 @@ struct Engine {
         if (thread.joinable()) thread.join();
     }
 
-    static SIZE target(const Scene &s, const Options &o) {
-        if (o.size == 1080) return {1920, 1080};
-        if (o.size == 720) return {1280, 720};
+    static SIZE target(const Scene &s, const Options &o, bool live) {
         SIZE z = size_of(s);
+        if (o.size == 1080 || (live && !o.size && (z.cx > 1920 || z.cy > 1080))) return {1920, 1080};  // more is too much for the services
+        if (o.size == 720) return {1280, 720};
         return {z.cx & ~1L, z.cy & ~1L};
+    }
+
+    // What the window shows about the live stream.
+    void look(Stream &s) {
+        int now = s.out.state;
+        live_sent = s.out.sent.load();
+        if (now == live_state) return;
+        std::string why = s.out.reason();
+        std::lock_guard<std::mutex> l(lock);
+        live_reason.clear();
+        for (char c : why) live_reason += static_cast<wchar_t>(static_cast<unsigned char>(c));
+        live_state = now;
     }
 
     void loop(bool media) {
@@ -507,6 +542,7 @@ struct Engine {
         auto finished = [&](const wstring &problem) {
             wstring e = problem;
             if (writer) {
+                if (writer->stream) writer->stream->finish(), look(*writer->stream);
                 try {
                     writer->finish();
                 } catch (const Failure &f) {
@@ -523,6 +559,10 @@ struct Engine {
                 error = e;
             }
             record = pause = false;
+            {
+                std::lock_guard<std::mutex> l(lock);
+                key.clear();
+            }
             recording = false;
             if (tell) PostMessage(tell, WM_APP, 0, 0);
         };
@@ -553,7 +593,7 @@ struct Engine {
 
             LONGLONG next = SECOND / 5;
             try {
-                SIZE z = writer ? SIZE{writer->w, writer->h} : target(scene, o);
+                SIZE z = writer ? SIZE{writer->w, writer->h} : target(scene, o, live);
                 bool usable = z.cx >= 64 && z.cy >= 64 && z.cx <= 4096 && z.cy <= 2304;
                 if (!usable && record)
                     throw Failure{z.cx > 4096 || z.cy > 2304 ? tr(L"This screen is larger than 4096 x 2304. Choose 1920 x 1080 below", L"Layar ini lebih besar dari 4096 x 2304. Pilih 1920 x 1080 di bawah")
@@ -576,7 +616,12 @@ struct Engine {
                         std::lock_guard<std::mutex> l(lock);
                         note = n;
                     }
-                    writer = std::make_unique<Writer>(to, z.cx, z.cy, o.fps, computer || microphone);
+                    writer = std::make_unique<Writer>(to, z.cx, z.cy, o.fps, computer || microphone || live);
+                    if (live) {
+                        std::lock_guard<std::mutex> l(lock);
+                        writer->stream = std::make_unique<Stream>(address, key, z.cx, z.cy, o.fps);
+                        key.clear();
+                    }
                     writing = true;
                 }
                 if (writer && record && count == 1 && scene.window && !IsWindow(scene.window)) {
@@ -586,6 +631,15 @@ struct Engine {
                     }
                     record = false;
                 }
+                if (writer && writer->stream) {
+                    look(*writer->stream);
+                    if (writer->stream->failed) {
+                        std::lock_guard<std::mutex> l(lock);
+                        live_reason = writer->stream->error;
+                        live_state = live::FAILED;
+                    }
+                    if (live_state == live::FAILED) record = false;
+                }
                 if (writer && !record) {
                     finished(L"");
                     continue;
@@ -593,6 +647,7 @@ struct Engine {
                 if (quit) break;
                 if (canvas && usable && working) canvas->draw(scene, camera);
                 if (writer) {
+                    if (live) pause = false;  // viewers would only see a stream that hangs
                     writer->pause(pause);
                     LONGLONG t = writer->time();
                     if (!pause) writer->picture(canvas->pixels, t);
@@ -602,7 +657,7 @@ struct Engine {
                     if (pause) {
                         if (computer) computer->waiting.clear();
                         if (microphone) microphone->waiting.clear();
-                    } else if ((computer || microphone) && n >= RATE / 100) {
+                    } else if ((computer || microphone || writer->stream) && n >= RATE / 100) {  // the services want a sound track, so a silent one if need be
                         sum.assign(n * 2, 0);
                         if (computer) computer_peak = computer->mix(sum, o.computer ? o.computer_volume : 0, false);
                         if (microphone) microphone_peak = microphone->mix(sum, o.microphone ? o.microphone_volume : 0, o.gate);
@@ -649,7 +704,8 @@ struct Engine {
 // ---- Window -----------------------------------------------------------------------------------------------------------
 
 enum { SOURCE = 100, REFRESH, TEXT, PICTURE, NO_PICTURE, COMPUTER, MICROPHONE, RECORD, FOLDER, SCENES, ADD, REMOVE, CAMERA, GATE, COMPUTER_VOLUME,
-       MICROPHONE_VOLUME, SIZES, SPEED, PAUSE, SHOT, PREVIEW };
+       MICROPHONE_VOLUME, SIZES, SPEED, PAUSE, SHOT, PREVIEW,
+       GO_LIVE, SERVICE = 200, SERVER, KEY, FORGET, KEEP };
 enum { KEY_RECORD = 1, KEY_PAUSE, KEY_SHOT, KEY_SCENE = 10 };
 static const size_t MOST_SCENES = 6;
 static const COLORREF BACK = RGB(5, 8, 22), CARD = RGB(17, 24, 39), CYAN = RGB(0, 229, 255), WHITE = RGB(248, 250, 252), GREY = RGB(148, 163, 184), RED = RGB(239, 68, 68), GREEN = RGB(34, 197, 94);
@@ -661,6 +717,17 @@ static HWND main_window, status_line, picture_line;
 static HFONT font_text, font_big;
 static HBRUSH brush_back, brush_card;
 static wstring last_file;
+static HWND live_window;  // the questions before a live stream, while they are open
+struct LiveSettings {
+    int service = 0;
+    wstring server;
+    bool keep = true;
+};
+static LiveSettings live_settings;
+struct LiveService { const wchar_t *name, *store; const char *address; };
+static const LiveService SERVICES[] = {{L"YouTube", L"NEX Studio/youtube", "rtmps://a.rtmps.youtube.com:443/live2"},
+                                   {L"Twitch", L"NEX Studio/twitch", "rtmps://ingest.global-contribute.live-video.net:443/app"},
+                                   {nullptr, L"NEX Studio/own", ""}};
 static bool filling = false;  // while the program itself changes the fields
 static int dpi = 96;
 static int px(int v) { return MulDiv(v, dpi, 96); }
@@ -746,6 +813,9 @@ static void save_settings() {
     put(L"options", L"gate", std::to_wstring(o.gate));
     put(L"options", L"computer_volume", std::to_wstring(o.computer_volume));
     put(L"options", L"microphone_volume", std::to_wstring(o.microphone_volume));
+    put(L"live", L"service", std::to_wstring(live_settings.service));
+    put(L"live", L"server", live_settings.server);
+    put(L"live", L"keep", std::to_wstring(live_settings.keep));
     put(L"options", L"scenes", std::to_wstring(engine.scenes.size()));
     for (size_t i = 0; i < engine.scenes.size(); i++) {
         const Scene &s = engine.scenes[i];
@@ -777,6 +847,9 @@ static void load_settings() {
     o.gate = number(L"gate", 1, 0, 1);
     o.computer_volume = number(L"computer_volume", 100, 0, 200);
     o.microphone_volume = number(L"microphone_volume", 100, 0, 200);
+    live_settings.service = std::max(0, std::min(2, _wtoi(get(L"live", L"service").c_str())));
+    live_settings.server = get(L"live", L"server");
+    live_settings.keep = get(L"live", L"keep") != L"0";
     engine.scenes.assign(number(L"scenes", 1, 1, MOST_SCENES), Scene{});
     for (size_t i = 0; i < engine.scenes.size(); i++) {
         Scene &s = engine.scenes[i];
@@ -846,20 +919,22 @@ static void go_to(size_t scene) {
 static void show_state() {
     bool on = engine.record || engine.recording;
     for (int id : {SIZES, SPEED, COMPUTER, MICROPHONE}) EnableWindow(item(id), !on);
-    EnableWindow(item(PAUSE), on);
+    EnableWindow(item(GO_LIVE), !on);
+    EnableWindow(item(PAUSE), on && !engine.live);
     InvalidateRect(item(RECORD), nullptr, TRUE);
     InvalidateRect(item(PAUSE), nullptr, TRUE);
 }
 
-static void toggle() {
-    if (engine.recording) {
-        engine.record = false;
-        say(tr(L"Saving the video...", L"Menyimpan video..."));
-        return;
-    }
+static void begin(bool live, const live::Address &address, const std::string &key) {
     {
         std::lock_guard<std::mutex> l(engine.lock);
-        engine.file = last_file = new_file(L"mp4");
+        engine.file = last_file = !live || live_settings.keep ? new_file(L"mp4") : L"";
+        engine.live = live;
+        engine.address = address;
+        engine.key = key;
+        engine.live_reason.clear();
+        engine.live_state = live::CONNECTING;
+        engine.live_sent = 0;
         engine.error.clear();
         engine.note.clear();
         engine.length = 0;
@@ -870,8 +945,15 @@ static void toggle() {
     show_state();
 }
 
+static void toggle() {
+    if (live_window) return;
+    if (!engine.recording) return begin(false, {}, "");
+    engine.record = false;
+    say(engine.live ? tr(L"Ending the live stream...", L"Mengakhiri siaran...") : tr(L"Saving the video...", L"Menyimpan video..."));
+}
+
 static void toggle_pause() {
-    if (!engine.recording) return;
+    if (!engine.recording || engine.live) return;
     engine.pause = !engine.pause;
     InvalidateRect(item(PAUSE), nullptr, TRUE);
 }
@@ -889,11 +971,16 @@ static void ended() {
         error = engine.error;
         note = engine.note;
     }
-    if (error.empty()) {
-        say(tr(L"Saved: ", L"Tersimpan: ") + last_file.substr(last_file.rfind(L'\\') + 1) + (note.empty() ? L"" : L"\n" + note));
-    } else {
+    wstring saved = last_file.empty() ? L"" : tr(L"Saved: ", L"Tersimpan: ") + last_file.substr(last_file.rfind(L'\\') + 1);
+    if (!error.empty()) {
         say(error);
-        DeleteFile(last_file.c_str());  // only the unusable file of this recording
+        if (!last_file.empty()) DeleteFile(last_file.c_str());  // only the unusable file of this recording
+    } else if (engine.live) {
+        std::lock_guard<std::mutex> l(engine.lock);
+        wstring end = engine.live_state == live::FAILED ? tr(L"The live stream ended: ", L"Siaran berhenti: ") + engine.live_reason : tr(L"The live stream has ended.", L"Siaran selesai.");
+        say(end + (saved.empty() ? L"" : L"\n" + saved));
+    } else {
+        say(saved + (note.empty() ? L"" : L"\n" + note));
     }
     show_state();
     InvalidateRect(item(PREVIEW), nullptr, FALSE);
@@ -913,11 +1000,13 @@ static void choose_picture() {
     fill();
 }
 
-static HWND add(const wchar_t *kind, const wchar_t *text, DWORD style, int id, int x, int y, int w, int h) {
-    HWND c = CreateWindowEx(0, kind, text, WS_CHILD | WS_VISIBLE | style, px(x), px(y), px(w), px(h), main_window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandle(nullptr), nullptr);
+static HWND add_to(HWND parent, const wchar_t *kind, const wchar_t *text, DWORD style, int id, int x, int y, int w, int h) {
+    HWND c = CreateWindowEx(0, kind, text, WS_CHILD | WS_VISIBLE | style, px(x), px(y), px(w), px(h), parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandle(nullptr), nullptr);
     SendMessage(c, WM_SETFONT, reinterpret_cast<WPARAM>(font_text), TRUE);
     return c;
 }
+
+static HWND add(const wchar_t *kind, const wchar_t *text, DWORD style, int id, int x, int y, int w, int h) { return add_to(main_window, kind, text, style, id, x, y, w, h); }
 
 static void add_slider(int id, int x, int y, int w, int value) {
     HWND c = add(TRACKBAR_CLASS, L"", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS, id, x, y, w, 24);
@@ -964,6 +1053,7 @@ static void build() {
     add_slider(COMPUTER_VOLUME, 630, 358, 226, o.computer_volume);
     add(L"BUTTON", tr(L"Microphone", L"Mikrofon"), box, MICROPHONE, 516, 420, 110, 24);
     add_slider(MICROPHONE_VOLUME, 630, 420, 226, o.microphone_volume);
+    add(L"BUTTON", tr(L"Go live ...", L"Siaran langsung ..."), button, GO_LIVE, 516, 470, 204, 28);
     add(L"BUTTON", tr(L"Open folder", L"Buka folder"), button, FOLDER, 736, 470, 120, 28);
     // The classic look of the boxes takes the colours of the window.
     for (int id : {COMPUTER, MICROPHONE, CAMERA, GATE}) SetWindowTheme(item(id), L"", L"");
@@ -999,7 +1089,7 @@ static void paint_button(const DRAWITEMSTRUCT *d) {
         StretchDIBits(d->hDC, 0, 0, d->rcItem.right, d->rcItem.bottom, 0, 0, PREVIEW_W, PREVIEW_H, engine.preview.data(), &b, DIB_RGB_COLORS, SRCCOPY);
         return;
     }
-    bool record = d->CtlID == RECORD, on = engine.recording, off = d->itemState & ODS_DISABLED;
+    bool record = d->CtlID == RECORD || d->CtlID == IDOK, on = engine.recording, off = d->itemState & ODS_DISABLED;
     COLORREF fill = !record ? CARD : on ? RED : CYAN;
     if (d->itemState & ODS_SELECTED) fill = RGB(GetRValue(fill) * 3 / 4, GetGValue(fill) * 3 / 4, GetBValue(fill) * 3 / 4);
     FillRect(d->hDC, &d->rcItem, brush_back);
@@ -1010,7 +1100,7 @@ static void paint_button(const DRAWITEMSTRUCT *d) {
     RoundRect(d->hDC, r.left, r.top, r.right, r.bottom, px(12), px(12));
     wchar_t text[80];
     GetWindowText(d->hwndItem, text, 80);
-    wstring label = record ? (on ? tr(L"Stop  (Ctrl+R)", L"Berhenti  (Ctrl+R)") : tr(L"Record  (Ctrl+R)", L"Rekam  (Ctrl+R)"))
+    wstring label = d->CtlID == RECORD ? (on ? engine.live ? tr(L"End live stream  (Ctrl+R)", L"Akhiri siaran  (Ctrl+R)") : tr(L"Stop  (Ctrl+R)", L"Berhenti  (Ctrl+R)") : tr(L"Record  (Ctrl+R)", L"Rekam  (Ctrl+R)"))
                   : d->CtlID == PAUSE ? (engine.pause ? tr(L"Continue", L"Lanjut") : tr(L"Pause", L"Jeda")) : text;
     SetBkMode(d->hDC, TRANSPARENT);
     SetTextColor(d->hDC, off ? GREY : record ? BACK : WHITE);
@@ -1038,12 +1128,137 @@ static void paint_meters(HDC dc) {
     }
 }
 
+// ---- Live: the questions before it, and the key ------------------------------------------------------------------------------
+
+// The key of a service, encrypted by Windows for this user (Credential Manager). It is never shown again.
+static std::string stored_key(int service) {
+    CREDENTIALW *c = nullptr;
+    if (!CredReadW(SERVICES[service].store, CRED_TYPE_GENERIC, 0, &c)) return "";
+    std::string k(reinterpret_cast<char *>(c->CredentialBlob), c->CredentialBlobSize);
+    CredFree(c);
+    return k;
+}
+static bool store_key(int service, std::string key) {
+    CREDENTIALW c{};
+    wstring name = SERVICES[service].store, who = L"stream key";
+    c.Type = CRED_TYPE_GENERIC;
+    c.TargetName = &name[0];
+    c.UserName = &who[0];
+    c.Persist = CRED_PERSIST_LOCAL_MACHINE;
+    c.CredentialBlobSize = static_cast<DWORD>(key.size());
+    c.CredentialBlob = reinterpret_cast<BYTE *>(&key[0]);
+    return CredWriteW(&c, 0);
+}
+
+static std::string plain(const wstring &w) {
+    std::string s;
+    for (wchar_t c : w) if (c > 32 && c < 127) s += static_cast<char>(c);  // keys and addresses have no other letters
+    return s;
+}
+static wstring field_text(HWND parent, int id) {
+    wchar_t t[400];
+    GetDlgItemText(parent, id, t, 400);
+    return t;
+}
+
+static void show_live() {
+    int s = live_settings.service;
+    bool has = !stored_key(s).empty();
+    EnableWindow(GetDlgItem(live_window, SERVER), s == 2);
+    SetWindowText(GetDlgItem(live_window, SERVER), s == 2 ? live_settings.server.c_str() : wstring(SERVICES[s].address, SERVICES[s].address + strlen(SERVICES[s].address)).c_str());
+    SetWindowText(GetDlgItem(live_window, KEY), L"");
+    SendMessage(GetDlgItem(live_window, KEY), EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(has ? tr(L"Saved. Type here to replace it", L"Tersimpan. Ketik di sini untuk mengganti") : tr(L"Paste the key here", L"Tempel kuncinya di sini")));
+    EnableWindow(GetDlgItem(live_window, FORGET), has);
+    InvalidateRect(GetDlgItem(live_window, FORGET), nullptr, TRUE);
+}
+
+// Nothing goes to the internet before the last question is answered with yes.
+static void ask_live() {
+    int s = live_settings.service;
+    live::Address to;
+    auto tell = [](const wchar_t *text) { MessageBox(live_window, text, L"NEX Studio", MB_OK | MB_ICONINFORMATION); };
+    if (!to.read(s == 2 ? plain(live_settings.server) : SERVICES[s].address)) return tell(tr(L"The address must look like rtmps://server/app", L"Alamatnya harus seperti rtmps://server/app"));
+    std::string key = plain(field_text(live_window, KEY));
+    if (!key.empty()) {
+        if (!store_key(s, key)) return tell(tr(L"Windows could not store the key.", L"Windows tidak bisa menyimpan kuncinya."));
+        show_live();
+    }
+    key = stored_key(s);
+    if (key.empty()) return tell(tr(L"Enter the stream key first.", L"Isi dulu kunci siarannya."));
+    int height;
+    {
+        std::lock_guard<std::mutex> l(engine.lock);
+        height = Engine::target(engine.scenes[engine.current], engine.options, true).cy;
+    }
+    wstring host(to.host.begin(), to.host.end());
+    wstring q = tr(L"Go live on ", L"Mulai siaran di ") + (s == 2 ? host : wstring(SERVICES[s].name)) + tr(L" now?\n\nViewers see and hear everything that your scenes show, also messages and passwords on the screen. It uses about ",
+        L" sekarang?\n\nPenonton melihat dan mendengar semua yang ditampilkan adeganmu, termasuk pesan dan kata sandi di layar. Siaran memakai kuota sekitar ")
+        + std::to_wstring(Stream::bits(height, engine.options.fps) / 1000 * 60 / 8000 + 1) + tr(L" MB per minute.", L" MB per menit.");
+    if (!to.secure) q += tr(L"\n\nThis address is not encrypted (rtmp, not rtmps), so others in the network could read your key.",
+                            L"\n\nAlamat ini tidak terenkripsi (rtmp, bukan rtmps), jadi orang lain di jaringan bisa membaca kuncimu.");
+    if (MessageBox(live_window, q.c_str(), L"NEX Studio", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
+    SendMessage(live_window, WM_CLOSE, 0, 0);
+    begin(true, to, key);
+}
+
+static void live_command(int id, int what) {
+    switch (id) {
+    case IDOK: ask_live(); break;
+    case IDCANCEL: SendMessage(live_window, WM_CLOSE, 0, 0); break;
+    case SERVICE:
+        if (what != CBN_SELCHANGE) break;
+        live_settings.service = std::max(0, std::min(2, static_cast<int>(SendMessage(GetDlgItem(live_window, SERVICE), CB_GETCURSEL, 0, 0))));
+        show_live();
+        break;
+    case SERVER:
+        if (what == EN_CHANGE && live_settings.service == 2) live_settings.server = field_text(live_window, SERVER);
+        break;
+    case KEEP: live_settings.keep = IsDlgButtonChecked(live_window, KEEP) == BST_CHECKED; break;
+    case FORGET:
+        CredDeleteW(SERVICES[live_settings.service].store, CRED_TYPE_GENERIC, 0);
+        show_live();
+        break;
+    }
+}
+
+static void open_live() {
+    if (live_window || engine.recording) return;
+    RECT m, r{0, 0, px(480), px(400)};
+    const DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+    AdjustWindowRectExForDpi(&r, style, FALSE, 0, dpi);
+    GetWindowRect(main_window, &m);
+    live_window = CreateWindowEx(WS_EX_DLGMODALFRAME, L"NexStudioLive", tr(L"Live streaming", L"Siaran langsung"), style | WS_CLIPCHILDREN, m.left + px(190), m.top + px(80), r.right - r.left, r.bottom - r.top, main_window, nullptr, GetModuleHandle(nullptr), nullptr);
+    if (!live_window) return;
+    const DWORD tab = WS_TABSTOP, button = WS_TABSTOP | BS_OWNERDRAW;
+    auto put = [](const wchar_t *kind, const wchar_t *text, DWORD style, int id, int x, int y, int w, int h) { return add_to(live_window, kind, text, style, id, x, y, w, h); };
+    put(L"STATIC", tr(L"Where", L"Di mana"), 0, 0, 20, 18, 200, 20);
+    HWND list = put(L"COMBOBOX", L"", tab | CBS_DROPDOWNLIST, SERVICE, 20, 40, 440, 200);
+    for (auto &s : SERVICES) SendMessage(list, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(s.name ? s.name : tr(L"Own server", L"Server lain")));
+    SendMessage(list, CB_SETCURSEL, live_settings.service, 0);
+    put(L"STATIC", tr(L"Address", L"Alamat"), 0, 0, 20, 80, 200, 20);
+    SendMessage(put(L"EDIT", L"", tab | WS_BORDER | ES_AUTOHSCROLL, SERVER, 20, 102, 440, 26), EM_LIMITTEXT, 300, 0);
+    put(L"STATIC", tr(L"Stream key", L"Kunci siaran (stream key)"), 0, 0, 20, 140, 300, 20);
+    SendMessage(put(L"EDIT", L"", tab | WS_BORDER | ES_AUTOHSCROLL | ES_PASSWORD, KEY, 20, 162, 330, 26), EM_LIMITTEXT, 300, 0);
+    put(L"BUTTON", tr(L"Forget", L"Lupakan"), button, FORGET, 360, 161, 100, 28);
+    put(L"STATIC", tr(L"YouTube Studio: Create > Go live > Stream. Twitch: Creator Dashboard > Settings > Stream. Whoever has the key can stream on your channel, so keep it secret. Windows stores it encrypted.",
+                      L"YouTube Studio: Buat > Live streaming > Streaming. Twitch: Creator Dashboard > Settings > Stream. Siapa pun yang punya kunci ini bisa siaran di channel-mu, jadi rahasiakan. Windows menyimpannya terenkripsi."), 0, 0, 20, 200, 440, 78);
+    SetWindowTheme(put(L"BUTTON", tr(L"Also save the video on this computer", L"Simpan juga videonya di komputer ini"), tab | BS_AUTOCHECKBOX, KEEP, 20, 290, 440, 24), L"", L"");
+    CheckDlgButton(live_window, KEEP, live_settings.keep);
+    SendMessage(put(L"BUTTON", tr(L"Go live", L"Mulai siaran"), button, IDOK, 20, 334, 280, 46), WM_SETFONT, reinterpret_cast<WPARAM>(font_big), TRUE);
+    put(L"BUTTON", tr(L"Cancel", L"Batal"), button, IDCANCEL, 312, 334, 148, 46);
+    show_live();
+    EnableWindow(main_window, FALSE);
+    ShowWindow(live_window, SW_SHOW);
+    SetFocus(list);
+}
+
 static void command(int id, int what) {
     if (filling) return;
     switch (id) {
     case RECORD: toggle(); break;
     case PAUSE: toggle_pause(); break;
     case SHOT: take_shot(); break;
+    case GO_LIVE: open_live(); break;
     case REFRESH: refresh(); break;
     case PICTURE: choose_picture(); break;
     case NO_PICTURE:
@@ -1095,6 +1310,49 @@ static void command(int id, int what) {
     }
 }
 
+static LRESULT colours(UINT m, WPARAM a) {
+    bool flat = m == WM_CTLCOLORSTATIC || m == WM_CTLCOLORBTN;
+    SetTextColor(reinterpret_cast<HDC>(a), WHITE);
+    SetBkColor(reinterpret_cast<HDC>(a), flat ? BACK : CARD);
+    return reinterpret_cast<LRESULT>(flat ? brush_back : brush_card);
+}
+
+static LRESULT CALLBACK handle_live(HWND w, UINT m, WPARAM a, LPARAM b) {
+    switch (m) {
+    case WM_COMMAND: live_command(LOWORD(a), HIWORD(a)); return 0;
+    case WM_DRAWITEM: paint_button(reinterpret_cast<const DRAWITEMSTRUCT *>(b)); return TRUE;
+    case WM_CTLCOLORSTATIC: case WM_CTLCOLORBTN: case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: return colours(m, a);
+    case WM_CLOSE:
+        EnableWindow(main_window, TRUE);  // first, or Windows brings another program to the front
+        live_window = nullptr;
+        DestroyWindow(w);
+        SetForegroundWindow(main_window);
+        return 0;
+    }
+    return DefWindowProc(w, m, a, b);
+}
+
+// "LIVE 00:01:23   4.5 Mbit/s"
+static wstring live_text(const wstring &time) {
+    static LONGLONG before = 0;
+    static ULONGLONG at = 0;
+    static double rate = 0;
+    int state = engine.live_state;
+    ULONGLONG now = GetTickCount64();
+    LONGLONG sent = engine.live_sent;
+    if (now - at > 2000) {
+        rate = at && sent >= before ? static_cast<double>(sent - before) * 8 / 1000 / static_cast<double>(now - at) : 0;
+        before = sent;
+        at = now;
+    }
+    if (state == live::CONNECTING) return tr(L"Connecting to the server...", L"Menghubungi server...");
+    std::lock_guard<std::mutex> l(engine.lock);
+    if (state != live::ON) return tr(L"The connection was lost, trying again... ", L"Koneksi putus, mencoba lagi... ") + engine.live_reason;
+    wchar_t text[120];
+    swprintf(text, 120, L"%ls %ls   %.1f Mbit/s", tr(L"LIVE", L"SIARAN"), time.c_str(), rate);
+    return text;
+}
+
 static LRESULT CALLBACK handle(HWND w, UINT m, WPARAM a, LPARAM b) {
     switch (m) {
     case WM_CREATE: {
@@ -1120,13 +1378,13 @@ static LRESULT CALLBACK handle(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_SIZE: engine.show = a != SIZE_MINIMIZED; return 0;
     case WM_TIMER:
         if (engine.recording && engine.record && !engine.writing) {
-            say(tr(L"Getting ready, not recording yet ...", L"Menyiapkan, belum merekam ..."));
+            say(engine.live ? tr(L"Getting ready ...", L"Menyiapkan ...") : tr(L"Getting ready, not recording yet ...", L"Menyiapkan, belum merekam ..."));
         } else if (engine.recording && engine.record) {
             int s = static_cast<int>(engine.length / SECOND);
-            wchar_t text[160];
-            swprintf(text, 160, L"%ls %02d:%02d:%02d%ls", engine.pause ? tr(L"Paused", L"Dijeda") : tr(L"Recording", L"Merekam"), s / 3600, s / 60 % 60, s % 60,
-                     engine.no_camera ? tr(L"\nThe webcam cannot be used.", L"\nWebcam tidak bisa dipakai.") : L"");
-            say(text);
+            wchar_t time[40];
+            swprintf(time, 40, L"%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+            say((engine.live ? live_text(time) : (engine.pause ? tr(L"Paused ", L"Dijeda ") : tr(L"Recording ", L"Merekam ")) + wstring(time))
+                + (engine.no_camera ? tr(L"\nThe webcam cannot be used.", L"\nWebcam tidak bisa dipakai.") : L""));
         }
         return 0;
     case WM_APP: ended(); return 0;
@@ -1148,16 +1406,7 @@ static LRESULT CALLBACK handle(HWND w, UINT m, WPARAM a, LPARAM b) {
         return 0;
     }
     case WM_DRAWITEM: paint_button(reinterpret_cast<const DRAWITEMSTRUCT *>(b)); return TRUE;
-    case WM_CTLCOLORSTATIC:
-    case WM_CTLCOLORBTN:
-        SetTextColor(reinterpret_cast<HDC>(a), WHITE);
-        SetBkColor(reinterpret_cast<HDC>(a), BACK);
-        return reinterpret_cast<LRESULT>(brush_back);
-    case WM_CTLCOLOREDIT:
-    case WM_CTLCOLORLISTBOX:
-        SetTextColor(reinterpret_cast<HDC>(a), WHITE);
-        SetBkColor(reinterpret_cast<HDC>(a), CARD);
-        return reinterpret_cast<LRESULT>(brush_card);
+    case WM_CTLCOLORSTATIC: case WM_CTLCOLORBTN: case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: return colours(m, a);
     case WM_CLOSE:
     case WM_ENDSESSION:
         if (m == WM_ENDSESSION && !a) return 0;
@@ -1172,6 +1421,7 @@ static LRESULT CALLBACK handle(HWND w, UINT m, WPARAM a, LPARAM b) {
 
 // For the tests: nex-studio.exe --record FILE SECONDS [--window TITLE] [--text TEXT] [--picture FILE] [--camera] [--next-scene ...]
 // [--switch-every SECONDS] [--pause FROM SECONDS] [--size 720|1080] [--fps 60] [--volume PERCENT] [--microphone] [--shot FILE]
+// [--live ADDRESS, the key is in the variable NEX_STREAM_KEY] [--no-file]
 static int record_once(int n, wchar_t **v) {
     double seconds = _wtof(v[3]), every = 0, pause_from = -1, pause_for = 0;
     find_sources();
@@ -1181,11 +1431,21 @@ static int record_once(int n, wchar_t **v) {
     std::vector<Scene> scenes{first};
     Options o;
     wstring shot;
+    bool keep = true;
     for (int i = 4; i < n; i++) {
         wstring k = v[i], value = i + 1 < n ? v[i + 1] : L"";
         Scene &s = scenes.back();
         if (k == L"--microphone") o.microphone = true;
         else if (k == L"--camera") s.camera = true;
+        else if (k == L"--no-file") keep = false;
+        else if (k == L"--live") {
+            i++;
+            engine.live = true;
+            if (!engine.address.read(plain(value))) return 6;
+            wchar_t key[400] = L"";
+            GetEnvironmentVariable(L"NEX_STREAM_KEY", key, 400);
+            engine.key = plain(key);
+        }
         else if (k == L"--next-scene") scenes.push_back(first);
         else if (k == L"--text") s.text = value, i++;
         else if (k == L"--picture") s.picture = value, i++;
@@ -1203,7 +1463,7 @@ static int record_once(int n, wchar_t **v) {
     }
     engine.scenes = scenes;
     engine.options = o;
-    engine.file = v[2];
+    engine.file = keep ? v[2] : L"";
     engine.show = false;
     engine.recording = engine.record = true;
     engine.start(nullptr);
@@ -1224,11 +1484,11 @@ static int record_once(int n, wchar_t **v) {
     }
     engine.end();
     // A program with a window has no output of its own, so the result goes next to the video.
-    if (FILE *f = _wfopen((engine.file + L".txt").c_str(), L"w, ccs=UTF-8")) {
-        fwprintf(f, L"%ls\n%ls%ls\n", engine.error.c_str(), engine.note.c_str(), engine.no_camera ? L" no camera" : L"");
+    if (FILE *f = _wfopen((v[2] + wstring(L".txt")).c_str(), L"w, ccs=UTF-8")) {
+        fwprintf(f, L"%ls\n%ls%ls\nlive %d %ls\n", engine.error.c_str(), engine.note.c_str(), engine.no_camera ? L" no camera" : L"", engine.live_state.load(), engine.live_reason.c_str());
         fclose(f);
     }
-    if (FILE *f = _wfopen((engine.file + L".start").c_str(), L"w")) {
+    if (FILE *f = _wfopen((v[2] + wstring(L".start")).c_str(), L"w")) {
         fprintf(f, "%llu", waited);
         fclose(f);
     }
@@ -1241,6 +1501,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR, int show) {
     ULONG_PTR gdi;
     Gdiplus::GdiplusStartupInput input;
     Gdiplus::GdiplusStartup(&gdi, &input, nullptr);
+    live::Network network;
     int n = 0;
     wchar_t **v = CommandLineToArgvW(GetCommandLine(), &n);
     if (n >= 4 && wstring(v[1]) == L"--record") return record_once(n, v);
@@ -1261,10 +1522,13 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR, int show) {
     c.hbrBackground = brush_back;
     c.lpszClassName = L"NexStudio";
     RegisterClassEx(&c);
+    c.lpfnWndProc = handle_live;
+    c.lpszClassName = L"NexStudioLive";
+    RegisterClassEx(&c);
     RECT r{0, 0, px(876), px(564)};
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRectExForDpi(&r, style, FALSE, 0, dpi);
-    HWND w = CreateWindowEx(0, c.lpszClassName, L"NEX Studio", style | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, app, nullptr);
+    HWND w = CreateWindowEx(0, L"NexStudio", L"NEX Studio", style | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, app, nullptr);
     if (!w) return 2;
     BOOL dark = TRUE;
     DwmSetWindowAttribute(w, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
@@ -1273,7 +1537,7 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE, PWSTR, int show) {
     HACCEL keys = CreateAcceleratorTable(&key, 1);
     MSG m;
     while (GetMessage(&m, nullptr, 0, 0) > 0) {
-        if (TranslateAccelerator(w, keys, &m) || IsDialogMessage(w, &m)) continue;
+        if (live_window ? IsDialogMessage(live_window, &m) : TranslateAccelerator(w, keys, &m) || IsDialogMessage(w, &m)) continue;
         TranslateMessage(&m);
         DispatchMessage(&m);
     }

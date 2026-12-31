@@ -321,6 +321,7 @@ while time.time() < end and "publish 2" not in log():
 time.sleep(12)
 sh("am force-stop os.nex.tone")
 front()
+top()
 shot("live")
 tap_known("Record")
 time.sleep(5)
