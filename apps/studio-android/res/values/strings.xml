@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="intro">Records the screen of your phone to an MP4 video. Nothing is sent to the internet.</string>
+    <string name="sound">Sound</string>
+    <string name="game">Sound of games and apps</string>
+    <string name="game_note">Some apps, such as calls and film services, do not allow this.</string>
+    <string name="microphone">My voice (microphone)</string>
+    <string name="picture">On the video</string>
+    <string name="camera">Show my face (front camera)</string>
+    <string name="text_hint">Text on the screen (optional)</string>
+    <string name="quality">Quality</string>
+    <string name="countdown">Count down 3 seconds first</string>
+    <string name="record">Record</string>
+    <string name="stop">Stop</string>
+    <string name="pause">Pause</string>
+    <string name="go_on">Continue</string>
+    <string name="ready">Ready. Videos are saved in Movies/NEX Studio.</string>
+    <string name="recording">Recording %s</string>
+    <string name="paused">Paused %s</string>
+    <string name="starting">Starting…</string>
+    <string name="saved">Saved: %s</string>
+    <string name="denied">Not recording: you did not allow it.</string>
+    <string name="no_sound">Recorded without sound: it was not allowed.</string>
+    <string name="no_camera">Recorded without the camera: it was not allowed or not found.</string>
+    <string name="overlay">Allow NEX Studio to appear on top of other apps, then tap Record again. The camera and the text need this.</string>
+    <string name="failed">The recording failed: %s</string>
+    <string name="videos">My videos</string>
+    <string name="none">There is no video yet.</string>
+    <string name="channel">Recording</string>
+    <string name="play">Play</string>
+    <string name="share">Share</string>
+    <string name="delete">Delete</string>
+    <string name="delete_ask">Delete %s for good?</string>
+    <string name="cancel">Cancel</string>
+</resources>

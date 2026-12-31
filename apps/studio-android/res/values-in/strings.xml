@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="intro">Merekam layar HP jadi video MP4. Tidak ada yang dikirim ke internet.</string>
+    <string name="sound">Suara</string>
+    <string name="game">Suara game dan aplikasi</string>
+    <string name="game_note">Sebagian aplikasi, misalnya telepon dan layanan film, tidak mengizinkannya.</string>
+    <string name="microphone">Suaraku (mikrofon)</string>
+    <string name="picture">Di dalam video</string>
+    <string name="camera">Tampilkan wajahku (kamera depan)</string>
+    <string name="text_hint">Teks di layar (boleh kosong)</string>
+    <string name="quality">Kualitas</string>
+    <string name="countdown">Hitung mundur 3 detik dulu</string>
+    <string name="record">Rekam</string>
+    <string name="stop">Berhenti</string>
+    <string name="pause">Jeda</string>
+    <string name="go_on">Lanjut</string>
+    <string name="ready">Siap. Video disimpan di Movies/NEX Studio.</string>
+    <string name="recording">Merekam %s</string>
+    <string name="paused">Dijeda %s</string>
+    <string name="starting">Memulai…</string>
+    <string name="saved">Tersimpan: %s</string>
+    <string name="denied">Tidak merekam: kamu tidak mengizinkannya.</string>
+    <string name="no_sound">Direkam tanpa suara: tidak diizinkan.</string>
+    <string name="no_camera">Direkam tanpa kamera: tidak diizinkan atau tidak ditemukan.</string>
+    <string name="overlay">Izinkan NEX Studio tampil di atas aplikasi lain, lalu ketuk Rekam lagi. Kamera dan teks membutuhkannya.</string>
+    <string name="failed">Rekaman gagal: %s</string>
+    <string name="videos">Videoku</string>
+    <string name="none">Belum ada video.</string>
+    <string name="channel">Rekaman</string>
+    <string name="play">Putar</string>
+    <string name="share">Bagikan</string>
+    <string name="delete">Hapus</string>
+    <string name="delete_ask">Hapus %s selamanya?</string>
+    <string name="cancel">Batal</string>
+</resources>
