@@ -303,7 +303,7 @@ try:
     if not check("installation completes", done, f"{int(time.time() - start)} s" if done else tail):
         (vm.out / f"{name}-calamares.log").write_text(vm.sh(f"cat {LOG}")[1])
         # Everything that is needed to find the reason goes to the log of the build
-        print(vm.sh(f"pgrep -a calamares || echo calamares is gone; grep -v 'QML\\|smart\\|^ *$' {LOG} | tail -n 120 | cut -c1-300; "
+        print(vm.sh(f"pgrep -a calamares || echo calamares is gone; tail -n 40 /run/user/*/nex-installer.log; journalctl -b --no-pager -n 40 | cut -c1-250; grep -v 'QML\\|smart\\|^ *$' {LOG} | tail -n 120 | cut -c1-300; "
                     "echo; dmesg | tail -n 25; lsblk -f; grep vda /proc/mounts /proc/swaps; fuser -v /dev/vda* 2>&1")[1], flush=True)
         if a.dualboot:
             part = "/dev/vda2" if a.firmware == "bios" else "/dev/vda3"

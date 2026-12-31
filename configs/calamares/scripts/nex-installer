@@ -9,5 +9,11 @@ if [ "${width:-9999}" -lt 1024 ]; then
         xrandr -s "$mode" 2>/dev/null && break
     done
 fi
-exec sudo -n env DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" XDG_RUNTIME_DIR=/run/nex-installer \
-    QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=Fusion LANG="${LANG:-en_US.UTF-8}" calamares "$@"
+# If the installer ever stops by itself, its last words and how it ended are here.
+log=${XDG_RUNTIME_DIR:-$HOME}/nex-installer.log
+sudo -n env DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" XDG_RUNTIME_DIR=/run/nex-installer \
+    QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=Fusion LANG="${LANG:-en_US.UTF-8}" calamares "$@" 2>"$log"
+code=$?
+echo "calamares ended with $code" >>"$log"
+[ "$code" -lt 128 ] || kill -"$((code - 128))" $$  # tell the caller that it was a crash
+exit "$code"
