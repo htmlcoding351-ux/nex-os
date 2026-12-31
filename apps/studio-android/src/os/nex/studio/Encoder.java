@@ -20,7 +20,7 @@ import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Turns the pictures of a surface and the mixed sound into an MP4 file. Pauses are cut out. */
+/** Turns the pictures of a surface and the mixed sound into an MP4 file, a live stream or both. Pauses are cut out. */
 class Encoder {
     private static final int RATE = 48000, CHUNK = 1024;  // sound pictures of AAC have 1024 samples
 
@@ -35,7 +35,10 @@ class Encoder {
     private MediaCodec audio;
     private AudioRecord game, voice;
     private final float gameVolume, voiceVolume;
-    private final MediaMuxer muxer;
+    private final MediaMuxer muxer;  // null: only live
+    private final Live live;  // null: only a file
+    private final int width, height, speed;
+    private MediaFormat videoFormat, audioFormat;
     private final List<Sample> early = new ArrayList<>();  // what comes before the muxer knows both formats
     private final Thread videoThread, audioThread;
     private int videoTrack = -1, audioTrack = -1;
@@ -50,12 +53,19 @@ class Encoder {
     private boolean needKey;
 
     @SuppressLint("MissingPermission")  // the service has checked it
-    Encoder(FileDescriptor file, int w, int h, int fps, MediaProjection projection, boolean withGame, boolean withVoice, int gamePercent, int voicePercent) throws IOException {
+    Encoder(FileDescriptor file, Live live, int w, int h, int fps, MediaProjection projection, boolean withGame, boolean withVoice, int gamePercent, int voicePercent) throws IOException {
+        this.live = live;
+        width = w;
+        height = h;
+        speed = fps;
         gameVolume = gamePercent / 100f;
         voiceVolume = voicePercent / 100f;
         MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h);
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-        f.setInteger(MediaFormat.KEY_BIT_RATE, Math.max(3000000, w * h * (fps > 30 ? 6 : 4)));
+        // Twitch takes at most 6 Mbit/s, and a phone sends over the air.
+        int live30 = Math.min(w, h) > 720 ? 4500000 : 3000000;
+        f.setInteger(MediaFormat.KEY_BIT_RATE, live != null ? (fps > 30 ? live30 * 4 / 3 : live30) : Math.max(3000000, w * h * (fps > 30 ? 6 : 4)));
+        if (live != null) f.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR);
         f.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
         f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
         f.setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100000);  // a screen that stands still sends nothing
@@ -72,7 +82,7 @@ class Encoder {
             game = started(new AudioRecord.Builder().setAudioFormat(sound).setBufferSizeInBytes(buffer).setAudioPlaybackCaptureConfig(what));
         }
         if (withVoice) voice = started(new AudioRecord.Builder().setAudioFormat(sound).setBufferSizeInBytes(buffer).setAudioSource(MediaRecorder.AudioSource.MIC));
-        if (hasSound()) {
+        if (hasSound() || live != null) {  // the services want a sound track, so a silent one if need be
             MediaFormat a = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2);
             a.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
             a.setInteger(MediaFormat.KEY_BIT_RATE, 160000);
@@ -80,7 +90,7 @@ class Encoder {
             audio.configure(a, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             audio.start();
         }
-        muxer = new MediaMuxer(file, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        muxer = file == null ? null : new MediaMuxer(file, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
         videoThread = new Thread(() -> guard(this::videoLoop), "video");
         audioThread = new Thread(() -> guard(this::audioLoop), "audio");
         videoThread.start();
@@ -132,9 +142,17 @@ class Encoder {
             cut += resumedAt - pausedAt;
             pausedAt = -1;
             needKey = true;  // a video can only go on with a whole picture
+            wantKey();
+        }
+    }
+
+    void wantKey() {
+        try {
             Bundle b = new Bundle();
             b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
             video.setParameters(b);
+        } catch (IllegalStateException e) {
+            // it has just ended
         }
     }
 
@@ -162,6 +180,11 @@ class Encoder {
             int n = 0;
             if (game != null) n = game.read(a, 0, a.length);
             if (voice != null) n = Math.max(n, voice.read(b, 0, b.length));
+            if (!hasSound()) {
+                n = a.length;
+                long ahead = time + CHUNK * 1000000L / RATE - now();
+                if (ahead > 0) android.os.SystemClock.sleep(ahead / 1000 + 1);
+            }
             if (n <= 0 && !last) throw new IllegalStateException("sound " + n);
             int in = ended ? -1 : audio.dequeueInputBuffer(20000);
             if (in >= 0) {
@@ -191,13 +214,34 @@ class Encoder {
     }
 
     private synchronized void format(boolean isVideo, MediaFormat f) {
-        if (isVideo) videoTrack = muxer.addTrack(f);
-        else audioTrack = muxer.addTrack(f);
-        if (videoTrack < 0 || (audio != null && audioTrack < 0)) return;
-        muxer.start();
+        if (isVideo) videoFormat = f;
+        else audioFormat = f;
+        if (videoFormat == null || (audio != null && audioFormat == null)) return;
+        if (muxer != null) {
+            videoTrack = muxer.addTrack(videoFormat);
+            if (audio != null) audioTrack = muxer.addTrack(audioFormat);
+            muxer.start();
+        }
+        if (live != null) live.start(bytes(videoFormat, "csd-0"), bytes(videoFormat, "csd-1"), bytes(audioFormat, "csd-0"), width, height, speed);
         muxing = true;
-        for (Sample s : early) muxer.writeSampleData(s.track == 0 ? videoTrack : audioTrack, s.data, s.info);
+        for (Sample s : early) out(s.track == 0, s.data, s.info);
         early.clear();
+    }
+
+    private static byte[] bytes(MediaFormat f, String key) {
+        ByteBuffer from = f.getByteBuffer(key).duplicate();
+        byte[] b = new byte[from.remaining()];
+        from.get(b);
+        return b;
+    }
+
+    private void out(boolean isVideo, ByteBuffer data, MediaCodec.BufferInfo i) {
+        if (muxer != null) muxer.writeSampleData(isVideo ? videoTrack : audioTrack, data, i);
+        if (live == null) return;
+        ByteBuffer part = data.duplicate();
+        part.limit(i.offset + i.size).position(i.offset);
+        if (isVideo) live.picture(part, i.presentationTimeUs, (i.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0);
+        else live.sound(part, i.presentationTimeUs);
     }
 
     private synchronized void sample(boolean isVideo, ByteBuffer data, MediaCodec.BufferInfo info) {
@@ -225,7 +269,7 @@ class Encoder {
         MediaCodec.BufferInfo i = new MediaCodec.BufferInfo();
         if (muxing) {
             i.set(info.offset, info.size, t, info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME);
-            muxer.writeSampleData(isVideo ? videoTrack : audioTrack, data, i);
+            out(isVideo, data, i);
         } else {
             Sample s = new Sample();
             s.track = isVideo ? 0 : 1;
@@ -252,7 +296,7 @@ class Encoder {
         synchronized (this) {
             if (!muxing && result == null) result = "0 s";
             try {
-                if (muxing) muxer.stop();
+                if (muxing && muxer != null) muxer.stop();
             } catch (IllegalStateException e) {
                 if (result == null) result = String.valueOf(e.getMessage());
             }
@@ -263,7 +307,7 @@ class Encoder {
         video.release();
         surface.release();
         try {
-            muxer.release();
+            if (muxer != null) muxer.release();
         } catch (IllegalStateException e) {  // it could not write the end of the file
             if (result == null) result = String.valueOf(e.getMessage());
         }

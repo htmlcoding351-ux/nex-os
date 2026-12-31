@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="intro">Merekam layar HP jadi video MP4. Tidak ada yang dikirim ke internet.</string>
+    <string name="intro">Merekam layar HP jadi video MP4. Tidak mengirim apa pun ke internet, kecuali saat kamu siaran.</string>
     <string name="sound">Suara</string>
     <string name="game">Suara game dan aplikasi</string>
     <string name="game_note">Sebagian aplikasi, misalnya telepon dan layanan film, tidak mengizinkannya.</string>
@@ -32,4 +32,24 @@
     <string name="delete">Hapus</string>
     <string name="delete_ask">Hapus %s selamanya?</string>
     <string name="cancel">Batal</string>
+    <string name="live_title">Siaran langsung</string>
+    <string name="go_live">Mulai siaran</string>
+    <string name="end_live">Akhiri siaran</string>
+    <string name="service_own">Server lain</string>
+    <string name="server_hint">Alamat: rtmps://server/app</string>
+    <string name="key_hint">Kunci siaran (stream key)</string>
+    <string name="key_saved">Kunci tersimpan. Ketik di sini untuk mengganti</string>
+    <string name="key_forget">Hapus kunci tersimpan</string>
+    <string name="key_help">YouTube Studio: Buat &gt; Live streaming &gt; Streaming. Twitch: Creator Dashboard &gt; Settings &gt; Stream. Siapa pun yang punya kunci ini bisa siaran di channel-mu, jadi rahasiakan. Kuncinya disimpan terenkripsi di HP ini.</string>
+    <string name="keep">Simpan juga videonya di HP ini</string>
+    <string name="key_missing">Isi dulu kunci siarannya.</string>
+    <string name="server_missing">Alamatnya harus seperti rtmps://server/app</string>
+    <string name="unsafe">Alamat ini tidak terenkripsi (rtmp, bukan rtmps), jadi orang lain di jaringan bisa membaca kuncimu.</string>
+    <string name="live_ask">Mulai siaran di %1$s sekarang?\n\nPenonton melihat semua yang ada di layarmu, termasuk pesan, kode, dan kata sandi. Siaran juga memakai kuota: sekitar %2$d MB per menit.</string>
+    <string name="live_on">SIARAN %1$s   %2$.1f Mbit/s</string>
+    <string name="live_connecting">Menghubungi server…</string>
+    <string name="live_again">Koneksi putus, mencoba lagi… %s</string>
+    <string name="live_ended">Siaran selesai.</string>
+    <string name="live_failed">Siaran berhenti: %s</string>
+    <string name="live_now">Kamu sedang siaran</string>
 </resources>

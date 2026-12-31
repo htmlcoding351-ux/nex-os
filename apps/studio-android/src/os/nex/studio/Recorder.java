@@ -38,7 +38,10 @@ public class Recorder extends Service {
     private static final String CHANNEL = "recording";
 
     // Read by the window, all on the main thread.
-    static boolean running, starting, paused;
+    static boolean running, starting, paused, live;
+    static Live stream;  // null: only a recording
+    static final String[] SERVERS = {"rtmps://a.rtmps.youtube.com:443/live2", "rtmps://ingest.global-contribute.live-video.net:443/app"};
+    static final String[] SERVICES = {"youtube", "twitch", "own"};
     static String message;
     static Uri last;
     private static long began, pausedAt, pausedFor;
@@ -67,7 +70,7 @@ public class Recorder extends Service {
         String action = intent == null ? null : intent.getAction();
         if (START.equals(action) && !running) begin(intent);
         else if (STOP.equals(action)) finish(null);
-        else if (PAUSE.equals(action) && running && !starting) pause();
+        else if (PAUSE.equals(action) && running && !starting && !live) pause();  // viewers would only see a stream that hangs
         else if (!running) stopSelf();
         return START_NOT_STICKY;
     }
@@ -90,6 +93,8 @@ public class Recorder extends Service {
         try {
             running = starting = true;
             paused = false;
+            live = intent.getBooleanExtra("live", false);
+            stream = null;
             int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
             if (Build.VERSION.SDK_INT >= 30) {
                 // Also for the sound of other apps: a permission "only while using the app" ends with the window otherwise.
@@ -132,15 +137,22 @@ public class Recorder extends Service {
             double k = Math.min(1, Math.min(1920.0 / Math.max(size.x, size.y), (s.getInt("size", 1080) == 720 ? 720.0 : 1088.0) / Math.min(size.x, size.y)));
             int w = (int) (size.x * k) / 16 * 16, h = (int) (size.y * k) / 16 * 16;
 
+            if (live) {
+                int service = Math.max(0, Math.min(2, s.getInt("service", 0)));
+                stream = new Live(service < 2 ? SERVERS[service] : s.getString("server", ""), Keys.get(this, SERVICES[service]), () -> {
+                    if (encoder != null) encoder.wantKey();
+                });
+            }
+            boolean keep = !live || s.getBoolean("keep", true);
             name = "NEX " + new SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(new Date()) + ".mp4";
             ContentValues v = new ContentValues();
             v.put(MediaStore.Video.Media.DISPLAY_NAME, name);
             v.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
             v.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/NEX Studio");
             v.put(MediaStore.Video.Media.IS_PENDING, 1);
-            uri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
-            file = getContentResolver().openFileDescriptor(uri, "rw");
-            encoder = new Encoder(file.getFileDescriptor(), w, h, s.getInt("speed", 30), projection, game, voice, s.getInt("gameVolume", 100), s.getInt("voiceVolume", 100));
+            if (keep) uri = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
+            if (keep) file = getContentResolver().openFileDescriptor(uri, "rw");
+            encoder = new Encoder(keep ? file.getFileDescriptor() : null, stream, w, h, s.getInt("speed", 30), projection, game, voice, s.getInt("gameVolume", 100), s.getInt("voiceVolume", 100));
             if ((game || voice) && !encoder.hasSound()) note += "\n" + getString(R.string.no_sound);
             display = projection.createVirtualDisplay("NEX Studio", w, h, getResources().getDisplayMetrics().densityDpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, encoder.surface, null, null);
@@ -162,6 +174,7 @@ public class Recorder extends Service {
         public void run() {
             if (!running || encoder == null) return;
             if (encoder.problem() != null) finish(String.valueOf(encoder.problem().getMessage()));
+            else if (stream != null && stream.state == Live.FAILED) finish(null);
             else main.postDelayed(this, 1000);
         }
     };
@@ -197,6 +210,12 @@ public class Recorder extends Service {
             } else if (problem == null) {
                 problem = "0 s";
             }
+            String ended = null;
+            if (stream != null) {
+                stream.finish();
+                ended = stream.state == Live.FAILED ? getString(R.string.live_failed, stream.reason) : getString(R.string.live_ended);
+                android.util.Log.i("NexStudio", "live ended, state " + stream.state);
+            }
             if (display != null) display.release();
             if (projection != null) projection.stop();
             try {
@@ -204,12 +223,14 @@ public class Recorder extends Service {
             } catch (java.io.IOException e) {
                 problem = e.getMessage();
             }
-            if (uri != null && problem == null) {
+            if (uri == null && problem == null && ended != null) {
+                message = ended + note;
+            } else if (uri != null && problem == null) {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.Video.Media.IS_PENDING, 0);
                 getContentResolver().update(uri, v, null, null);
                 last = uri;
-                message = getString(R.string.saved, name) + note;
+                message = (ended == null ? "" : ended + "\n") + getString(R.string.saved, name) + note;
             } else {
                 if (uri != null) getContentResolver().delete(uri, null, null);  // only the unusable file of this recording
                 message = getString(R.string.failed, problem);
@@ -235,10 +256,10 @@ public class Recorder extends Service {
                 new NotificationChannel(CHANNEL, getString(R.string.channel), NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.record).setContentTitle("NEX Studio")
-                .setContentText(starting ? getString(R.string.starting) : paused ? getString(R.string.paused, time()) : getString(R.string.channel))
+                .setContentText(starting ? getString(R.string.starting) : paused ? getString(R.string.paused, time()) : getString(live ? R.string.live_now : R.string.channel))
                 .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
                 .addAction(new Notification.Action.Builder(null, getString(R.string.stop), action(1, STOP)).build());
-        if (!starting) {
+        if (!starting && !live) {
             b.addAction(new Notification.Action.Builder(null, getString(paused ? R.string.go_on : R.string.pause), action(2, PAUSE)).build());
         }
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);

@@ -17,9 +17,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.InputFilter;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -43,10 +45,14 @@ public class MainActivity extends Activity {
     private final Handler clock = new Handler(Looper.getMainLooper());
     private CheckBox game, microphone, camera, countdown;
     private SeekBar gameVolume, voiceVolume;
-    private EditText label;
-    private RadioGroup size, speed;
+    private EditText label, server, streamKey;
+    private RadioGroup size, speed, service;
+    private CheckBox keep;
+    private boolean goLive;
+    private long sentBefore, sentAt;
+    private double rate;
     private SharedPreferences saved;
-    private Button record, pause;
+    private Button record, pause, live, forget;
     private LinearLayout list;
     private Uri listed;
     private TextView state;
@@ -68,6 +74,9 @@ public class MainActivity extends Activity {
         record = button(CYAN, BACK, 22, 72);
         record.setOnClickListener(v -> toggle());
         column.addView(record, spaced(20));
+        live = button(CARD, WHITE, 18, 60);
+        live.setOnClickListener(v -> askLive());
+        column.addView(live, spaced(12));
         pause = button(CARD, WHITE, 16, 52);
         pause.setOnClickListener(v -> startService(new Intent(this, Recorder.class).setAction(Recorder.PAUSE)));
         column.addView(pause, spaced(12));
@@ -83,19 +92,41 @@ public class MainActivity extends Activity {
 
         column.addView(heading(R.string.picture), spaced(24));
         camera = box(column, R.string.camera, "camera", false);
-        label = new EditText(this);
-        label.setHint(R.string.text_hint);
-        label.setSingleLine(true);
-        label.setTextColor(WHITE);
-        label.setHintTextColor(GREY);
-        label.setFilters(new InputFilter[] {new InputFilter.LengthFilter(80)});
-        label.setText(saved.getString("text", ""));
+        label = field(R.string.text_hint, 80, saved.getString("text", ""));
         column.addView(label);
 
         column.addView(heading(R.string.quality), spaced(24));
         size = choice(column, "size", new int[] {720, 1080}, "p", 1080);
         speed = choice(column, "speed", new int[] {30, 60}, " fps", 30);
         countdown = box(column, R.string.countdown, "countdown", false);
+
+        column.addView(heading(R.string.live_title), spaced(24));
+        service = choice(column, "service", new int[] {0, 1, 2}, "", 0);
+        String[] names = {"YouTube", "Twitch", getString(R.string.service_own)};
+        for (int i = 0; i < 3; i++) ((RadioButton) service.getChildAt(i)).setText(names[i]);
+        service.setOnCheckedChangeListener((g, id) -> {
+            streamKey.setText("");
+            showKey();
+        });
+        server = field(R.string.server_hint, 200, saved.getString("server", ""));
+        server.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        column.addView(server);
+        streamKey = field(R.string.key_hint, 300, "");
+        streamKey.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        streamKey.setTypeface(Typeface.DEFAULT);
+        streamKey.setSaveEnabled(false);
+        streamKey.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        column.addView(streamKey);
+        forget = button(CARD, WHITE, 15, 48);
+        forget.setText(R.string.key_forget);
+        forget.setOnClickListener(v -> {
+            Keys.forget(this, Recorder.SERVICES[service.getCheckedRadioButtonId()]);
+            showKey();
+        });
+        column.addView(forget, spaced(8));
+        column.addView(text(getString(R.string.key_help), 14, GREY), spaced(8));
+        keep = box(column, R.string.keep, "keep", true);
+        showKey();
 
         column.addView(heading(R.string.videos), spaced(24));
         list = new LinearLayout(this);
@@ -133,19 +164,76 @@ public class MainActivity extends Activity {
 
     private void show() {
         boolean on = Recorder.running;
-        String now = on ? Recorder.starting ? getString(R.string.starting) : getString(Recorder.paused ? R.string.paused : R.string.recording, Recorder.time())
+        String now = on ? Recorder.starting ? getString(R.string.starting) : Recorder.live ? liveState() : getString(Recorder.paused ? R.string.paused : R.string.recording, Recorder.time())
                 : Recorder.message != null ? Recorder.message : getString(R.string.ready);
         if (now.equals(shown)) return;  // a screen reader would be told about every change
         shown = now;
-        record.setText(on ? R.string.stop : R.string.record);
+        record.setText(!on ? R.string.record : Recorder.live ? R.string.end_live : R.string.stop);
+        live.setText(R.string.go_live);
+        live.setVisibility(on ? View.GONE : View.VISIBLE);
         record.setTextColor(on ? WHITE : BACK);
         ((GradientDrawable) record.getBackground()).setColor(on ? RED : CYAN);
-        pause.setVisibility(on && !Recorder.starting ? View.VISIBLE : View.GONE);
+        pause.setVisibility(on && !Recorder.starting && !Recorder.live ? View.VISIBLE : View.GONE);
         pause.setText(Recorder.paused ? R.string.go_on : R.string.pause);
-        for (View v : new View[] {game, microphone, camera, countdown, label, gameVolume, voiceVolume}) v.setEnabled(!on);
-        for (RadioGroup g : new RadioGroup[] {size, speed}) for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).setEnabled(!on);
+        for (View v : new View[] {game, microphone, camera, countdown, label, gameVolume, voiceVolume, server, streamKey, forget, keep}) v.setEnabled(!on);
+        for (RadioGroup g : new RadioGroup[] {size, speed, service}) for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).setEnabled(!on);
         if (Recorder.last != listed) showVideos();
         state.setText(now);
+    }
+
+    private String liveState() {
+        Live l = Recorder.stream;
+        if (l == null || l.state == Live.CONNECTING) return getString(R.string.live_connecting);
+        if (l.state != Live.ON) return getString(R.string.live_again, l.reason);
+        long now = SystemClock.elapsedRealtime();
+        if (now - sentAt > 2000) {
+            rate = l.sent < sentBefore ? 0 : (l.sent - sentBefore) * 8 / 1000.0 / (now - sentAt);
+            sentBefore = l.sent;
+            sentAt = now;
+        }
+        return getString(R.string.live_on, Recorder.time(), rate);
+    }
+
+    private void showKey() {
+        int s = service.getCheckedRadioButtonId();
+        boolean has = Keys.has(this, Recorder.SERVICES[s]);
+        server.setVisibility(s == 2 ? View.VISIBLE : View.GONE);
+        streamKey.setHint(has ? R.string.key_saved : R.string.key_hint);
+        forget.setVisibility(has ? View.VISIBLE : View.GONE);
+    }
+
+    /** Nothing goes to the internet before this question is answered. */
+    private void askLive() {
+        int s = service.getCheckedRadioButtonId();
+        String typed = streamKey.getText().toString().trim(), address = s < 2 ? Recorder.SERVERS[s] : server.getText().toString().trim();
+        try {
+            new Rtmp(address, "");
+        } catch (java.io.IOException e) {
+            Recorder.message = getString(R.string.server_missing);
+            return;
+        }
+        if (!typed.isEmpty()) {
+            try {
+                Keys.put(this, Recorder.SERVICES[s], typed);
+            } catch (java.security.GeneralSecurityException | java.io.IOException e) {
+                Recorder.message = String.valueOf(e.getMessage());
+                return;
+            }
+            streamKey.setText("");
+            showKey();
+        }
+        if (!Keys.has(this, Recorder.SERVICES[s])) {
+            Recorder.message = getString(R.string.key_missing);
+            return;
+        }
+        int megabits = size.getCheckedRadioButtonId() > 720 ? 45 : 30;  // in tenths, as in Encoder
+        if (speed.getCheckedRadioButtonId() > 30) megabits = megabits * 4 / 3;
+        String ask = getString(R.string.live_ask, s < 2 ? ((RadioButton) service.getChildAt(s)).getText() : address, megabits * 60 / 80 + 1);
+        if (address.toLowerCase(Locale.ROOT).startsWith("rtmp:")) ask += "\n\n" + getString(R.string.unsafe);
+        new AlertDialog.Builder(this).setMessage(ask).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.go_live, (d, w) -> {
+            goLive = true;
+            prepare();
+        }).show();
     }
 
     private void toggle() {
@@ -153,6 +241,11 @@ public class MainActivity extends Activity {
             startService(new Intent(this, Recorder.class).setAction(Recorder.STOP));
             return;
         }
+        goLive = false;
+        prepare();
+    }
+
+    private void prepare() {
         List<String> ask = new ArrayList<>();
         save();
         // A window on top of other apps carries the camera and the text; only the settings can allow it.
@@ -191,13 +284,15 @@ public class MainActivity extends Activity {
             Recorder.message = getString(R.string.denied);
             return;
         }
-        startForegroundService(new Intent(this, Recorder.class).setAction(Recorder.START).putExtra("result", result).putExtra("data", data));
+        startForegroundService(new Intent(this, Recorder.class).setAction(Recorder.START).putExtra("result", result).putExtra("data", data).putExtra("live", goLive));
+        goLive = false;
     }
 
     private void save() {
         saved.edit().putBoolean("game", game.isChecked()).putBoolean("microphone", microphone.isChecked()).putBoolean("camera", camera.isChecked())
                 .putBoolean("countdown", countdown.isChecked()).putInt("gameVolume", gameVolume.getProgress()).putInt("voiceVolume", voiceVolume.getProgress())
                 .putInt("size", size.getCheckedRadioButtonId()).putInt("speed", speed.getCheckedRadioButtonId())
+                .putInt("service", service.getCheckedRadioButtonId()).putString("server", server.getText().toString().trim()).putBoolean("keep", keep.isChecked())
                 .putString("text", label.getText().toString().trim()).apply();
     }
 
@@ -245,6 +340,17 @@ public class MainActivity extends Activity {
         TextView t = text(getString(s), 18, CYAN);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
+    }
+
+    private EditText field(int hint, int most, String value) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setSingleLine(true);
+        e.setTextColor(WHITE);
+        e.setHintTextColor(GREY);
+        e.setFilters(new InputFilter[] {new InputFilter.LengthFilter(most)});
+        e.setText(value);
+        return e;
     }
 
     private CheckBox box(LinearLayout to, int s, String key, boolean standard) {

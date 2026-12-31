@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="intro">Records the screen of your phone to an MP4 video. Nothing is sent to the internet.</string>
+    <string name="intro">Records the screen of your phone to an MP4 video. It sends nothing to the internet, except when you go live.</string>
     <string name="sound">Sound</string>
     <string name="game">Sound of games and apps</string>
     <string name="game_note">Some apps, such as calls and film services, do not allow this.</string>
@@ -32,4 +32,24 @@
     <string name="delete">Delete</string>
     <string name="delete_ask">Delete %s for good?</string>
     <string name="cancel">Cancel</string>
+    <string name="live_title">Live streaming</string>
+    <string name="go_live">Go live</string>
+    <string name="end_live">End the live stream</string>
+    <string name="service_own">Own server</string>
+    <string name="server_hint">Address: rtmps://server/app</string>
+    <string name="key_hint">Stream key</string>
+    <string name="key_saved">Key saved. Type here to replace it</string>
+    <string name="key_forget">Forget the saved key</string>
+    <string name="key_help">YouTube Studio: Create &gt; Go live &gt; Stream. Twitch: Creator Dashboard &gt; Settings &gt; Stream. Whoever has the key can stream on your channel, so keep it secret. It is stored encrypted on this phone.</string>
+    <string name="keep">Also save the video on this phone</string>
+    <string name="key_missing">Enter the stream key first.</string>
+    <string name="server_missing">The address must look like rtmps://server/app</string>
+    <string name="unsafe">This address is not encrypted (rtmp, not rtmps), so others in the network could read your key.</string>
+    <string name="live_ask">Go live on %1$s now?\n\nViewers see everything on your screen, also messages, codes and passwords. It also uses mobile data: about %2$d MB per minute.</string>
+    <string name="live_on">LIVE %1$s   %2$.1f Mbit/s</string>
+    <string name="live_connecting">Connecting to the server…</string>
+    <string name="live_again">The connection was lost, trying again… %s</string>
+    <string name="live_ended">The live stream has ended.</string>
+    <string name="live_failed">The live stream ended: %s</string>
+    <string name="live_now">You are live</string>
 </resources>

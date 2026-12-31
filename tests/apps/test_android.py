@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Test NEX Studio on an Android phone or emulator that adb can reach: test_android.py nex-studio.apk"""
+import json
 import re
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import rtmp_server
 import video
 from video import check
 
@@ -119,7 +124,6 @@ print("Android API", api)
 print(adb("uninstall", APP), adb("install", sys.argv[1]))
 wants = sh(f"dumpsys package {APP}")
 check("the app is installed", APP in sh("pm list packages"))
-check("the app cannot use the internet", "android.permission.INTERNET" not in wants)
 sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; settings put system screen_off_timeout 1800000")
 tone = tmp / "tone.apk"
 subprocess.run([str(Path(__file__).parent / "tone" / "build.sh"), str(tone)], check=True)
@@ -252,6 +256,122 @@ video.show("everything", f)
 check("the videos are listed in the app", find_and_tap("NEX 20.*"))
 shot("menu")
 check("a video can be deleted, after a question", tap("Delete") and tap("Delete") and (time.sleep(2) or len(videos()) == 1), videos())
+
+# Live, to a server on this computer; the first connection is cut off after some seconds.
+KEY = "nexkey-4711-abcd"
+live = tmp / "live"
+rtmp_server.serve(19350, live, KEY, drop_after=10)
+for name in ("cert", "fake"):
+    (tmp / name).mkdir()
+subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=10.0.2.2", "-addext", "subjectAltName=IP:10.0.2.2",
+                "-keyout", str(tmp / "cert/k"), "-out", str(tmp / "cert/c")], check=True, capture_output=True)
+rtmp_server.serve(19343, tmp / "fake", KEY, tls=(str(tmp / "cert/c"), str(tmp / "cert/k")))
+
+
+def log(folder=live):
+    return (folder / "log").read_text() if (folder / "log").exists() else ""
+
+
+def top():
+    for _ in range(5):
+        sh(f"input swipe {w // 2} {h // 3} {w // 2} {h * 4 // 5} 200")
+    time.sleep(1)
+
+
+def fill(field, text):
+    """Tap a field, empty it and type."""
+    ok = find_and_tap(field)
+    sh("input keyevent KEYCODE_MOVE_END; input keyevent " + " ".join(["KEYCODE_DEL"] * 45))
+    sh(f"input text '{text}'")
+    sh("input keyevent KEYCODE_BACK")
+    time.sleep(1)
+    return ok
+
+
+def says(pattern, seconds):
+    """Waits for a text of the app; while it is live the text changes too often to be read."""
+    end = time.time() + seconds
+    while time.time() < end:
+        for t in texts():
+            if re.search(pattern, t):
+                return t
+        time.sleep(1)
+    return ""
+
+
+sh(f"am force-stop {APP}")
+front()
+check("without a key it does not go live", tap("Go live") and says("Enter the stream key first", 8))
+check("an own server can be chosen", find_and_tap("Own server") and fill("Address: .*", "rtmp://10.0.2.2:19350/live") and fill("Stream key", KEY))
+top()
+check("it asks before it goes live", tap("Go live") and says("Go live on rtmp://10.0.2.2:19350/live now", 8))
+shot("live-question")
+check("it warns when the address is not encrypted", bool(says("not encrypted", 5)))
+check("nothing was sent before the answer", log() == "", log())
+before = videos()
+check("after yes Android asks for the screen", tap("Go live") and allow_screen())
+sh("am start -W -n os.nex.tone/.Tone")
+for _ in range(4):
+    sh("input swipe 300 900 300 300 300")
+    time.sleep(1)
+shot("live-other-app")
+end = time.time() + 60
+while time.time() < end and "publish 2" not in log():
+    time.sleep(1)
+time.sleep(12)
+sh("am force-stop os.nex.tone")
+front()
+shot("live")
+tap_known("Record")
+time.sleep(5)
+shot("live-ended")
+print(log())
+check("the live stream comes back after the connection was cut off", "cut off 1" in log() and "publish 2" in log())
+for n in (1, 2):
+    if (live / f"live-{n}.flv").exists():
+        i = video.info(live / f"live-{n}.flv")
+        check(f"part {n} of the live stream is good", i["video"] == "h264" and i["audio"] == "aac" and i["frames"] > 20 and i["width"] == 720, i)
+        video.show(f"live-{n}", live / f"live-{n}.flv")
+if (live / "live-1.flv").exists():
+    check("the sound of the game is in the live stream", max(video.loudness(live / f"live-{n}.flv") for n in (1, 2) if (live / f"live-{n}.flv").exists()) > -25)
+check("the end is said to the server and to the user", "deleteStream" in log() and says("The live stream has ended", 5), texts())
+check("the live stream is also saved as a video", len(videos()) == len(before) + 1 and video.info(last_video())["seconds"] > 20 and not video.info(last_video())["errors"], video.info(last_video()))
+adb("root")
+adb("wait-for-device")
+time.sleep(3)
+files = sh(f"cat /data/data/{APP}/shared_prefs/*.xml")
+check("the key is stored, but only encrypted", 'name="own"' in files and KEY not in files, files[:300])
+find_and_tap("Key saved. Type here to replace it")
+sh("input text wrong-key-777")
+sh("input keyevent KEYCODE_BACK")
+top()
+check("a wrong key ends with the reason, without showing it", tap("Go live") and tap("Go live") and allow_screen() and "***" in (t := says("The live stream ended", 25)) and "777" not in t, texts())
+shot("wrong-key")
+check("a forged certificate is refused", fill("rtmp://10.0.2.2:19350/live", "rtmps://10.0.2.2:19343/live") and (top() or True) and tap("Go live") and tap("Go live") and allow_screen()
+      and "TLS" in says("The live stream ended", 25) and "connect" not in log(tmp / "fake"), f"{texts()} {log(tmp / 'fake')}")
+everything = sh("logcat -d")
+check("the keys are not in the log of Android", KEY not in everything and "wrong-key-777" not in everything)
+
+# The addresses in the program: do they exist, with a good certificate? Nothing is streamed there.
+source = (Path(__file__).parents[2] / "apps/studio-android/src/os/nex/studio/Recorder.java").read_text()
+try:
+    with urllib.request.urlopen("https://ingest.twitch.tv/ingests", timeout=20) as r:
+        listed = json.load(r)["ingests"]
+    print("Twitch:", [i.get("url_template_secure") for i in listed][:4])
+    official = " ".join(str(i.get("url_template_secure")) for i in listed)
+except (OSError, ValueError, KeyError) as e:
+    official = f"no list: {e}"
+for address in re.findall(r'"(rtmps://[^"]+)"', source):
+    host, port = re.match(r"rtmps://([^:/]+):(\d+)", address).groups()
+    try:
+        with ssl.create_default_context().wrap_socket(socket.create_connection((host, int(port)), 15), server_hostname=host) as c:
+            c.sendall(b"\3" + bytes(1536))
+            answer = c.recv(1)
+        check(f"{host} speaks RTMPS", answer == b"\3", answer)
+    except OSError as e:
+        check(f"{host} speaks RTMPS", False, e)
+twitch = [x for x in re.findall(r"rtmps://([^:/\"]+)", source) if "youtube" not in x]
+check("the address of Twitch is in the list of Twitch", twitch and twitch[0] in official, official[:300])
 
 crash = sh("logcat -d -b crash")
 check("the app never crashed", APP not in crash, crash[-600:] if APP in crash else "")
