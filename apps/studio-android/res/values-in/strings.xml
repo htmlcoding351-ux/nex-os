@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="intro">Merekam layar HP jadi video MP4. Tidak ada yang dikirim ke internet.</string>
+    <string name="microphone">Rekam suaraku (mikrofon)</string>
+    <string name="record">Rekam</string>
+    <string name="stop">Berhenti</string>
+    <string name="open">Buka video terakhir</string>
+    <string name="ready">Siap. Video disimpan di Movies/NEX Studio.</string>
+    <string name="recording">Merekam %s</string>
+    <string name="saved">Tersimpan: %s</string>
+    <string name="denied">Tidak merekam: kamu tidak mengizinkannya.</string>
+    <string name="no_microphone">Merekam tanpa suaramu: mikrofon tidak diizinkan.</string>
+    <string name="failed">Rekaman gagal: %s</string>
+    <string name="none">Belum ada video.</string>
+    <string name="channel">Rekaman</string>
+</resources>

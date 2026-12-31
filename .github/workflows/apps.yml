@@ -1,0 +1,69 @@
+name: NEX Studio for Windows and Android
+on:
+  push:
+    branches: ["next/apps"]   # builds and tests, publishes nothing
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends g++-mingw-w64-x86-64-posix icoutils librsvg2-bin
+      - run: apps/studio-windows/build.sh output/apps
+      - run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;35.0.0" >/dev/null
+          JAVA_HOME=$JAVA_HOME_17_X64 PATH=$JAVA_HOME_17_X64/bin:$PATH apps/studio-android/build.sh output/apps
+      - uses: actions/upload-artifact@v4
+        with: {name: apps, path: output/apps, retention-days: 7}
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        sound: [with, without]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: apps, path: apps-built}
+      - name: Install a virtual sound card
+        if: matrix.sound == 'with'
+        run: |
+          git clone --depth 1 -q https://github.com/LABSN/sound-ci-helpers
+          powershell sound-ci-helpers/windows/setup_sound.ps1
+      - run: pip install -q imageio-ffmpeg
+      - shell: bash
+        env: {PYTHONIOENCODING: utf-8}
+        run: python tests/apps/test_windows.py apps-built/*-windows.exe ${{ matrix.sound == 'without' && '--no-sound-card' || '' }}
+  android:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 34]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: apps, path: apps-built}
+      - run: pip install -q --break-system-packages imageio-ffmpeg
+      - name: Start an Android phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          yes | sdkmanager "$image" emulator platform-tools >/dev/null
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_4
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
+          sleep 20
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - run: python3 tests/apps/test_android.py apps-built/*-android.apk
