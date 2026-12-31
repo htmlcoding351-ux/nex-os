@@ -76,8 +76,8 @@ jobs:
           - {name: install-secure-boot, run: install secure}
           - {name: restore-bios, run: install bios, then: restore bios}
           - {name: restore-recovery, run: install uefi, then: restore uefi --recovery}
-          - {name: dualboot-bios, run: install bios --dualboot}
-          - {name: dualboot-uefi, run: install uefi --dualboot}
+          - {name: dualboot-bios, run: install bios --dualboot, then: install bios --dualboot}
+          - {name: dualboot-uefi, run: install uefi --dualboot, then: install uefi --dualboot}
           - {name: update, run: install uefi, then: update, from: latest}
           - {name: desktop-mate, run: install uefi, then: desktop mate}
           - {name: desktop-cinnamon, run: install uefi, then: desktop cinnamon}

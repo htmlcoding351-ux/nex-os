@@ -302,6 +302,13 @@ try:
     code, tail = vm.sh(f"grep -i -B2 -A8 'fail' {LOG} | tail -30")
     if not check("installation completes", done, f"{int(time.time() - start)} s" if done else tail):
         (vm.out / f"{name}-calamares.log").write_text(vm.sh(f"cat {LOG}")[1])
+        # Everything that is needed to find the reason goes to the log of the build
+        print(vm.sh(f"pgrep -a calamares || echo calamares is gone; grep -v 'QML\\|smart\\|^ *$' {LOG} | tail -n 120 | cut -c1-300; "
+                    "echo; dmesg | tail -n 25; lsblk -f; grep vda /proc/mounts /proc/swaps; fuser -v /dev/vda* 2>&1")[1], flush=True)
+        if a.dualboot:
+            part = "/dev/vda2" if a.firmware == "bios" else "/dev/vda3"
+            now = vm.sh(f"mkdir -p /tmp/w; ntfs-3g -o ro {part} /tmp/w && cd /tmp/w && find . -type f -exec sha256sum {{}} + | sort -k2; cd /; umount /tmp/w", 300)[1]
+            check("every Windows file survives the failed installation", now == files)
         raise SystemExit(1)
     vm.sh("systemctl --no-block poweroff")
     vm.wait_exit(150)
