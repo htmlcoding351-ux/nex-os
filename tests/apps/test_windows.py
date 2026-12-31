@@ -88,6 +88,37 @@ check("a window that is closed ends the recording, the video stays good", time.t
 file, code, text = record("no-picture.mp4", 1, "--picture", str(tmp / "missing.png"))
 check("a missing picture is an error with a clear text", code == 1 and bool(text), text)
 
+# Scenes: red and green window first, then the whole screen with a text, every two seconds.
+t = target()
+file, code, text = record("scenes.mp4", 8, "--window", "NEX TEST TARGET", "--next-scene", "--text", "DUA", "--size", "720", "--switch-every", "2")
+i = video.info(file)
+check("scenes: the video has the chosen size", code == 0 and (i["width"], i["height"]) == (1280, 720) and not i["errors"], f"code {code} {i} {text}")
+
+
+def window_fills(at):
+    f = video.frame(file, at)
+    return video.share(f, (255, 0, 0), (0.3, 0.3, 0.7, 0.7)) + video.share(f, (0, 255, 0), (0.3, 0.3, 0.7, 0.7)) > 0.95
+
+
+fills = [window_fills(s) for s in (1, 3, 5, 7)]
+check("scenes switch while it records", fills == [True, False, True, False], fills)
+file, code, text = record("fast.mp4", 5, "--window", "NEX TEST TARGET", "--fps", "60")
+i = video.info(file)
+check("60 pictures per second", code == 0 and i["frames"] > 5 * 45, i)
+file, code, text = record("pause.mp4", 8, "--pause", "2", "4")
+i = video.info(file)
+check("a pause is cut out", code == 0 and abs(i["seconds"] - 4) < 1 and not i["errors"], i)
+if sound:
+    file, code, text = record("quiet.mp4", 4, "--volume", "0")
+    check("volume 0 is silent", video.info(file)["audio"] == "aac" and video.loudness(file) < -60, video.loudness(file))
+    file, code, text = record("half.mp4", 4, "--volume", "20")
+    check("volume 20 is quieter, not silent", -40 < video.loudness(file) < -18, video.loudness(file))
+file, code, text = record("shot.mp4", 3, "--shot", str(tmp / "shot.png"))
+p = video.frame(tmp / "shot.png", 0)
+check("a screenshot is saved while it records", code == 0 and (tmp / "shot.png").exists() and p[0] == user.GetSystemMetrics(0) & ~1, p[:2])
+file, code, text = record("camera.mp4", 4, "--camera")
+check("without a webcam the recording goes on, and says so", code == 0 and "no camera" in text and video.info(file)["seconds"] > 3, text)
+
 # The window, used with the mouse and the keyboard.
 folder = Path(os.environ["USERPROFILE"]) / "Videos" / "NEX Studio"
 before = set(folder.glob("*.mp4")) if folder.exists() else set()
@@ -104,22 +135,53 @@ def shot(label):
     video.show(label, tmp / "ui.png")
 
 
-def ctrl_r():
-    for key, up in ((0x11, 0), (0x52, 0), (0x52, 2), (0x11, 2)):
+def press(*keys):
+    for key, up in [(k, 0) for k in keys] + [(k, 2) for k in reversed(keys)]:
         user.keybd_event(key, 0, up, 0)
         time.sleep(0.05)
 
 
+def ctrl_r():
+    press(0x11, 0x52)
+
+
+def click(control):
+    user.SendMessageW(user.GetDlgItem(w, control), 0x00F5, 0, 0)  # BM_CLICK
+    time.sleep(0.5)
+
+
+def scenes():
+    return user.SendMessageW(user.GetDlgItem(w, 109), 0x018B, 0, 0), user.SendMessageW(user.GetDlgItem(w, 109), 0x0188, 0, 0)  # count, chosen
+
+
 shot("window")
+click(110)
+user.SendMessageW(user.GetDlgItem(w, 102), 0x000C, 0, ctypes.c_wchar_p("Adegan dua é"))  # WM_SETTEXT
+user.SendMessageW(w, 0x0111, 102 | 0x0300 << 16, 0)  # what the field sends when somebody types
+check("a scene can be added", scenes() == (2, 1), scenes())
+user.SetForegroundWindow(user.FindWindowW(None, "NEX TEST TARGET"))
+time.sleep(0.5)
+press(0x11, 0x10, 0x31)
+time.sleep(0.5)
+check("Ctrl+Shift+1 switches the scene from another program", scenes() == (2, 0), scenes())
+press(0x11, 0x10, 0x32)
+press(0x11, 0x10, 0x77)
+time.sleep(1.5)
+check("Ctrl+Shift+F8 takes a screenshot", len(list(folder.glob("*.png"))) == 1, list(folder.glob("*.png")) if folder.exists() else "")
+user.SetForegroundWindow(w)
+time.sleep(0.5)
 ctrl_r()
 time.sleep(4)
 shot("recording")
-record_button = user.GetDlgItem(w, 107)
-user.SendMessageW(record_button, 0x00F5, 0, 0)  # BM_CLICK
+click(118)
+time.sleep(3)
+shot("paused")
+click(118)
+click(107)
 time.sleep(4)
 shot("saved")
 new = sorted((set(folder.glob("*.mp4")) if folder.exists() else set()) - before)
-check("Ctrl+R starts, the button stops, the video is in Videos", len(new) == 1 and not video.info(new[0])["errors"] and video.info(new[0])["seconds"] > 2, [str(n) for n in new])
+check("Ctrl+R starts, the button stops, the video is in Videos", len(new) == 1 and not video.info(new[0])["errors"] and 2 < video.info(new[0])["seconds"] < 6.5, [str(n) for n in new])
 ctrl_r()
 time.sleep(3)
 user.PostMessageW(w, 0x0010, 0, 0)  # WM_CLOSE while recording
@@ -129,5 +191,20 @@ except subprocess.TimeoutExpired:
     app.kill()
 new = sorted(set(folder.glob("*.mp4")) - before) if folder.exists() else []
 check("closing the program while it records saves the video", len(new) == 2 and video.info(new[-1])["seconds"] > 1 and not video.info(new[-1])["errors"], app.returncode)
+app = subprocess.Popen([exe])
+time.sleep(4)
+w = user.FindWindowW("NexStudio", "NEX Studio")
+buffer = ctypes.create_unicode_buffer(100)
+user.SendMessageW(user.GetDlgItem(w, 109), 0x0186, 1, 0)  # LB_SETCURSEL
+user.SendMessageW(w, 0x0111, 109 | 1 << 16, 0)
+time.sleep(0.5)
+user.SendMessageW(user.GetDlgItem(w, 102), 0x000D, 100, buffer)  # WM_GETTEXT
+check("scenes are still there after a new start", scenes() == (2, 1) and buffer.value == "Adegan dua é", f"{scenes()} {buffer.value!r}")
+user.PostMessageW(w, 0x0010, 0, 0)
+try:
+    app.wait(15)
+except subprocess.TimeoutExpired:
+    app.kill()
+t.kill()
 print("all tests passed" if not video.fails else f"{video.fails} failed")
 sys.exit(bool(video.fails))
