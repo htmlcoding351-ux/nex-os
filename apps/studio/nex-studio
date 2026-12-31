@@ -140,7 +140,7 @@ class Window(Gtk.ApplicationWindow):
         self.canvas = (g.width * k & ~1, g.height * k & ~1)
         self.items, self.count, self.selected, self.drag = [], 0, None, None  # items: the topmost one comes first
         self.engine, self.ready, self.recording, self.closing, self.path, self.loading = None, False, False, False, None, False
-        self.live, self.live_text, self.live_bytes, self.live_reason, self.keep = False, "", (0, 0), "", True  # live: False, "starting", True or "stopping"
+        self.live, self.live_text, self.live_bytes, self.live_reason, self.live_note, self.keep = False, "", (0, 0), "", "", True  # live: False, "starting", True or "stopping"
         self.waiting = {}  # kind of list -> what to do with it
         found, self.choices = load()
         self.restore = found
@@ -814,23 +814,25 @@ class Window(Gtk.ApplicationWindow):
         return yes
 
     def with_key(self, service, typed, go):
-        """A new key goes into the key ring first. Without a key ring it is used once."""
+        """A new key goes into the key ring. Without one, the desktop asks for its password; the stream does not wait for that."""
         if not typed:
             Secret.password_lookup(KEYS, {"service": service}, None, lambda _s, r: go(answer(Secret.password_lookup_finish, r)))
             return
 
         def kept(_s, r):
-            go(typed)
             if not answer(Secret.password_store_finish, r):
-                self.say(_("The key could not be kept, so it is used only this time."), True)
+                self.live_note = _("The key could not be kept, so it is used only this time.")
+                if not self.live:
+                    self.say(self.live_note, True)
 
         Secret.password_store(KEYS, {"service": service}, Secret.COLLECTION_DEFAULT, "NEX Studio: " + service, typed, None, kept)
+        go(typed)
 
     def go_live(self, address, key):
         if not key or self.live or self.recording or not self.ready:
             self.say(_("Enter the stream key first."), True)
             return
-        self.live, self.live_bytes, self.live_reason, self.keep = "starting", (0, 0), "", self.choices.get("keep") is True
+        self.live, self.live_bytes, self.live_reason, self.live_note, self.keep = "starting", (0, 0), "", "", self.choices.get("keep") is True
         self.result.hide()
         self.clock.set_text("00:00")
         self.say(_("Connecting to the server…"))
@@ -864,7 +866,7 @@ class Window(Gtk.ApplicationWindow):
                 self.live_text = f"{max(0, e['bytes'] - before) * 8 / (now - at) / 1e6:.1f} Mbit/s" if at else ""
                 self.live_bytes = now, e["bytes"]
             self.show_time(int(e["seconds"]))
-            self.say(_("LIVE") + "   " + self.live_text if e["state"] == "on" else _("The connection was lost, trying again…"), e["state"] != "on")
+            self.say("   ".join((_("LIVE"), self.live_text, self.live_note)) if e["state"] == "on" else _("The connection was lost, trying again…"), e["state"] != "on")
             self.too_slow(e)
 
     # ---- End

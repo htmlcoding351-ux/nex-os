@@ -1,5 +1,6 @@
 """NEX Studio: its engine, its preview without a GPU, and a recording made with the window."""
 import base64
+import io
 import pathlib
 import time
 
@@ -71,20 +72,29 @@ def live(vm, check):
     vm.wait_for("export DISPLAY=:0 XAUTHORITY=/home/nex/.Xauthority; xdotool search --onlyvisible --name '^NEX Studio$'", 60)
     time.sleep(6)
     vm.user("xdotool key ctrl+l; sleep 2; xdotool type " + key + "; xdotool key Return; sleep 2")
-    vm.shot("studio-live-question")
+    shots = [vm.shot("studio-live-question")]
     c, _o = vm.sh("ls /tmp/st/ui/log")
-    check("NEX Studio asks before it goes live, and sends nothing before the answer", c != 0)
+    _c, o = vm.sh("ss -ltn | grep 127.0.0.1:19360 || ss -ltn")
+    check("NEX Studio asks before it goes live, and sends nothing before the answer", c != 0 and "19360" in o, o)
     vm.user("xdotool key Tab; sleep 1; xdotool key Return")
     seen = vm.wait_for("grep -q publish /tmp/st/ui/log", 40)
     time.sleep(8)
-    vm.shot("studio-live")
-    vm.user("xdotool key ctrl+r")
+    shots.append(vm.shot("studio-live"))
+    # The live session has no key ring yet, so the desktop asks for its password; the stream goes on meanwhile.
+    vm.user("xdotool key Escape; sleep 2; xdotool key ctrl+r")
     vm.wait_for("grep -q deleteStream /tmp/st/ui/log && ls /home/nex/Videos/NEX*.mp4", 40)
     time.sleep(3)
-    vm.shot("studio-live-ended")
-    c, o = vm.user("for f in /tmp/st/ui/live-1.flv ~/Videos/NEX*.mp4; do " + PROBE + '"$f" || exit 1; done')
+    shots.append(vm.shot("studio-live-ended"))
+    good, o = vm.user("for f in /tmp/st/ui/live-1.flv ~/Videos/NEX*.mp4; do " + PROBE + '"$f" || exit 1; done')
     log = vm.sh("cat /tmp/st/ui/log /tmp/st/live.log")[1]
-    check("NEX Studio goes live, ends the stream and saves the video beside it", seen and c == 0 and o.count("h264") == 2 and o.count("aac") == 2 and "deleteStream" in log, o + log[-400:])
+    good = seen and good == 0 and o.count("h264") == 2 and o.count("aac") == 2 and "deleteStream" in log
+    check("NEX Studio goes live, ends the stream and saves the video beside it", good, o + log[-400:])
+    if not good:
+        for f in shots:  # so that the log alone shows what went wrong
+            from PIL import Image
+            small = io.BytesIO()
+            Image.open(f).convert("RGB").resize((800, 500)).save(small, "JPEG", quality=60)
+            print("PICTURE", f.stem, base64.b64encode(small.getvalue()).decode())
     c, o = vm.sh("grep -rl " + key + " /home/nex /tmp/st/live.log 2>/dev/null")
     check("the stream key is in no file", o.strip() == "", o)
     vm.sh("pkill -TERM -f '^/usr/bin/python3 -I /usr/bin/nex-studio'; pkill -f /tmp/st/rtmp_server.py; rm -f /home/nex/Videos/NEX*")
