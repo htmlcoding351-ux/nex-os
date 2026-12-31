@@ -76,6 +76,7 @@ struct Stream {
     live::Live out;
     int w, h, fps;
     std::atomic<bool> failed{false};
+    std::atomic<int> lost{0};  // pictures that came too fast for the encoder
     wstring error;  // to be read when it has failed
 
     static int bits(int h, int fps) {  // Twitch takes at most 6 Mbit/s
@@ -103,7 +104,10 @@ struct Stream {
         Job j{true, {}, at};
         {
             std::lock_guard<std::mutex> l(lock);
-            if (pictures >= 6) return;  // the computer is too slow; the stream goes on with the next one
+            if (pictures >= 6) {
+                lost++;
+                return;  // the computer is too slow; the stream goes on with the next one
+            }
             if (!spare.empty()) j.data = std::move(spare.back()), spare.pop_back();
         }
         j.data.assign(pixels, pixels + static_cast<size_t>(w) * h * 4);
@@ -189,7 +193,6 @@ private:
             set(api.p, CODECAPI_AVEncCommonMeanBitRate, rate);
             set(api.p, CODECAPI_AVEncMPVGOPSize, static_cast<UINT32>(fps * 2));  // the services want a whole picture every two seconds
             set(api.p, CODECAPI_AVEncMPVDefaultBPictureCount, 0);
-            // Not the low latency mode: it uses one processor only, and half of the pictures were lost.
         }
         Com<IMFMediaType> vo, vi, ao, ai;
         need(MFCreateMediaType(&vo), video.what);

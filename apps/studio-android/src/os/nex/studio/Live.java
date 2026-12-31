@@ -27,6 +27,7 @@ class Live {
     private final Runnable wantKey;
     private final Thread thread = new Thread(this::run, "live");
     private final Deque<Item> queue = new ArrayDeque<>();  // guarded by itself, as the values below
+    private long last;  // the time never goes back, however late an encoder is
     private final Deque<Item> pictures = new ArrayDeque<>(), sounds = new ArrayDeque<>();
     private int waiting;
     private boolean needKey = true, stop;
@@ -111,7 +112,10 @@ class Live {
         boolean ask = false;
         synchronized (queue) {
             (type == Rtmp.VIDEO ? pictures : sounds).add(one);
-            for (Item i; (i = inOrder()) != null;) ask |= put(i);
+            for (Item i; (i = inOrder()) != null;) {
+                i.time = last = Math.max(last, i.time);
+                ask |= put(i);
+            }
         }
         if (ask) wantKey.run();
     }
@@ -119,7 +123,7 @@ class Live {
     /** Sound and pictures leave their encoders with different delays; the server gets them sorted by time. */
     private Item inOrder() {
         if (!pictures.isEmpty() && !sounds.isEmpty()) return (pictures.peek().time < sounds.peek().time ? pictures : sounds).poll();
-        for (Deque<Item> d : java.util.Arrays.asList(pictures, sounds)) if (!d.isEmpty() && d.peekLast().time - d.peek().time > 1000) return d.poll();
+        for (Deque<Item> d : java.util.Arrays.asList(pictures, sounds)) if (!d.isEmpty() && d.peekLast().time - d.peek().time > 3000) return d.poll();
         return null;
     }
 

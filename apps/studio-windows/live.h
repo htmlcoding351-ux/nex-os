@@ -558,6 +558,7 @@ class Live {
     std::condition_variable wake;
     std::deque<Item> queue, pictures, sounds;
     size_t waiting = 0;
+    long long last_ms = 0;  // the time never goes back, however late an encoder is
     bool need_key = true, stop = false, over = false;
     std::string why;
     Rtmp *now = nullptr;
@@ -575,12 +576,13 @@ class Live {
         (type == VIDEO ? pictures : sounds).push_back({type, ms, key_picture, std::move(body)});
         while (true) {
             // Sound and pictures leave their encoders with different delays; the server gets them sorted by time.
-            auto old = [](std::deque<Item> &d) { return !d.empty() && d.back().ms - d.front().ms > 1000; };
+            auto old = [](std::deque<Item> &d) { return !d.empty() && d.back().ms - d.front().ms > 3000; };
             std::deque<Item> *from = !pictures.empty() && !sounds.empty() ? pictures.front().ms < sounds.front().ms ? &pictures : &sounds
                                    : old(pictures) ? &pictures : old(sounds) ? &sounds : nullptr;
             if (!from) return;
             Item i = std::move(from->front());
             from->pop_front();
+            i.ms = last_ms = std::max(last_ms, i.ms);
             put(std::move(i));
         }
     }

@@ -2,6 +2,7 @@
 """Test NEX Studio on a real Windows: test_windows.py nex-studio.exe"""
 import ctypes
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -53,6 +54,11 @@ def record(name, seconds, *more):
     return file, code, " ".join(text.split())
 
 
+def made(text):
+    """How many pictures were really made: ffmpeg counts a picture twice where one is missing."""
+    return int(re.search(r"made (\d+)", text)[1])
+
+
 sound = "--no-sound-card" not in sys.argv
 t = target()
 file, code, text = record("screen.mp4", 6, "--text", "HALO NEX", "--picture", str(tmp / "blue.png"))
@@ -71,7 +77,7 @@ check("things that move, move in the video", {max(((255, 0, 0), (0, 255, 0)), ke
 if sound:
     check("computer sound is recorded", i["audio"] == "aac" and video.loudness(file) > -30, f"{i['audio']} {video.loudness(file)} dB {text}")
 else:
-    check("works without a sound card, and says so", i["audio"] is None and bool(text), text)
+    check("works without a sound card, and says so", i["audio"] is None and "No computer sound" in text, text)
 
 file, code, text = record("window.mp4", 4, "--window", "NEX TEST TARGET")
 i = video.info(file)
@@ -87,7 +93,7 @@ run.wait(30)
 i = video.info(tmp / "lost.mp4")
 check("a window that is closed ends the recording, the video stays good", time.time() - start < 8 and i["seconds"] > 1 and not i["errors"], i)
 file, code, text = record("no-picture.mp4", 1, "--picture", str(tmp / "missing.png"))
-check("a missing picture is an error with a clear text", code == 1 and bool(text), text)
+check("a missing picture is an error with a clear text", code == 1 and "picture cannot be opened" in text, text)
 
 # Scenes: red and green window first, then the whole screen with a text, every two seconds.
 t = target()
@@ -105,7 +111,10 @@ fills = [window_fills(s) for s in (1, 3, 5, 7)]
 check("scenes switch while it records", fills == [True, False, True, False], fills)
 file, code, text = record("fast.mp4", 5, "--window", "NEX TEST TARGET", "--fps", "60")
 i = video.info(file)
-check("60 pictures per second", code == 0 and i["frames"] > 5 * 45, i)
+check("60 pictures per second", code == 0 and made(text) > 5 * 45, f"{i} {text}")
+file, code, text = record("scaled.mp4", 5, "--size", "1080")
+check("30 pictures per second when the size is changed", code == 0 and made(text) > 5 * 25, text)
+video.show("scaled", file)
 file, code, text = record("pause.mp4", 8, "--pause", "2", "4")
 i = video.info(file)
 check("a pause is cut out", code == 0 and abs(i["seconds"] - 4) < 1 and not i["errors"], i)
@@ -138,7 +147,7 @@ check("the live stream comes back after the connection was cut off", code == 0 a
 for n in (1, 2):
     part = tmp / "live" / f"live-{n}.flv"
     i = video.info(part)
-    check(f"part {n} of the live stream is good", i["video"] == "h264" and i["audio"] == "aac" and (i["width"], i["height"]) == (1920, 1080) and i["frames"] > i["seconds"] * 25 and not (n == 2 and i["errors"]), i)
+    check(f"part {n} of the live stream is good", i["video"] == "h264" and i["audio"] == "aac" and (i["width"], i["height"]) == (1920, 1080) and i["frames"] > i["seconds"] * 25 and not (n == 2 and i["errors"]), f"{i} {text}")
 check("sound and pictures come sorted by time", "BACKWARDS" not in log())
 p = video.frame(part, 3)
 video.show("live-2", part)

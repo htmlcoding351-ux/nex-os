@@ -8,6 +8,7 @@
 #endif
 #define NOMINMAX
 #define _WIN32_WINNT 0x0A00
+#include "scale.h"
 #include "live.h"  // before windows.h, for the newer network functions
 #include <windows.h>
 #include <wincred.h>
@@ -238,6 +239,8 @@ static SIZE size_of(const Scene &s) {
 
 struct Canvas {
     int w, h;
+    std::unique_ptr<Canvas> full;  // the source in its own size, when the video has another one
+    std::unique_ptr<Scaler> scaler;
     HDC screen = GetDC(nullptr), dc = CreateCompatibleDC(screen);
     HBITMAP bitmap = nullptr;
     HGDIOBJ old = nullptr;
@@ -318,7 +321,18 @@ struct Canvas {
             if (tw < w || th < h) PatBlt(dc, 0, 0, w, h, BLACKNESS);
             auto copy = [&](HDC source, int x, int y) {
                 if (same) BitBlt(dc, 0, 0, tw, th, source, x, y, SRCCOPY | CAPTUREBLT);
-                else StretchBlt(dc, tx, ty, tw, th, source, x, y, from.cx, from.cy, SRCCOPY | CAPTUREBLT);
+                else {
+                    int fw = std::max<int>(2, from.cx & ~1), fh = from.cy;
+                    if (!scaler || scaler->fw != fw || scaler->fh != fh || scaler->tw != tw || scaler->th != th) {
+                        scaler.reset();
+                        full.reset();
+                        full = std::make_unique<Canvas>(fw, fh);
+                        scaler = std::make_unique<Scaler>(fw, fh, tw, th);
+                    }
+                    BitBlt(full->dc, 0, 0, fw, fh, source, x, y, SRCCOPY | CAPTUREBLT);
+                    GdiFlush();
+                    scaler->run(full->pixels, pixels + (static_cast<size_t>(ty) * w + tx) * 4, static_cast<size_t>(w) * 4);
+                }
             };
             if (!s.window) {
                 copy(screen, frame.left, frame.top);
@@ -374,6 +388,7 @@ struct Writer {
     Com<IMFSinkWriter> out;
     DWORD video = 0, audio = 0;
     int w, h, fps;
+    int made = 0;  // pictures
     LONGLONG frame = 0, sound = 0;  // the number of the next frame and of the next sound sample
     LARGE_INTEGER freq, begin;
     LONGLONG paused = 0, pause_began = -1;
@@ -458,6 +473,7 @@ struct Writer {
         if (out) write(video, pixels, w * h * 4, frame * SECOND / fps, SECOND / fps);
         if (stream) stream->picture(pixels, frame * SECOND / fps);
         frame++;
+        made++;
     }
 
     void samples(const std::vector<int> &sum) {
@@ -519,6 +535,8 @@ struct Engine {
         return {z.cx & ~1L, z.cy & ~1L};
     }
 
+    std::atomic<int> made{0}, lost{0};  // pictures of the last video, for the tests
+
     // What the window shows about the live stream.
     void look(Stream &s) {
         int now = s.out.state;
@@ -549,6 +567,7 @@ struct Engine {
                     if (e.empty()) e = text(f);
                 }
             }
+            if (writer) made = writer->made, lost = writer->stream ? writer->stream->lost.load() : 0;
             writer.reset();
             writing = false;
             computer.reset();
@@ -1485,7 +1504,7 @@ static int record_once(int n, wchar_t **v) {
     engine.end();
     // A program with a window has no output of its own, so the result goes next to the video.
     if (FILE *f = _wfopen((v[2] + wstring(L".txt")).c_str(), L"w, ccs=UTF-8")) {
-        fwprintf(f, L"%ls\n%ls%ls\nlive %d %ls\n", engine.error.c_str(), engine.note.c_str(), engine.no_camera ? L" no camera" : L"", engine.live_state.load(), engine.live_reason.c_str());
+        fwprintf(f, L"%ls\n%ls%ls\nlive %d %ls\nmade %d lost %d\n", engine.error.c_str(), engine.note.c_str(), engine.no_camera ? L" no camera" : L"", engine.live_state.load(), engine.live_reason.c_str(), engine.made.load(), engine.lost.load());
         fclose(f);
     }
     if (FILE *f = _wfopen((v[2] + wstring(L".start")).c_str(), L"w")) {
