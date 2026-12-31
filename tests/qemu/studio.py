@@ -22,13 +22,16 @@ def frame_lines(shot):
 
 def run(vm, check):
     vm.sh("mkdir -p /tmp/st; chmod 777 /tmp/st; rm -f /tmp/st/t.b64")
-    code = base64.b64encode((pathlib.Path(__file__).parent.parent / "studio/test_engine.py").read_bytes()).decode()
-    for i in range(0, len(code), 2000):
-        vm.sh(f"printf %s {code[i:i + 2000]} >> /tmp/st/t.b64")
-    vm.sh("base64 -d /tmp/st/t.b64 > /tmp/st/test_engine.py")
+    for name in ("studio/test_engine.py", "apps/rtmp_server.py"):
+        file = pathlib.Path(__file__).parent.parent / name
+        code = base64.b64encode(file.read_bytes()).decode()
+        vm.sh(": > /tmp/st/t.b64")
+        for i in range(0, len(code), 2000):
+            vm.sh(f"printf %s {code[i:i + 2000]} >> /tmp/st/t.b64")
+        vm.sh(f"base64 -d /tmp/st/t.b64 > /tmp/st/{file.name}")
     c, o = vm.user("python3 /tmp/st/test_engine.py", timeout=240)
     print(o, flush=True)
-    check("the engine of NEX Studio passes its tests", c == 0 and "all tests passed" in o and "sound of the computer" in o, "" if c == 0 else o[-600:])
+    check("the engine of NEX Studio passes its tests", c == 0 and "all tests passed" in o and "sound of the computer" in o and "it goes live" in o, "" if c == 0 else o[-600:])
 
     vm.user("setsid -f nex-studio >/tmp/st/studio.log 2>&1")
     seen = vm.wait_for("export DISPLAY=:0 XAUTHORITY=/home/nex/.Xauthority; xdotool search --onlyvisible --name '^NEX Studio$'", 60)
@@ -54,3 +57,35 @@ def run(vm, check):
     check("closing NEX Studio finishes the video, and nothing keeps running", gone and n == 0 and o.strip() == "2", o)
     check("NEX Studio reports no errors", "Traceback" not in log + vm.sh("cat /tmp/st/studio.log")[1], log[-300:])
     vm.sh("rm -f /home/nex/Videos/NEX*")
+    live(vm, check)
+
+
+def live(vm, check):
+    """Live from the window, to a server in the machine itself: nothing before the last question, and the key stays secret."""
+    key = "nexkey-4711-abcd"
+    vm.user("setsid -f python3 /tmp/st/rtmp_server.py 19360 /tmp/st/ui " + key + " >/dev/null 2>&1")
+    # An own server is chosen beforehand; everything else is done with the keyboard.
+    vm.user("""python3 -c 'import json, os; p = os.path.expanduser("~/.config/nex/studio.json"); d = json.load(open(p)); """
+            """d["choices"].update(service="own", server="rtmp://127.0.0.1:19360/live", keep=True, minimize=False); json.dump(d, open(p, "w"))'""")
+    vm.user("setsid -f nex-studio >/tmp/st/live.log 2>&1")
+    vm.wait_for("export DISPLAY=:0 XAUTHORITY=/home/nex/.Xauthority; xdotool search --onlyvisible --name '^NEX Studio$'", 60)
+    time.sleep(6)
+    vm.user("xdotool key ctrl+l; sleep 2; xdotool type " + key + "; xdotool key Return; sleep 2")
+    vm.shot("studio-live-question")
+    c, _o = vm.sh("ls /tmp/st/ui/log")
+    check("NEX Studio asks before it goes live, and sends nothing before the answer", c != 0)
+    vm.user("xdotool key Tab; sleep 1; xdotool key Return")
+    seen = vm.wait_for("grep -q publish /tmp/st/ui/log", 40)
+    time.sleep(8)
+    vm.shot("studio-live")
+    vm.user("xdotool key ctrl+r")
+    vm.wait_for("grep -q deleteStream /tmp/st/ui/log && ls /home/nex/Videos/NEX*.mp4", 40)
+    time.sleep(3)
+    vm.shot("studio-live-ended")
+    c, o = vm.user("for f in /tmp/st/ui/live-1.flv ~/Videos/NEX*.mp4; do " + PROBE + '"$f" || exit 1; done')
+    log = vm.sh("cat /tmp/st/ui/log /tmp/st/live.log")[1]
+    check("NEX Studio goes live, ends the stream and saves the video beside it", seen and c == 0 and o.count("h264") == 2 and o.count("aac") == 2 and "deleteStream" in log, o + log[-400:])
+    c, o = vm.sh("grep -rl " + key + " /home/nex /tmp/st/live.log 2>/dev/null")
+    check("the stream key is in no file", o.strip() == "", o)
+    vm.sh("pkill -TERM -f '^/usr/bin/python3 -I /usr/bin/nex-studio'; pkill -f /tmp/st/rtmp_server.py; rm -f /home/nex/Videos/NEX*")
+    vm.wait_for("! pgrep -f '/usr/bin/[n]ex-studio|[s]tudio-engine'", 40)

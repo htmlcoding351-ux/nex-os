@@ -549,14 +549,14 @@ enum State { CONNECTING, ON, AGAIN, FAILED };
 
 class Live {
     using Clock = std::chrono::steady_clock;
-    struct Item { int type; long long ms; Bytes body; };
+    struct Item { int type = 0; long long ms = 0; bool key = false; Bytes body; };
     static const size_t MOST = 4 << 20;  // bytes that may wait; more means that the network is too slow
     Address to;
     std::string key;
     std::thread thread;
     std::mutex lock;  // for the values up to the empty line
     std::condition_variable wake;
-    std::deque<Item> queue;
+    std::deque<Item> queue, pictures, sounds;
     size_t waiting = 0;
     bool need_key = true, stop = false, over = false;
     std::string why;
@@ -572,6 +572,20 @@ class Live {
 
     void add(int type, long long ms, bool key_picture, Bytes &&body) {
         std::lock_guard<std::mutex> l(lock);
+        (type == VIDEO ? pictures : sounds).push_back({type, ms, key_picture, std::move(body)});
+        while (true) {
+            // Sound and pictures leave their encoders with different delays; the server gets them sorted by time.
+            auto old = [](std::deque<Item> &d) { return !d.empty() && d.back().ms - d.front().ms > 1000; };
+            std::deque<Item> *from = !pictures.empty() && !sounds.empty() ? pictures.front().ms < sounds.front().ms ? &pictures : &sounds
+                                   : old(pictures) ? &pictures : old(sounds) ? &sounds : nullptr;
+            if (!from) return;
+            Item i = std::move(from->front());
+            from->pop_front();
+            put(std::move(i));
+        }
+    }
+
+    void put(Item &&i) {
         if (stop || state != ON) return;  // a live stream goes on with the present, not with the past
         if (waiting > MOST) {
             dropped += static_cast<int>(queue.size());
@@ -579,10 +593,10 @@ class Live {
             waiting = 0;
             need_key = want_key = true;
         }
-        if (type == VIDEO && key_picture) need_key = false;
+        if (i.key) need_key = false;
         if (need_key) return;
-        waiting += body.size();
-        queue.push_back({type, ms, std::move(body)});
+        waiting += i.body.size();
+        queue.push_back(std::move(i));
         wake.notify_all();
     }
 

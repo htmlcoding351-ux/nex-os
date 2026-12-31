@@ -3,7 +3,8 @@ Architecture: amd64
 Section: video
 Priority: optional
 Maintainer: NEX OS Project <maintainers@nexos.invalid>
-Depends: nex-tools, obs-studio (>= 30.2.3), obs-studio (<< 31), libobs0t64 (>= 30.2.3), libx11-6, libxcb1, libxcb-composite0, libxcb-shm0, libc6 (>= 2.38), python3, python3-gi, gir1.2-gtk-3.0, libnotify-bin, xdg-utils, ffmpeg, fonts-inter
-Description: NEX Studio, record the screen, a webcam, pictures and text
- Arranges several sources into one picture and records them as MP4 or MKV.
+Depends: nex-tools, obs-studio (>= 30.2.3), obs-studio (<< 31), libobs0t64 (>= 30.2.3), libx11-6, libxcb1, libxcb-composite0, libxcb-shm0, libc6 (>= 2.38), python3, python3-gi, gir1.2-gtk-3.0, gir1.2-secret-1, gnome-keyring, libnotify-bin, xdg-utils, ffmpeg, fonts-inter
+Description: NEX Studio, record or stream the screen, a webcam, pictures and text
+ Arranges several sources into one picture, records them as MP4 or MKV and
+ streams them live to YouTube, Twitch or an own server.
  The engine is libobs of the OBS Project, from Debian's obs-studio package.

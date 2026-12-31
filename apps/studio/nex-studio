@@ -1,9 +1,11 @@
 #!/usr/bin/python3 -I
-"""NEX Studio: arrange the screen, windows, a webcam, pictures and text, and record them.
+"""NEX Studio: arrange the screen, windows, a webcam, pictures and text, and record them or stream them live.
 
 The picture is made by nex-studio-engine, a process of its own that uses libobs of
 the OBS Project. This window sends it one JSON object per line. The microphone and the
 webcam stay off until the user switches them on, also when the arrangement is restored.
+Nothing goes to the internet before the user answers the question about it with yes. The
+key of a channel is kept in the key ring of the desktop, never in a file or a message.
 """
 import datetime
 import json
@@ -18,9 +20,12 @@ import nexui  # noqa: E402
 from nexui import Gdk, GLib, Gtk, _, label, settings  # noqa: E402
 import gi  # noqa: E402
 gi.require_version("GdkX11", "3.0")
-from gi.repository import GdkX11, Gio, Pango  # noqa: E402,F401
+gi.require_version("Secret", "1")
+from gi.repository import GdkX11, Gio, Pango, Secret  # noqa: E402,F401
 
 ENGINE = "/usr/lib/nex/studio-engine"
+SERVERS = {"youtube": "rtmps://a.rtmps.youtube.com:443/live2", "twitch": "rtmps://ingest.global-contribute.live-video.net:443/app"}
+KEYS = Secret.Schema.new("id.nexos.Studio", Secret.SchemaFlags.NONE, {"service": Secret.SchemaAttributeType.STRING})
 SAVED = os.path.join(GLib.get_user_config_dir(), "nex", "studio.json")
 CSS = b"""
 .nex-studio .panel { padding: 12px; border: 1px solid alpha(currentColor, .16); border-radius: 12px; }
@@ -45,7 +50,7 @@ def problems():
         "video": _("The picture could not be started. The graphics driver may be too old."), "preview": _("The preview could not be shown. Recording still works."),
         "audio": _("The sound could not be started."), "plugin": _("A part of the engine is missing."), "add": _("This source could not be added."),
         "busy": _("This is not possible during a recording."), "file": _("The file could not be created."), "space": _("There is too little free space on the disk."),
-        "record": _("The recording did not work."),
+        "record": _("The recording did not work."), "live": _("The address must look like rtmps://server/app"),
     }
 
 
@@ -59,6 +64,19 @@ def fit(w, h, width, height):
     """The largest box of the shape w:h inside width x height."""
     k = min(width / max(1, w), height / max(1, h))
     return round(w * k), round(h * k)
+
+
+def answer(finish, result):
+    """What the key ring says; None when there is none, or when the user does not open it."""
+    try:
+        return finish(result)
+    except GLib.Error:
+        return None
+
+
+def live_problem(e):
+    return {-2: _("the server cannot be reached, or its certificate is not valid."), -3: _("the server refused the key."),
+            -5: _("the connection was lost.")}.get(e.get("code"), "") or e.get("detail", "")[:200] or str(e.get("code"))
 
 
 def load():
@@ -122,6 +140,7 @@ class Window(Gtk.ApplicationWindow):
         self.canvas = (g.width * k & ~1, g.height * k & ~1)
         self.items, self.count, self.selected, self.drag = [], 0, None, None  # items: the topmost one comes first
         self.engine, self.ready, self.recording, self.closing, self.path, self.loading = None, False, False, False, None, False
+        self.live, self.live_text, self.live_bytes, self.live_reason, self.keep = False, "", (0, 0), "", True  # live: False, "starting", True or "stopping"
         self.waiting = {}  # kind of list -> what to do with it
         found, self.choices = load()
         self.restore = found
@@ -174,6 +193,9 @@ class Window(Gtk.ApplicationWindow):
         self.button.get_style_context().add_class("suggested-action")
         self.button.connect("clicked", lambda *_a: self.toggle())
         self.button.set_tooltip_text("Ctrl+R")
+        self.live_button = Gtk.Button(label=_("Go live…"), sensitive=False)
+        self.live_button.set_tooltip_text("Ctrl+L")
+        self.live_button.connect("clicked", lambda *_a: self.ask_live())
         self.clock = label("00:00", "nex-clock")
         self.result = Gtk.Box(spacing=6)
         for name, what in ((_("Play"), lambda: self.path), (_("Open the folder"), lambda: os.path.dirname(self.path))):
@@ -182,7 +204,7 @@ class Window(Gtk.ApplicationWindow):
             self.result.add(b)
         self.again = Gtk.Button(label=_("Start the engine again"), valign=Gtk.Align.CENTER)
         self.again.connect("clicked", lambda *_a: self.launch())
-        for w in (self.button, self.clock, self.result, self.again):
+        for w in (self.button, self.live_button, self.clock, self.result, self.again):
             row.add(w)
         return row
 
@@ -289,10 +311,17 @@ class Window(Gtk.ApplicationWindow):
             return
         self.send_video()
 
-    def send_video(self):
+    def video_size(self, live=False):
         w, h = self.canvas
         size = self.combos["size"].get_active_id()
         ow, oh = (w, h) if size == "same" else (round(w * int(size) / h) & ~1, int(size))
+        if live and (ow > 1920 or oh > 1080):  # more is too much for the services
+            ow, oh = (n & ~1 for n in fit(ow, oh, 1920, 1080))
+        return ow, oh
+
+    def send_video(self, live=False):
+        w, h = self.canvas
+        ow, oh = self.video_size(live)
         self.engine.do("start", width=w, height=h, out_width=ow, out_height=oh, fps=int(self.combos["fps"].get_active_id()))
 
     def on_end(self):
@@ -300,7 +329,7 @@ class Window(Gtk.ApplicationWindow):
         if not self.get_realized() or self.closing:
             self.destroy()
             return
-        self.ready = False
+        self.ready = self.live = False
         self.set_recording(False)
         self.show_state()
         detail = self.engine.errors[-1][:160] if self.engine.errors else ""
@@ -340,6 +369,9 @@ class Window(Gtk.ApplicationWindow):
             for i in [i for i in self.items if i["id"] == e.get("detail")]:
                 self.items.remove(i)
                 self.show_list()
+        if e.get("what") in ("live", "plugin", "busy") and self.live == "starting":
+            self.live = False
+            self.show_state()
         if e.get("what") in ("record", "file", "space") and self.recording == "starting":
             self.set_recording(False)
 
@@ -430,6 +462,10 @@ class Window(Gtk.ApplicationWindow):
         if event.state & Gdk.ModifierType.CONTROL_MASK and event.keyval in (Gdk.KEY_r, Gdk.KEY_R):
             if self.button.get_sensitive():
                 self.toggle()
+            return True
+        if event.state & Gdk.ModifierType.CONTROL_MASK and event.keyval in (Gdk.KEY_l, Gdk.KEY_L):
+            if self.live_button.get_sensitive():
+                self.ask_live()
             return True
         if event.keyval == Gdk.KEY_Delete and self.selected and isinstance(focus, (Gtk.ListBoxRow, Gtk.DrawingArea, type(None))):
             self.remove()
@@ -608,29 +644,36 @@ class Window(Gtk.ApplicationWindow):
 
     # ---- Recording
     def on_choice(self, key):
-        if self.ready and key in ("size", "fps") and not self.recording:
+        if self.ready and key in ("size", "fps") and not self.recording and not self.live:
             self.send_video()
 
     def show_state(self):
-        self.button.set_sensitive(self.ready and self.recording in (False, True) and (self.recording or any(i["on"] for i in self.items)))
+        busy, some = self.recording or self.live, any(i["on"] for i in self.items)
+        self.button.set_sensitive(self.ready and (self.live != "stopping" if self.live else self.recording in (False, True) and bool(self.recording or some)))
+        self.button.set_label(_("End the live stream") if self.live else _("Stop recording") if self.recording in (True, "stopping") else _("Start recording"))
+        c = self.button.get_style_context()
+        (c.add_class if self.live or self.recording is True else c.remove_class)("recording")
+        self.live_button.set_sensitive(self.ready and not busy and some)
+        self.live_button.set_visible(not busy)
+        if not busy:
+            self.set_title("NEX Studio")
         self.adder.set_sensitive(self.ready)
         for b in self.tools:
             b.set_sensitive(self.ready and self.selected is not None)
         for c in self.combos.values():
-            c.set_sensitive(not self.recording)
+            c.set_sensitive(not busy)
 
     def set_recording(self, state):
         """False, "starting", True or "stopping"."""
         self.recording = state
-        self.button.set_label(_("Stop recording") if state in (True, "stopping") else _("Start recording"))
-        c = self.button.get_style_context()
-        (c.add_class if state is True else c.remove_class)("recording")
-        if state is False:
-            self.set_title("NEX Studio")
         self.show_state()
 
     def toggle(self):
-        if self.recording is True:
+        if self.live:
+            self.live = "stopping"
+            self.show_state()
+            self.engine.do("live-stop")
+        elif self.recording is True:
             self.set_recording("stopping")
             self.engine.do("stop")
         elif not self.recording:
@@ -651,23 +694,31 @@ class Window(Gtk.ApplicationWindow):
 
     def got_recording(self, _e):
         self.set_recording(True)
+        if self.live:
+            return
         silent = not any(s[0].get_active() for s in self.sounds.values())
         self.say(_("Recording without sound.") if silent else _("Recording."))
         if self.small.get_active():
             self.iconify()
 
     def got_status(self, e):
-        s = int(e["seconds"])
+        if not self.live:
+            self.show_time(int(e["seconds"]))
+            self.too_slow(e)
+
+    def show_time(self, s):
         self.clock.set_text((f"{s // 3600}:" if s >= 3600 else "") + f"{s // 60 % 60:02}:{s % 60:02}")
         self.set_title(f"● {self.clock.get_text()} NEX Studio")
-        if e["skipped"] > 30 and self.recording is True:
+
+    def too_slow(self, e):
+        if e["skipped"] > 30:
             self.say(_("This computer is too slow for these settings. Choose 720p or 30 frames per second."), True)
 
     def got_saved(self, e):
         self.path = e["path"]
         self.set_recording(False)
         if e["good"]:
-            self.say(_("Saved: {}").format(self.path.replace(GLib.get_home_dir(), "~", 1)))
+            self.say("\n".join(t for t in (self.live_reason, _("Saved: {}").format(self.path.replace(GLib.get_home_dir(), "~", 1))) if t))
             self.result.show()
         else:
             self.say(_("The recording did not work.") + " " + e.get("detail", "")[:200], True)
@@ -678,10 +729,149 @@ class Window(Gtk.ApplicationWindow):
         if not self.closing:
             self.deiconify()
 
+    # ---- Live
+    def ask_live(self):
+        """Where, the key, and a last question. Nothing goes to the internet before that."""
+        d = Gtk.Dialog(title=_("Live streaming"), transient_for=self, modal=True, use_header_bar=False, resizable=False)
+        d.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Go live"), Gtk.ResponseType.OK)
+        d.set_default_response(Gtk.ResponseType.OK)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=14, width_request=420)
+        where = Gtk.ComboBoxText()
+        for value, name in (("youtube", "YouTube"), ("twitch", "Twitch"), ("own", _("Own server"))):
+            where.append(value, name)
+        where.set_active_id(self.choices.get("service") if self.choices.get("service") in ("twitch", "own") else "youtube")
+        server = Gtk.Entry(placeholder_text="rtmps://server/app", text=str(self.choices.get("server", ""))[:300], no_show_all=True)
+        key = Gtk.Entry(visibility=False, input_purpose=Gtk.InputPurpose.PASSWORD, activates_default=True, max_length=300, hexpand=True)
+        key.get_accessible().set_name(_("Stream key"))
+        forget = Gtk.Button(label=_("Forget"), sensitive=False)
+        row = Gtk.Box(spacing=8)
+        row.add(key)
+        row.add(forget)
+        keep = Gtk.CheckButton(label=_("Also save the video on this computer"), active=self.choices.get("keep", True) is True)
+        about = label(_("YouTube Studio: Create > Go live > Stream. Twitch: Creator Dashboard > Settings > Stream. Whoever has the key can stream on your channel, so keep it secret. It is kept encrypted in your key ring."), "nex-dim")
+        about.set_max_width_chars(50)
+        bad = label("", "nex-bad")
+        bad.set_max_width_chars(50)
+        for w in (label(_("Where")), where, server, label(_("Stream key")), row, about, keep, bad):
+            box.add(w)
+        d.get_content_area().add(box)
+        d.show_all()
+        stored = {}
+
+        def look(*_a):
+            service = where.get_active_id()
+            server.set_visible(service == "own")
+            key.set_text("")
+            show(service, False)
+            Secret.password_lookup(KEYS, {"service": service}, None, lambda _s, r: show(service, bool(answer(Secret.password_lookup_finish, r))))
+
+        def show(service, there):
+            stored[service] = there
+            if where.get_active_id() == service and key.get_realized():
+                key.set_placeholder_text(_("Saved. Type here to replace it") if there else _("Paste the key here"))
+                forget.set_sensitive(there)
+
+        def drop(*_a):
+            service = where.get_active_id()
+            Secret.password_clear(KEYS, {"service": service}, None, lambda _s, r: answer(Secret.password_clear_finish, r) and show(service, False))
+
+        where.connect("changed", look)
+        forget.connect("clicked", drop)
+        look()
+        key.grab_focus()
+        while d.run() == Gtk.ResponseType.OK:
+            service, typed = where.get_active_id(), "".join(key.get_text().split())
+            address = SERVERS.get(service) or server.get_text().strip()
+            host = GLib.Uri.parse(address, GLib.UriFlags.NONE) if GLib.uri_parse_scheme(address) in ("rtmp", "rtmps") and " " not in address else None
+            if not host or not host.get_host() or len(host.get_path()) < 2:
+                bad.set_text(problems()["live"])
+            elif not typed and not stored.get(service):
+                bad.set_text(_("Enter the stream key first."))
+            else:
+                bad.set_text("")
+                self.choices.update(service=service, server=server.get_text().strip(), keep=keep.get_active())
+                if self.really(d, where.get_active_text() if service != "own" else host.get_host(), address):
+                    d.destroy()
+                    self.with_key(service, typed, lambda k: self.go_live(address, k))
+                    return
+        d.destroy()
+
+    def bitrate(self):
+        """In kbit/s. Twitch takes at most 6000."""
+        rate = 4500 if self.video_size(True)[1] > 720 else 3000
+        return rate * 4 // 3 if self.combos["fps"].get_active_id() == "60" else rate
+
+    def really(self, parent, where, address):
+        q = Gtk.MessageDialog(transient_for=parent, modal=True, message_type=Gtk.MessageType.QUESTION, text=_("Go live on {} now?").format(where))
+        text = _("Viewers see and hear everything that your sources show, also messages and passwords on the screen. It uses about {} MB per minute.").format(self.bitrate() * 60 // 8000 + 1)
+        if address.lower().startswith("rtmp:"):
+            text += "\n\n" + _("This address is not encrypted (rtmp, not rtmps), so others in the network could read your key.")
+        q.format_secondary_text(text)
+        q.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Go live"), Gtk.ResponseType.YES)
+        q.set_default_response(Gtk.ResponseType.CANCEL)
+        yes = q.run() == Gtk.ResponseType.YES
+        q.destroy()
+        return yes
+
+    def with_key(self, service, typed, go):
+        """A new key goes into the key ring first. Without a key ring it is used once."""
+        if not typed:
+            Secret.password_lookup(KEYS, {"service": service}, None, lambda _s, r: go(answer(Secret.password_lookup_finish, r)))
+            return
+
+        def kept(_s, r):
+            go(typed)
+            if not answer(Secret.password_store_finish, r):
+                self.say(_("The key could not be kept, so it is used only this time."), True)
+
+        Secret.password_store(KEYS, {"service": service}, Secret.COLLECTION_DEFAULT, "NEX Studio: " + service, typed, None, kept)
+
+    def go_live(self, address, key):
+        if not key or self.live or self.recording or not self.ready:
+            self.say(_("Enter the stream key first."), True)
+            return
+        self.live, self.live_bytes, self.live_reason, self.keep = "starting", (0, 0), "", self.choices.get("keep") is True
+        self.result.hide()
+        self.clock.set_text("00:00")
+        self.say(_("Connecting to the server…"))
+        self.show_state()
+        self.send_video(live=True)
+        self.engine.do("live", server=address, key=key, bitrate=self.bitrate())
+
+    def got_live(self, e):
+        if e["state"] == "ended":
+            self.live = False
+            self.live_reason = _("The live stream has ended.") if e["good"] else _("The live stream ended:") + " " + live_problem(e)
+            self.say(self.live_reason, not e["good"])
+            if self.recording is True:
+                self.set_recording("stopping")
+                self.engine.do("stop")
+            else:
+                self.show_state()
+                self.send_video()
+            if not self.closing:
+                self.deiconify()
+            return
+        if self.live == "starting" and e["state"] == "on":
+            self.live = True
+            if self.keep:
+                self.record()
+            if self.small.get_active():
+                self.iconify()
+        if self.live != "stopping" and e["state"] != "connecting":
+            now, (at, before) = GLib.get_monotonic_time() / 1e6, self.live_bytes
+            if now - at > 2:
+                self.live_text = f"{max(0, e['bytes'] - before) * 8 / (now - at) / 1e6:.1f} Mbit/s" if at else ""
+                self.live_bytes = now, e["bytes"]
+            self.show_time(int(e["seconds"]))
+            self.say(_("LIVE") + "   " + self.live_text if e["state"] == "on" else _("The connection was lost, trying again…"), e["state"] != "on")
+            self.too_slow(e)
+
     # ---- End
     def save(self):
         data = {"sources": [{k: i[k] for k in ("kind", "name", "settings", "on", "x", "y", "w", "h")} for i in reversed(self.items)],
                 "choices": {**{k: c.get_active_id() for k, c in self.combos.items()}, "minimize": self.small.get_active(),
+                            **{k: self.choices[k] for k in ("service", "server", "keep") if k in self.choices},
                             **{f"volume-{w}": s[2].get_value() for w, s in self.sounds.items()}}}
         try:
             os.makedirs(os.path.dirname(SAVED), exist_ok=True)
@@ -695,9 +885,9 @@ class Window(Gtk.ApplicationWindow):
         """The engine finishes the video first; then the window goes."""
         if self.ready:
             self.save()
-        if self.ready and self.recording:
+        if self.ready and (self.recording or self.live):
             self.closing = True
-            self.say(_("Saving the recording…"))
+            self.say(_("Saving the recording…") if self.recording else _("Ending the live stream…"))
             self.button.set_sensitive(False)
             self.engine.end()
             return True

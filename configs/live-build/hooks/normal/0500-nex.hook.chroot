@@ -5,8 +5,8 @@ export DEBIAN_FRONTEND=noninteractive
 
 sed -i -E 's/^# *((en_US|en_GB|id_ID)\.UTF-8 UTF-8)/\1/' /etc/locale.gen
 locale-gen
-printf 'NEX OS 0.12 Alpha \\n \\l\n\n' > /etc/issue
-echo 'NEX OS 0.12 Alpha' > /etc/issue.net
+printf 'NEX OS 0.13 Alpha \\n \\l\n\n' > /etc/issue
+echo 'NEX OS 0.13 Alpha' > /etc/issue.net
 
 # live-build replaces the /etc/os-release link with a copy of Debian's file.
 # Restore the link, so that the identity comes from nex-base.

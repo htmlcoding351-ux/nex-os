@@ -138,7 +138,8 @@ check("the live stream comes back after the connection was cut off", code == 0 a
 for n in (1, 2):
     part = tmp / "live" / f"live-{n}.flv"
     i = video.info(part)
-    check(f"part {n} of the live stream is good", i["video"] == "h264" and i["audio"] == "aac" and (i["width"], i["height"]) == (1920, 1080) and i["frames"] > 5 * 10 and not (n == 2 and i["errors"]), i)
+    check(f"part {n} of the live stream is good", i["video"] == "h264" and i["audio"] == "aac" and (i["width"], i["height"]) == (1920, 1080) and i["frames"] > i["seconds"] * 25 and not (n == 2 and i["errors"]), i)
+check("sound and pictures come sorted by time", "BACKWARDS" not in log())
 p = video.frame(part, 3)
 video.show("live-2", part)
 check("the colours of the live stream are right", video.share(p, (255, 0, 0)) + video.share(p, (0, 255, 0)) > 0.05)
@@ -163,7 +164,8 @@ check("a certificate nobody vouches for is refused", "live 3 TLS" in text and "c
 # Only on the throwaway computers of the CI: trust this certificate for the next two runs.
 if os.environ.get("CI") and subprocess.run(["certutil", "-f", "-addstore", "Root", str(tmp / "c.pem")], capture_output=True).returncode == 0:
     file, code, text = record("tls.mp4", 6, "--live", "rtmps://localhost:19343/live", "--no-file")
-    i = video.info(tmp / "tls/live-1.flv") if (tmp / "tls/live-1.flv").exists() else {}
+    parts = sorted((tmp / "tls").glob("live-*.flv"))
+    i = video.info(parts[-1]) if parts else {}
     check("RTMPS works", code == 0 and "live 1" in text and i.get("frames", 0) > 30 and not i["errors"], f"{text} {i}")
     file, code, text = record("name.mp4", 20, "--live", "rtmps://127.0.0.1:19343/live", "--no-file")
     check("the certificate of another server is refused", "live 3 TLS" in text, text)

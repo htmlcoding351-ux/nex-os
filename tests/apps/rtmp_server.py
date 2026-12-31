@@ -130,7 +130,7 @@ class Client:
         self.sock.sendall(b"\3" + bytes(8) + b"N" * 1528 + c[1:])
         if self.read(1536)[8:] != b"N" * 1528:
             raise ConnectionError("wrong answer to the handshake")
-        begun = None
+        begun, last = None, 0
         for kind, stamp, body in self.messages():
             if kind == 20:
                 name, number, *rest = amf_read(body)
@@ -160,6 +160,9 @@ class Client:
             elif kind in (8, 9, 18) and self.file:
                 if kind == 18 and b"@setDataFrame" in body[:20]:
                     body = body[16:]
+                if stamp < last:
+                    self.say(f"BACKWARDS by {last - stamp} ms")  # the services want sound and pictures sorted by time
+                last = max(last, stamp)
                 self.tag(kind, stamp, body)
             if begun and self.drop_after and time.time() - begun > self.drop_after:
                 self.say(f"cut off {self.number}")

@@ -1,4 +1,4 @@
-/* The engine of NEX Studio: scenes, preview and recording with libobs.
+/* The engine of NEX Studio: scenes, preview, recording and live streaming with libobs.
  *
  * It is a process of its own. nex-studio sends one JSON object per line and gets
  * events back in the same way. When the window goes away or crashes, stdin ends,
@@ -67,6 +67,17 @@ static char *path, *wanted; /* the file being written, and the MP4 to make from 
 static atomic_bool stopped;
 static atomic_int stop_code;
 static uint64_t began;
+
+/* The live stream. It has its own output, and a recording at the same time shares its encoders. */
+enum { LIVE_CONNECTING, LIVE_ON, LIVE_AGAIN };
+static obs_output_t *live;
+static obs_service_t *live_service;
+static obs_encoder_t *live_video, *live_audio;
+static char *live_key; /* never sent back, and taken out of every message */
+static atomic_bool live_stopped;
+static atomic_int live_code, live_state;
+static _Atomic uint64_t live_began;
+
 static volatile sig_atomic_t leave;
 static FILE *events;
 static pthread_mutex_t out_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -105,13 +116,23 @@ static void problem(const char *what, const char *detail)
 	send(d);
 }
 
+/* Without the key of the live stream. */
+static void hide_key(char *text)
+{
+	const size_t n = live_key ? strlen(live_key) : 0;
+	for (char *at = text; n && (at = strstr(at, live_key)); at += n)
+		memset(at, '*', n);
+}
+
 static void on_log(int level, const char *format, va_list args, void *unused)
 {
 	(void)unused;
 	if (level > LOG_WARNING)
 		return;
-	vfprintf(stderr, format, args);
-	fputc('\n', stderr);
+	char text[2048];
+	vsnprintf(text, sizeof(text), format, args);
+	hide_key(text);
+	fprintf(stderr, "%s\n", text);
 }
 
 /* ---- Picture */
@@ -498,6 +519,7 @@ static void do_record(obs_data_t *c)
 		return;
 	}
 	obs_data_t *v = obs_data_create(), *a = obs_data_create(), *o = obs_data_create();
+	const bool shared = live != NULL; /* encoding once is enough */
 	obs_data_set_string(v, "rate_control", "CRF");
 	obs_data_set_int(v, "crf", obs_data_get_int(c, "crf"));
 	obs_data_set_string(v, "preset", "veryfast");
@@ -505,8 +527,8 @@ static void do_record(obs_data_t *c)
 	obs_data_set_int(v, "keyint_sec", 2);
 	obs_data_set_int(a, "bitrate", 192);
 	obs_data_set_string(o, "path", file);
-	video_encoder = obs_video_encoder_create("obs_x264", "video", v, NULL);
-	audio_encoder = obs_audio_encoder_create("ffmpeg_aac", "sound", a, 0, NULL);
+	video_encoder = shared ? obs_encoder_get_ref(live_video) : obs_video_encoder_create("obs_x264", "video", v, NULL);
+	audio_encoder = shared ? obs_encoder_get_ref(live_audio) : obs_audio_encoder_create("ffmpeg_aac", "sound", a, 0, NULL);
 	output = obs_output_create("ffmpeg_muxer", "recording", o, NULL);
 	obs_data_release(v);
 	obs_data_release(a);
@@ -518,8 +540,10 @@ static void do_record(obs_data_t *c)
 	}
 	path = strdup(file);
 	wanted = *mp4 ? strdup(mp4) : NULL;
-	obs_encoder_set_video(video_encoder, obs_get_video());
-	obs_encoder_set_audio(audio_encoder, obs_get_audio());
+	if (!shared) {
+		obs_encoder_set_video(video_encoder, obs_get_video());
+		obs_encoder_set_audio(audio_encoder, obs_get_audio());
+	}
 	obs_output_set_video_encoder(output, video_encoder);
 	obs_output_set_audio_encoder(output, audio_encoder, 0);
 	atomic_store(&stopped, false);
@@ -571,6 +595,205 @@ static void finish(void)
 	forget_output();
 }
 
+/* ---- Live stream */
+
+/* The service of a stream: an address and a key. OBS has a plugin for that, but it also
+ * fetches lists from the internet, and nothing may go out before the user goes live. */
+struct target {
+	char *server, *key;
+};
+
+static const char *target_name(void *unused)
+{
+	(void)unused;
+	return "NEX Studio";
+}
+
+static void *target_create(obs_data_t *settings, obs_service_t *service)
+{
+	(void)service;
+	struct target *t = calloc(1, sizeof(*t));
+	if (t) {
+		t->server = strdup(obs_data_get_string(settings, "server"));
+		t->key = strdup(obs_data_get_string(settings, "key"));
+	}
+	return t;
+}
+
+static void target_destroy(void *data)
+{
+	struct target *t = data;
+	free(t->server);
+	free(t->key);
+	free(t);
+}
+
+static const char *target_protocol(void *data)
+{
+	return strncmp(((struct target *)data)->server, "rtmps:", 6) == 0 ? "RTMPS" : "RTMP";
+}
+
+static const char *target_info(void *data, uint32_t type)
+{
+	const struct target *t = data;
+	return type == OBS_SERVICE_CONNECT_INFO_SERVER_URL ? t->server : type == OBS_SERVICE_CONNECT_INFO_STREAM_KEY ? t->key : NULL;
+}
+
+static void on_live_start(void *unused, calldata_t *data)
+{
+	(void)unused;
+	(void)data;
+	atomic_store(&live_began, os_gettime_ns());
+	atomic_store(&live_state, LIVE_ON);
+}
+
+static void on_live_again(void *unused, calldata_t *data)
+{
+	(void)unused;
+	(void)data;
+	atomic_store(&live_state, LIVE_AGAIN);
+}
+
+static void on_live_back(void *unused, calldata_t *data)
+{
+	(void)unused;
+	(void)data;
+	atomic_store(&live_state, LIVE_ON);
+}
+
+static void on_live_stop(void *unused, calldata_t *data)
+{
+	(void)unused;
+	atomic_store(&live_code, (int)calldata_int(data, "code"));
+	atomic_store(&live_stopped, true);
+}
+
+static void forget_live(void)
+{
+	obs_output_release(live);
+	obs_service_release(live_service);
+	obs_encoder_release(live_video);
+	obs_encoder_release(live_audio);
+	live = NULL;
+	live_service = NULL;
+	live_video = live_audio = NULL;
+	if (live_key)
+		explicit_bzero(live_key, strlen(live_key));
+	free(live_key);
+	live_key = NULL;
+}
+
+static void live_ended(int code, const char *reason)
+{
+	char text[512];
+	snprintf(text, sizeof(text), "%s", reason ? reason : "");
+	hide_key(text);
+	obs_data_t *d = event("live");
+	obs_data_set_string(d, "state", "ended");
+	obs_data_set_bool(d, "good", code == OBS_OUTPUT_SUCCESS);
+	obs_data_set_int(d, "code", code);
+	obs_data_set_string(d, "detail", text);
+	forget_live();
+	send(d);
+}
+
+static void do_live(obs_data_t *c)
+{
+	const char *server = obs_data_get_string(c, "server"), *key = obs_data_get_string(c, "key");
+	const long long rate = obs_data_get_int(c, "bitrate");
+	static bool registered;
+	if (live || output || !scene) { /* a recording that runs has other encoders */
+		problem("busy", "");
+		return;
+	}
+	if ((strncmp(server, "rtmp://", 7) != 0 && strncmp(server, "rtmps://", 8) != 0) || !*key || rate < 300 || rate > 6000) {
+		problem("live", "address, key or bitrate");
+		return;
+	}
+	if (!registered) {
+		static const struct obs_service_info info = {
+			.id = "nex_target",
+			.get_name = target_name,
+			.create = target_create,
+			.destroy = target_destroy,
+			.get_protocol = target_protocol,
+			.get_connect_info = target_info,
+		};
+		if (!open_plugin("obs-outputs")) {
+			problem("plugin", "obs-outputs");
+			return;
+		}
+		obs_register_service(&info);
+		registered = true;
+	}
+	live_key = strdup(key);
+	obs_data_t *v = obs_data_create(), *a = obs_data_create(), *t = obs_data_create();
+	obs_data_set_string(v, "rate_control", "CBR");
+	obs_data_set_int(v, "bitrate", rate);
+	obs_data_set_string(v, "preset", "veryfast");
+	obs_data_set_string(v, "profile", "high");
+	obs_data_set_int(v, "keyint_sec", 2);
+	obs_data_set_int(a, "bitrate", 128);
+	obs_data_set_string(t, "server", server);
+	obs_data_set_string(t, "key", key);
+	live_video = obs_video_encoder_create("obs_x264", "live video", v, NULL);
+	live_audio = obs_audio_encoder_create("ffmpeg_aac", "live sound", a, 0, NULL);
+	live_service = obs_service_create("nex_target", "target", t, NULL);
+	live = obs_output_create("rtmp_output", "live", NULL, NULL);
+	obs_data_release(v);
+	obs_data_release(a);
+	obs_data_release(t);
+	if (!live_video || !live_audio || !live_service || !live) {
+		live_ended(OBS_OUTPUT_ERROR, "encoder");
+		return;
+	}
+	obs_encoder_set_video(live_video, obs_get_video());
+	obs_encoder_set_audio(live_audio, obs_get_audio());
+	obs_output_set_video_encoder(live, live_video);
+	obs_output_set_audio_encoder(live, live_audio, 0);
+	obs_output_set_service(live, live_service);
+	obs_output_set_reconnect_settings(live, 8, 2); /* about two minutes, with longer and longer pauses */
+	atomic_store(&live_stopped, false);
+	atomic_store(&live_state, LIVE_CONNECTING);
+	atomic_store(&live_began, 0);
+	signal_handler_t *h = obs_output_get_signal_handler(live);
+	signal_handler_connect(h, "start", on_live_start, NULL);
+	signal_handler_connect(h, "reconnect", on_live_again, NULL);
+	signal_handler_connect(h, "reconnect_success", on_live_back, NULL);
+	signal_handler_connect(h, "stop", on_live_stop, NULL);
+	if (!obs_output_start(live))
+		live_ended(OBS_OUTPUT_ERROR, obs_output_get_last_error(live));
+}
+
+static void report_live(void)
+{
+	static const char *const names[] = {"connecting", "on", "again"};
+	const uint64_t since = atomic_load(&live_began);
+	obs_data_t *d = event("live");
+	obs_data_set_string(d, "state", names[atomic_load(&live_state)]);
+	obs_data_set_double(d, "seconds", since ? (double)(os_gettime_ns() - since) / 1e9 : 0);
+	obs_data_set_int(d, "bytes", (long long)obs_output_get_total_bytes(live));
+	obs_data_set_int(d, "dropped", obs_output_get_frames_dropped(live));
+	obs_data_set_int(d, "skipped", video_output_get_skipped_frames(obs_get_video()));
+	send(d);
+}
+
+static void wait_for_live(void)
+{
+	if (!live)
+		return;
+	if (!atomic_load(&live_stopped))
+		obs_output_stop(live);
+	for (int i = 0; i < 60 && !atomic_load(&live_stopped); i++)
+		os_sleep_ms(50);
+	if (!atomic_load(&live_stopped)) {
+		obs_output_force_stop(live);
+		for (int i = 0; i < 40 && !atomic_load(&live_stopped); i++)
+			os_sleep_ms(50);
+	}
+	live_ended(atomic_load(&live_code), obs_output_get_last_error(live));
+}
+
 /* ---- Commands */
 
 static void handle(const char *line)
@@ -599,6 +822,11 @@ static void handle(const char *line)
 	} else if (strcmp(what, "stop") == 0) {
 		if (output)
 			obs_output_stop(output);
+	} else if (strcmp(what, "live") == 0) {
+		do_live(c);
+	} else if (strcmp(what, "live-stop") == 0) {
+		if (live)
+			obs_output_stop(live);
 	} else if (strcmp(what, "select") == 0) {
 		atomic_store(&selected, it ? it->place : NULL);
 	} else if (!it) {
@@ -645,6 +873,10 @@ static void report(void)
 				obs_data_set_double(d, meters[i].name, (double)atomic_load(&meters[i].peak));
 		send(d);
 	}
+	if (live && atomic_load(&live_stopped))
+		live_ended(atomic_load(&live_code), obs_output_get_last_error(live));
+	else if (live && round % 5 == 0)
+		report_live();
 	if (output && atomic_load(&stopped)) {
 		finish();
 	} else if (output && round % 5 == 0) {
@@ -747,6 +979,7 @@ int main(void)
 		}
 	}
 	free(line);
+	wait_for_live();
 	wait_for_output();
 	for (size_t i = 0; i < METERS; i++)
 		quiet(&meters[i]);

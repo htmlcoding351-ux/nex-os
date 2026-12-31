@@ -1418,3 +1418,84 @@ msgstr "NEX Studio: layar, webcam, gambar, dan teks dalam satu video"
 
 msgid "Arrange several sources, then record them"
 msgstr "Susun beberapa sumber, lalu rekam"
+
+msgid "Go live…"
+msgstr "Siaran langsung…"
+
+msgid "Go live"
+msgstr "Mulai siaran"
+
+msgid "Live streaming"
+msgstr "Siaran langsung"
+
+msgid "Own server"
+msgstr "Server lain"
+
+msgid "Stream key"
+msgstr "Kunci siaran (stream key)"
+
+msgid "Forget"
+msgstr "Lupakan"
+
+msgid "Also save the video on this computer"
+msgstr "Simpan juga videonya di komputer ini"
+
+msgid "YouTube Studio: Create > Go live > Stream. Twitch: Creator Dashboard > Settings > Stream. Whoever has the key can stream on your channel, so keep it secret. It is kept encrypted in your key ring."
+msgstr "YouTube Studio: Buat > Live streaming > Streaming. Twitch: Creator Dashboard > Settings > Stream. Siapa pun yang punya kunci ini bisa siaran di channel-mu, jadi rahasiakan. Kuncinya disimpan terenkripsi di gudang kunci sistem."
+
+msgid "Where"
+msgstr "Di mana"
+
+msgid "Saved. Type here to replace it"
+msgstr "Tersimpan. Ketik di sini untuk mengganti"
+
+msgid "Paste the key here"
+msgstr "Tempel kuncinya di sini"
+
+msgid "Enter the stream key first."
+msgstr "Isi dulu kunci siarannya."
+
+msgid "The address must look like rtmps://server/app"
+msgstr "Alamatnya harus seperti rtmps://server/app"
+
+msgid "Go live on {} now?"
+msgstr "Mulai siaran di {} sekarang?"
+
+msgid "Viewers see and hear everything that your sources show, also messages and passwords on the screen. It uses about {} MB per minute."
+msgstr "Penonton melihat dan mendengar semua yang ditampilkan sumbermu, termasuk pesan dan kata sandi di layar. Siaran memakai kuota sekitar {} MB per menit."
+
+msgid "This address is not encrypted (rtmp, not rtmps), so others in the network could read your key."
+msgstr "Alamat ini tidak terenkripsi (rtmp, bukan rtmps), jadi orang lain di jaringan bisa membaca kuncimu."
+
+msgid "The key could not be kept, so it is used only this time."
+msgstr "Kuncinya tidak bisa disimpan, jadi hanya dipakai kali ini."
+
+msgid "Connecting to the server…"
+msgstr "Menghubungi server…"
+
+msgid "The live stream has ended."
+msgstr "Siaran selesai."
+
+msgid "The live stream ended:"
+msgstr "Siaran berhenti:"
+
+msgid "LIVE"
+msgstr "SIARAN"
+
+msgid "The connection was lost, trying again…"
+msgstr "Koneksi putus, mencoba lagi…"
+
+msgid "Ending the live stream…"
+msgstr "Mengakhiri siaran…"
+
+msgid "End the live stream"
+msgstr "Akhiri siaran"
+
+msgid "the server cannot be reached, or its certificate is not valid."
+msgstr "server tidak bisa dihubungi, atau sertifikatnya tidak sah."
+
+msgid "the server refused the key."
+msgstr "server menolak kuncinya."
+
+msgid "the connection was lost."
+msgstr "koneksinya putus."

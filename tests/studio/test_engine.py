@@ -13,6 +13,10 @@ import tempfile
 import threading
 import time
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "../apps")]
+import rtmp_server  # noqa: E402
+
 ENGINE = sys.argv[1] if len(sys.argv) > 1 else "/usr/lib/nex/studio-engine"
 W, H = 640, 360
 bad = 0
@@ -27,8 +31,8 @@ def check(name, ok, detail=""):
 class Engine:
     def __init__(self):
         self.p = subprocess.Popen([ENGINE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        self.events, self.errors = queue.Queue(), []
-        threading.Thread(target=lambda: [self.events.put(json.loads(line)) for line in self.p.stdout], daemon=True).start()
+        self.events, self.errors, self.seen = queue.Queue(), [], []
+        threading.Thread(target=lambda: [(self.seen.append(line), self.events.put(json.loads(line))) for line in self.p.stdout], daemon=True).start()
         threading.Thread(target=lambda: [self.errors.append(line) for line in self.p.stderr], daemon=True).start()
 
     def do(self, command, **more):
@@ -172,13 +176,61 @@ if subprocess.run(["sh", "-c", "pw-cli info 0"], capture_output=True).returncode
 else:
     print("     no sound server here, sound is not tested")
 
-# The window goes away in the middle of a recording
+# Live, to a server on this computer; the first connection is cut off after some seconds
+KEY = "nexkey-4711-abcd"
+
+
+def server(port, name, **more):
+    rtmp_server.serve(port, folder + "/" + name, KEY, **more)
+    file = folder + "/" + name + "/log"
+    return lambda: open(file).read() if os.path.exists(file) else ""
+
+
+e.color("mark", 0xFF00FFFF, 0, 0, W, H)
+log = server(19350, "live", drop_after=5)
+e.do("live", server="http://127.0.0.1/live", key=KEY, bitrate=1500)
+check("a wrong address is refused", e.wait("error", what="live", timeout=10) != {})
+e.do("live", server="rtmp://127.0.0.1:19350/live", key=KEY, bitrate=1500)
+check("it goes live", e.wait("live", 15, state="on") != {}, log())
+e.do("record", path=folder + "/live.mkv", mp4=folder + "/live.mp4", crf=23)
+check("a recording at the same time starts", e.wait("recording", 10) != {})
+check("a lost connection is noticed", e.wait("live", 20, state="again") != {})
+check("and comes back by itself", e.wait("live", 20, state="on") != {})
+time.sleep(6)
+e.do("live-stop")
+end = e.wait("live", 15, state="ended")
+time.sleep(1)
+e.do("stop")
+saved = e.wait("saved", 30)
+check("sound and pictures come sorted by time", "BACKWARDS" not in log())
+check("the end is said to the server", end.get("good") is True and "deleteStream" in log(), f"{end} {log()}")
+for n in (1, 2):
+    codecs, sizes, seconds = probe(f"{folder}/live/live-{n}.flv")
+    check(f"part {n} of the live stream is good", sorted(codecs) == ["aac", "h264"] and sizes == [(W, H)] and seconds > 3 and near(pixel(f"{folder}/live/live-{n}.flv", 300, 180), (255, 255, 0)), f"{codecs} {sizes} {seconds:.1f} s")
+codecs, sizes, seconds = probe(folder + "/live.mp4")
+check("the video beside it is complete", saved.get("good") and codecs == ["h264", "aac"] and seconds > 10, f"{seconds:.1f} s")
+e.do("live", server="rtmp://127.0.0.1:19350/live", key="wrong-key-777", bitrate=1500)
+end = e.wait("live", 15, state="ended")
+check("a wrong key ends the stream", end.get("good") is False, end)
+subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+                "-keyout", folder + "/k.pem", "-out", folder + "/c.pem"], check=True, capture_output=True)
+log = server(19343, "tls", tls=(folder + "/c.pem", folder + "/k.pem"))
+e.do("live", server="rtmps://localhost:19343/live", key=KEY, bitrate=1500)
+end = e.wait("live", 15, state="ended")
+check("a certificate nobody vouches for is refused", end.get("good") is False and "connect" not in log(), f"{end} {log()}")
+check("the keys are in no message", not any(k in line for line in [*e.errors, *e.seen] for k in (KEY, "wrong-key-777")))
+
+# The window goes away in the middle of a recording and a live stream
+log = server(19351, "gone")
+e.do("live", server="rtmp://127.0.0.1:19351/live", key=KEY, bitrate=1500)
+e.wait("live", 15, state="on")
 e.do("record", path=folder + "/gone.mkv", mp4="", crf=23)
 e.wait("recording")
 time.sleep(3)
 e.p.stdin.close()
 code = e.p.wait(40)
 codecs, _sizes, seconds = probe(folder + "/gone.mkv")
+check("the live stream ends when the window goes away", "deleteStream" in log(), log())
 check("the video is finished when the window goes away", code == 0 and codecs == ["h264", "aac"] and seconds > 1.5, f"exit {code}, {seconds:.1f} s")
 leaks = [line for line in e.errors if "leak" in line.lower()]
 check("nothing is left behind in memory", not leaks, "".join(leaks)[:200])

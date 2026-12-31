@@ -102,13 +102,16 @@ class Encoder {
     }
 
     private static AudioRecord started(AudioRecord.Builder b) {
-        try {
-            AudioRecord r = b.build();
-            r.startRecording();
-            if (r.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) return r;
-            r.release();
-        } catch (RuntimeException e) {
-            android.util.Log.w("NexStudio", "sound", e);
+        for (int i = 0; i < 5; i++) {  // right after the permission the sound service of Android is sometimes not ready
+            if (i > 0) android.os.SystemClock.sleep(200);
+            try {
+                AudioRecord r = b.build();
+                r.startRecording();
+                if (r.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) return r;
+                r.release();
+            } catch (RuntimeException e) {
+                android.util.Log.w("NexStudio", "sound, try " + (i + 1), e);
+            }
         }
         return null;
     }

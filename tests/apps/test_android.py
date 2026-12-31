@@ -335,6 +335,7 @@ for n in (1, 2):
         video.show(f"live-{n}", live / f"live-{n}.flv")
 if (live / "live-1.flv").exists():
     check("the sound of the game is in the live stream", max(video.loudness(live / f"live-{n}.flv") for n in (1, 2) if (live / f"live-{n}.flv").exists()) > -25)
+check("sound and pictures come sorted by time", "BACKWARDS" not in log())
 check("the end is said to the server and to the user", "deleteStream" in log() and says("The live stream has ended", 5), texts())
 check("the live stream is also saved as a video", len(videos()) == len(before) + 1 and video.info(last_video())["seconds"] > 20 and not video.info(last_video())["errors"], video.info(last_video()))
 adb("root")

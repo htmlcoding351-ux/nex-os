@@ -5,6 +5,7 @@ test_live.py                the Android version; its network part is plain Java
 test_live.py PROGRAM ...    the Windows version: tests/apps/live/live_test.cpp, for example under Wine (trusts no test certificate)
 """
 import concurrent.futures
+import os
 import re
 import shutil
 import subprocess
@@ -45,7 +46,7 @@ def run(url, seconds, key=KEY, trust=False):
     more = [f"-Djavax.net.ssl.trustStore={tmp / 'trust'}", "-Djavax.net.ssl.trustStorePassword=changeit"] if trust else []
     command = [*(program or ["java", *more, "-cp", str(tmp / "c"), "os.nex.studio.LiveTest"]), url, key, str(tmp / "v.h264"), str(tmp / "a.aac"), "30", str(seconds)]
     with tempfile.TemporaryFile("w+", dir=tmp) as f:  # not a pipe: Wine leaves programs behind that hold it open
-        subprocess.run(command, stdout=f, stderr=f, timeout=seconds + 60)
+        subprocess.run(command, stdout=f, stderr=f, timeout=seconds + 60, env={k: v for k, v in os.environ.items() if "JAVA" not in k or "OPTIONS" not in k})
         f.seek(0)
         return f.read()
 
@@ -65,6 +66,7 @@ def plain():
     i = info(tmp / "plain/live-1.flv")
     return [("the server gets the live stream", i["h264"] and i["aac"] and abs(i["seconds"] - 8) < 1.2 and not i["bad"], f"{i} {r}"),
             ("the app of the address and the ping are right", "app=live2 tcUrl=rtmp://127.0.0.1:19351/live2" in log and "pong ping" in log, log),
+            ("sound and pictures come sorted by time", "BACKWARDS" not in log, log),
             ("it says goodbye", "deleteStream" in log, log)]
 
 

@@ -27,6 +27,7 @@ class Live {
     private final Runnable wantKey;
     private final Thread thread = new Thread(this::run, "live");
     private final Deque<Item> queue = new ArrayDeque<>();  // guarded by itself, as the values below
+    private final Deque<Item> pictures = new ArrayDeque<>(), sounds = new ArrayDeque<>();
     private int waiting;
     private boolean needKey = true, stop;
     private byte[] videoHead, audioHead, about;
@@ -102,29 +103,43 @@ class Live {
     private void add(int type, long time, boolean key, byte[] body) {
         long since = writing;
         if (since > 0 && System.nanoTime() - since > 10000000000L) rtmp.close();  // nothing goes out any more: connect again
+        Item one = new Item();
+        one.type = type;
+        one.time = time;
+        one.key = key;
+        one.body = body;
         boolean ask = false;
         synchronized (queue) {
-            if (stop || state == FAILED) return;
-            if (state != ON) return;  // a live stream goes on with the present, not with the past
-            if (waiting > MOST) {
-                dropped += queue.size();
-                queue.clear();
-                waiting = 0;
-                needKey = ask = true;
-            }
-            if (type == Rtmp.VIDEO && needKey && key) needKey = false;
-            if (!needKey) {
-                Item i = new Item();
-                i.type = type;
-                i.time = time;
-                i.key = key;
-                i.body = body;
-                queue.add(i);
-                waiting += body.length;
-                queue.notifyAll();
-            }
+            (type == Rtmp.VIDEO ? pictures : sounds).add(one);
+            for (Item i; (i = inOrder()) != null;) ask |= put(i);
         }
         if (ask) wantKey.run();
+    }
+
+    /** Sound and pictures leave their encoders with different delays; the server gets them sorted by time. */
+    private Item inOrder() {
+        if (!pictures.isEmpty() && !sounds.isEmpty()) return (pictures.peek().time < sounds.peek().time ? pictures : sounds).poll();
+        for (Deque<Item> d : java.util.Arrays.asList(pictures, sounds)) if (!d.isEmpty() && d.peekLast().time - d.peek().time > 1000) return d.poll();
+        return null;
+    }
+
+    /** Says whether a whole picture is needed. */
+    private boolean put(Item i) {
+        if (stop || state != ON) return false;  // a live stream goes on with the present, not with the past
+        boolean ask = false;
+        if (waiting > MOST) {
+            dropped += queue.size();
+            queue.clear();
+            waiting = 0;
+            needKey = ask = true;
+        }
+        if (i.key) needKey = false;
+        if (!needKey) {
+            queue.add(i);
+            waiting += i.body.length;
+            queue.notifyAll();
+        }
+        return ask;
     }
 
     private void run() {

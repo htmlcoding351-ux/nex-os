@@ -103,7 +103,7 @@ struct Stream {
         Job j{true, {}, at};
         {
             std::lock_guard<std::mutex> l(lock);
-            if (pictures >= 3) return;  // the computer is too slow; the stream goes on with the next one
+            if (pictures >= 6) return;  // the computer is too slow; the stream goes on with the next one
             if (!spare.empty()) j.data = std::move(spare.back()), spare.pop_back();
         }
         j.data.assign(pixels, pixels + static_cast<size_t>(w) * h * 4);
@@ -141,11 +141,11 @@ private:
         wake.notify_all();
     }
 
-    static void set(ICodecAPI *a, const GUID &key, UINT32 value, bool yes_no = false) {
+    static void set(ICodecAPI *a, const GUID &key, UINT32 value) {
         VARIANT v;
         VariantInit(&v);
-        if (yes_no) v.vt = VT_BOOL, v.boolVal = value ? VARIANT_TRUE : VARIANT_FALSE;
-        else v.vt = VT_UI4, v.ulVal = value;
+        v.vt = VT_UI4;
+        v.ulVal = value;
         a->SetValue(&key, &v);  // an encoder without this setting works too
     }
 
@@ -189,7 +189,7 @@ private:
             set(api.p, CODECAPI_AVEncCommonMeanBitRate, rate);
             set(api.p, CODECAPI_AVEncMPVGOPSize, static_cast<UINT32>(fps * 2));  // the services want a whole picture every two seconds
             set(api.p, CODECAPI_AVEncMPVDefaultBPictureCount, 0);
-            set(api.p, CODECAPI_AVLowLatencyMode, 1, true);
+            // Not the low latency mode: it uses one processor only, and half of the pictures were lost.
         }
         Com<IMFMediaType> vo, vi, ao, ai;
         need(MFCreateMediaType(&vo), video.what);
