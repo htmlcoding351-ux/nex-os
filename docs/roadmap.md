@@ -13,7 +13,7 @@
 | Alpha 0.9.1 | Perbaikan backup file pribadi ke USB (di 0.8 dan 0.9 aplikasinya tertutup sendiri) dan penghapusan desktop tambahan. Tes otomatis baru: backup ke USB, titik pulih di disk terenkripsi dan dari menu Recovery, hapus desktop | terbit |
 | Alpha 0.10 | NEX Assistant baru (jawaban langsung tampil, PDF dan dokumen office, riwayat, penjelasan error), salin teks dari layar, riwayat clipboard, cahaya malam, alat berkas di klik kanan | terbit |
 | Alpha 0.11 | NEX Search (`Super+S`), timer fokus, perekam layar. Putaran fitur terakhir sebelum Beta | dibuat |
-| NEX Studio | Aplikasi rekam layar dan live streaming, lihat [Rencana NEX Studio](#rencana-nex-studio) | rencana |
+| 0.12 | NEX Studio tahap 1: susun beberapa sumber, pratinjau, rekam. Lihat [Rencana NEX Studio](#rencana-nex-studio) | rencana |
 | 1.0 Beta | Hanya perbaikan bug, dan syarat Beta di bawah terpenuhi | belum |
 | RC | Tanpa fitur baru | belum |
 | Stable | Dukungan mengikuti Debian 13 | belum |
@@ -37,7 +37,7 @@ NEX OS baru disebut Beta kalau semua ini terpenuhi:
 
 ## Rencana NEX Studio
 
-Rekam layar dan live streaming dengan tampilan NEX OS sendiri. Ini rencana, belum dikerjakan.
+Rekam layar dan live streaming dengan tampilan NEX OS sendiri. Tahap 1 dibuat untuk 0.12; tahap lainnya masih rencana. Webcam dan mikrofon asli belum diuji, karena mesin virtual tidak punya.
 
 **Mesin:** `libobs` dari Debian (30.2.3, lisensi GPL-2+). Kodenya terbuka, jadi tidak perlu reverse engineering. NEX Studio hanya membuat tampilannya sendiri di atas mesin itu, kode sumbernya terbuka dengan lisensi yang cocok dengan GPL, dan OBS Project disebut di halaman Tentang. Nama dan logo OBS tidak dipakai untuk aplikasi ini. Unduhan `obs-studio` dan pustakanya sekitar 8,5 MB di atas sistem NEX OS.
 

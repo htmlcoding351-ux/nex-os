@@ -14,9 +14,9 @@
 ## 1. Periksa ISO dan buat USB
 
 ```bash
-sha256sum -c nex-os-0.11.0-alpha-xfce-amd64.iso.sha256
+sha256sum -c nex-os-0.12.0-alpha-xfce-amd64.iso.sha256
 lsblk                       # cari nama USB Anda, misalnya /dev/sdX
-sudo dd if=nex-os-0.11.0-alpha-xfce-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=nex-os-0.12.0-alpha-xfce-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 `dd` menghapus seluruh isi USB. Pastikan nama perangkatnya benar. Di Windows, gunakan Rufus dalam mode *DD Image* atau balenaEtcher.

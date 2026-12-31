@@ -2,7 +2,7 @@
 
 **OS untuk semua.** NEX OS adalah sistem operasi berbasis Debian stable (13 "trixie") untuk sehari-hari, sekolah, kantor, dan coding: ringan, aman secara default, dengan tampilan cyber gelap yang konsisten dari layar boot sampai desktop.
 
-> **Status: 0.11 Alpha.** Untuk diuji di mesin virtual atau USB live. Belum untuk komputer utama.
+> **Status: 0.12 Alpha.** Untuk diuji di mesin virtual atau USB live. Belum untuk komputer utama.
 
 ![Desktop NEX OS dalam mode live](docs/images/desktop.png)
 
@@ -21,6 +21,7 @@
 - **Utilitas:** `nex fetch`, `nex doctor`, `nex update`, `nex backup`, `nex settings` (Rust) dan `nex-hwinfo` (C).
 - **NEX Assistant:** antarmuka chat dan `nex agent` untuk [Hermes Agent](docs/hermes-agent.md). Hermes sudah ada di ISO; Anda tinggal memilih model AI. Bisa membaca PDF, Word, dan Excel yang Anda lampirkan.
 - **Alat harian:** cari aplikasi, berkas, pengaturan, dan hitung dari satu kotak (`Super+S`), rekam layar (`Super+Shift+R`), timer fokus, salin teks dari layar (`Super+Shift+T`), riwayat clipboard (`Super+V`), cahaya malam, dan klik kanan untuk membuat, menggabung, atau mengecilkan berkas. Semuanya bekerja tanpa internet.
+- **NEX Studio:** susun layar, jendela, webcam, gambar, dan teks jadi satu video, lalu rekam ke MP4 atau MKV. Mesinnya libobs dari [OBS Project](https://obsproject.com); NEX Studio bukan buatan OBS Project.
 - **Coding:** Git, GCC, CMake, Python, OpenSSH client, rustup.
 - **Keamanan:** firewall aktif, tanpa server SSH, tanpa telemetry, root terkunci, pembaruan keamanan otomatis.
 

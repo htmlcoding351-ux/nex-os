@@ -35,7 +35,7 @@ lb config noauto \
   --debian-installer none --memtest none --win32-loader false \
   --binary-images iso-hybrid --bootloaders "grub-pc,grub-efi" --uefi-secure-boot enable \
   --chroot-squashfs-compression-type "$compression" \
-  --iso-application "NEX OS" --iso-publisher "NEX OS Project" --iso-volume "NEX_OS_0_11" \
+  --iso-application "NEX OS" --iso-publisher "NEX OS Project" --iso-volume "NEX_OS_0_12" \
   --image-name nex-os --initramfs live-boot --system live \
   --bootappend-live "boot=live components username=nex user-fullname=NEX hostname=nex-live quiet splash" \
   --bootappend-live-failsafe "boot=live components username=nex hostname=nex-live nomodeset noapic nosplash" > "$log" 2>&1 || { tail -20 "$log"; die "lb config failed"; }

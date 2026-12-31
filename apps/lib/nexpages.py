@@ -34,6 +34,7 @@ PAGES = {
         (N_("Bring back lost files"), N_("From a backup made earlier"), "restore kembalikan pulihkan hilang", ["deja-dup", "--restore"], False),
         (N_("Copy text from the screen"), N_("Draw a rectangle around a picture or a video. Super+Shift+T"), "ocr teks gambar scan salin", ["nex-copytext"], False),
         (N_("Record the screen"), N_("A video of the screen, with sound if you want. Super+Shift+R"), "rekam layar video record perekam tutorial", ["nex-record"], False),
+        (N_("NEX Studio: screen, webcam, pictures and text in one video"), N_("Arrange several sources, then record them"), "studio obs webcam rekam video streaming", ["nex-studio"], False),
         (N_("Move from Windows"), N_("Copy documents, pictures and bookmarks"), "pindah windows migrasi salin bookmark", ["nex-move"], False),
     ]),
     "update": ("nex-update", N_("Updates and restore"), [

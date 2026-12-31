@@ -22,6 +22,8 @@ say "Rust tools"
 (cd packages/rust && RUSTFLAGS="--remap-path-prefix=$NEX_ROOT=/nex --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo" cargo build --release --locked)
 say "C tools"
 make -s -C packages/c/nex-hwinfo clean nex-hwinfo VERSION="$NEX_VERSION"
+[[ -e $NEX_CHROOT/usr/include/obs/obs.h ]] || die "libobs is missing in the build chroot; run sudo scripts/setup-build-env.sh"
+make -s -C packages/c/nex-studio-engine clean nex-studio-engine SYSROOT="$NEX_CHROOT"
 
 mkdir -p "$NEX_DEBS"
 find "$NEX_DEBS" -maxdepth 1 -name 'nex-*.deb' -delete

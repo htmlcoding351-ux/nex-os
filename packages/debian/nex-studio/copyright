@@ -1,0 +1,11 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: NEX OS
+
+Files: *
+Copyright: 2026 NEX OS Project
+License: GPL-3.0-or-later
+ On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
+Comment:
+ /usr/lib/nex/studio-engine uses libobs, Copyright the OBS Project contributors,
+ GPL-2.0-or-later, https://obsproject.com. libobs is not part of this package; it comes
+ from Debian's libobs0t64. NEX Studio is not made or endorsed by the OBS Project.

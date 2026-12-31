@@ -7,3 +7,4 @@ target/
 __pycache__/
 packages/c/nex-hwinfo/nex-hwinfo
 packages/c/nex-hwinfo/nex-hwinfo-asan
+packages/c/nex-studio-engine/nex-studio-engine

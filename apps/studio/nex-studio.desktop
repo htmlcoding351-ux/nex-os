@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NEX Studio
+Comment=Record your screen, webcam, pictures and text as one video
+Comment[id]=Rekam layar, webcam, gambar, dan teks jadi satu video
+Exec=nex-studio
+Icon=nex-studio
+Categories=AudioVideo;Recorder;
+Keywords=record;screen;webcam;video;rekam;layar;perekam;studio;

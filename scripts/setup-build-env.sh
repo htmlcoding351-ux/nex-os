@@ -24,7 +24,15 @@ if ((${#missing[@]})); then
 fi
 command -v cargo >/dev/null || say "Rust is not installed. build-packages.sh needs it: https://rustup.rs"
 
+# Headers and libraries of Debian for the engine of NEX Studio; the compiler itself is the one of this computer.
+studio_libraries() {
+  [[ -e $NEX_CHROOT/usr/include/obs/obs.h && -e $NEX_CHROOT/usr/include/X11/Xlib.h ]] && return
+  chroot "$NEX_CHROOT" apt-get update -q
+  DEBIAN_FRONTEND=noninteractive chroot "$NEX_CHROOT" apt-get install -y -q --no-install-recommends gcc libc6-dev libobs-dev libx11-dev
+}
+
 if [[ -e $NEX_CHROOT/.nex-ready ]]; then
+  studio_libraries
   say "Build chroot is ready: $NEX_CHROOT"
   exit 0
 fi
@@ -39,5 +47,6 @@ cp /etc/resolv.conf /etc/hosts "$NEX_CHROOT/etc/"
 DEBIAN_FRONTEND=noninteractive chroot "$NEX_CHROOT" apt-get install -y -q --no-install-recommends \
   live-build debootstrap squashfs-tools xorriso mtools dosfstools cpio rsync file grub-common grub-pc-bin grub-efi-amd64-bin \
   apt-utils dpkg-dev isolinux syslinux-common librsvg2-bin
+studio_libraries
 touch "$NEX_CHROOT/.nex-ready"
 say "Done: live-build $(chroot "$NEX_CHROOT" dpkg-query -W -f '${Version}' live-build)"

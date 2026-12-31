@@ -1283,3 +1283,138 @@ msgstr "Perekaman gagal."
 
 msgid "The recording was stopped before it began."
 msgstr "Perekaman dihentikan sebelum sempat mulai."
+
+msgid "Window"
+msgstr "Jendela"
+
+msgid "Webcam"
+msgstr "Webcam"
+
+msgid "Text"
+msgstr "Teks"
+
+msgid "The picture could not be started. The graphics driver may be too old."
+msgstr "Gambarnya tidak bisa dimulai. Driver grafisnya mungkin terlalu lama."
+
+msgid "The preview could not be shown. Recording still works."
+msgstr "Pratinjau tidak bisa ditampilkan. Merekam tetap bisa."
+
+msgid "The sound could not be started."
+msgstr "Suaranya tidak bisa dimulai."
+
+msgid "A part of the engine is missing."
+msgstr "Ada bagian mesin yang tidak ada."
+
+msgid "This source could not be added."
+msgstr "Sumber ini tidak bisa ditambahkan."
+
+msgid "This is not possible during a recording."
+msgstr "Tidak bisa dilakukan saat merekam."
+
+msgid "The file could not be created."
+msgstr "Berkasnya tidak bisa dibuat."
+
+msgid "Preview"
+msgstr "Pratinjau"
+
+msgid "Start the engine again"
+msgstr "Nyalakan lagi mesinnya"
+
+msgid "Sources"
+msgstr "Sumber"
+
+msgid "Add"
+msgstr "Tambah"
+
+msgid "To the front"
+msgstr "Ke depan"
+
+msgid "To the back"
+msgstr "Ke belakang"
+
+msgid "Fill the picture"
+msgstr "Penuhi gambar"
+
+msgid "Computer"
+msgstr "Komputer"
+
+msgid "Standard microphone"
+msgstr "Mikrofon standar"
+
+msgid "Like the screen"
+msgstr "Sama dengan layar"
+
+msgid "Size"
+msgstr "Ukuran"
+
+msgid "Frames per second"
+msgstr "Frame per detik"
+
+msgid "High, large file"
+msgstr "Tinggi, berkas besar"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Small file"
+msgstr "Berkas kecil"
+
+msgid "Quality"
+msgstr "Kualitas"
+
+msgid "Format"
+msgstr "Format"
+
+msgid "Minimize this window while recording"
+msgstr "Kecilkan jendela ini saat merekam"
+
+msgid "Engine: libobs of the OBS Project"
+msgstr "Mesin: libobs dari OBS Project"
+
+msgid "Starting…"
+msgstr "Memulai…"
+
+msgid "The engine stopped."
+msgstr "Mesinnya berhenti."
+
+msgid "Drag a source to move it, or its lower right corner to change its size."
+msgstr "Geser sumber untuk memindahkannya, atau tarik sudut kanan bawahnya untuk mengubah ukuran."
+
+msgid "The engine reported a problem."
+msgstr "Mesinnya melaporkan masalah."
+
+msgid "Show"
+msgstr "Tampilkan"
+
+msgid "Choose a picture"
+msgstr "Pilih gambar"
+
+msgid "No webcam was found."
+msgstr "Webcam tidak ditemukan."
+
+msgid "No window was found."
+msgstr "Jendela tidak ditemukan."
+
+msgid "For example your name"
+msgstr "Misalnya namamu"
+
+msgid "Recording without sound."
+msgstr "Merekam tanpa suara."
+
+msgid "Recording."
+msgstr "Sedang merekam."
+
+msgid "This computer is too slow for these settings. Choose 720p or 30 frames per second."
+msgstr "Komputer ini terlalu lambat untuk pengaturan ini. Pilih 720p atau 30 frame per detik."
+
+msgid "Saving the recording…"
+msgstr "Menyimpan rekaman…"
+
+msgid "Video"
+msgstr "Video"
+
+msgid "NEX Studio: screen, webcam, pictures and text in one video"
+msgstr "NEX Studio: layar, webcam, gambar, dan teks dalam satu video"
+
+msgid "Arrange several sources, then record them"
+msgstr "Susun beberapa sumber, lalu rekam"

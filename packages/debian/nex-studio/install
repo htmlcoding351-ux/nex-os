@@ -1,0 +1,4 @@
+packages/c/nex-studio-engine/nex-studio-engine /usr/lib/nex/studio-engine 755
+apps/studio/nex-studio /usr/bin/nex-studio 755
+apps/studio/nex-studio.desktop /usr/share/applications/nex-studio.desktop
+packages/debian/nex-studio/copyright /usr/share/doc/nex-studio/copyright

@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import assistant  # noqa: E402
 import filebackup  # noqa: E402
+import studio  # noqa: E402
 import tools  # noqa: E402
 from vm import VM  # noqa: E402
 
@@ -159,6 +160,7 @@ try:
         vm.sh("pkill -x nex-assistant; pkill -x xfce4-terminal")
         assistant.run(vm, check)
         tools.run(vm, check)
+        studio.run(vm, check)
         opens("welcome window opens", "nex-welcome", '"Welcome to NEX OS"', "welcome")
         vm.sh("pkill -x nex-welcome")
         env = "/proc/$(pgrep -u nex -x xfwm4 | head -1)/environ"

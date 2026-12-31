@@ -1,0 +1,725 @@
+#!/usr/bin/python3 -I
+"""NEX Studio: arrange the screen, windows, a webcam, pictures and text, and record them.
+
+The picture is made by nex-studio-engine, a process of its own that uses libobs of
+the OBS Project. This window sends it one JSON object per line. The microphone and the
+webcam stay off until the user switches them on, also when the arrangement is restored.
+"""
+import datetime
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+
+sys.path.insert(0, "/usr/lib/nex/python")
+import nexui  # noqa: E402
+from nexui import Gdk, GLib, Gtk, _, label, settings  # noqa: E402
+import gi  # noqa: E402
+gi.require_version("GdkX11", "3.0")
+from gi.repository import GdkX11, Gio, Pango  # noqa: E402,F401
+
+ENGINE = "/usr/lib/nex/studio-engine"
+SAVED = os.path.join(GLib.get_user_config_dir(), "nex", "studio.json")
+CSS = b"""
+.nex-studio .panel { padding: 12px; border: 1px solid alpha(currentColor, .16); border-radius: 12px; }
+.nex-title { font-weight: 700; }
+.nex-dim { opacity: .7; }
+.nex-bad { color: #FF5C7A; }
+.nex-clock { font-size: 180%; font-weight: 700; }
+.nex-studio levelbar trough, .nex-studio levelbar block { min-height: 5px; }
+.nex-studio button.recording { background: #C62848; color: #FFFFFF; }
+"""
+
+
+def kinds():
+    return {
+        "screen": ("video-display-symbolic", _("Screen")), "window": ("focus-windows-symbolic", _("Window")), "webcam": ("camera-web-symbolic", _("Webcam")),
+        "image": ("image-x-generic-symbolic", _("Picture")), "text": ("insert-text-symbolic", _("Text")),
+    }
+
+
+def problems():
+    return {
+        "video": _("The picture could not be started. The graphics driver may be too old."), "preview": _("The preview could not be shown. Recording still works."),
+        "audio": _("The sound could not be started."), "plugin": _("A part of the engine is missing."), "add": _("This source could not be added."),
+        "busy": _("This is not possible during a recording."), "file": _("The file could not be created."), "space": _("There is too little free space on the disk."),
+        "record": _("The recording did not work."),
+    }
+
+
+def abgr(rgba):
+    """libobs wants alpha, blue, green, red."""
+    r, g, b = (round(max(0, min(1, c)) * 255) for c in (rgba.red, rgba.green, rgba.blue))
+    return 0xFF000000 | b << 16 | g << 8 | r
+
+
+def fit(w, h, width, height):
+    """The largest box of the shape w:h inside width x height."""
+    k = min(width / max(1, w), height / max(1, h))
+    return round(w * k), round(h * k)
+
+
+def load():
+    try:
+        with open(SAVED, encoding="utf-8") as f:
+            d = json.load(f)
+        good = []
+        for i in d["sources"][:24]:
+            if i["kind"] in ("screen", "window", "webcam", "image", "text") and isinstance(i["settings"], dict):
+                good.append({"kind": i["kind"], "name": str(i["name"])[:80], "settings": i["settings"], "on": bool(i["on"]), "new": False,
+                             **{k: float(i[k]) for k in ("x", "y", "w", "h")}})
+        return good, d.get("choices", {}) if isinstance(d.get("choices"), dict) else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, {}
+
+
+class Engine:
+    """The process, and a thread that brings its events to the window."""
+
+    def __init__(self, on_event, on_end):
+        # Its messages can hold window titles, so they stay in the memory of this program.
+        self.errors = []
+        self.p = subprocess.Popen([ENGINE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
+        threading.Thread(target=self.read, args=(on_event, on_end), daemon=True).start()
+        threading.Thread(target=self.read_errors, daemon=True).start()
+
+    def read(self, on_event, on_end):
+        for line in self.p.stdout:
+            try:
+                GLib.idle_add(on_event, json.loads(line))
+            except ValueError:
+                continue
+        self.p.wait()
+        GLib.idle_add(on_end)
+
+    def read_errors(self):
+        for line in self.p.stderr:
+            self.errors = [*self.errors[-20:], line.rstrip()]
+
+    def do(self, command, **more):
+        try:
+            self.p.stdin.write(json.dumps({"do": command, **more}) + "\n")
+            self.p.stdin.flush()
+        except (OSError, ValueError):
+            pass  # on_end tells the user
+
+    def end(self):
+        try:
+            self.p.stdin.close()  # it finishes a running recording, then leaves
+        except OSError:
+            pass
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="NEX Studio", icon_name="nex-studio", window_position=Gtk.WindowPosition.CENTER)
+        self.get_style_context().add_class("nex-studio")
+        self.set_default_size(1040, min(680, nexui.free_height(self)))
+        monitor = self.get_display().get_primary_monitor() or self.get_display().get_monitor(0)
+        g, k = monitor.get_geometry(), monitor.get_scale_factor()
+        self.canvas = (g.width * k & ~1, g.height * k & ~1)
+        self.items, self.count, self.selected, self.drag = [], 0, None, None  # items: the topmost one comes first
+        self.engine, self.ready, self.recording, self.closing, self.path, self.loading = None, False, False, False, None, False
+        self.waiting = {}  # kind of list -> what to do with it
+        found, self.choices = load()
+        self.restore = found
+        whole = Gtk.Box(spacing=12, margin=12)
+        self.add(whole)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        whole.pack_start(left, True, True, 0)
+        # libobs draws in this window of X11 itself, so GTK must not paint over it.
+        self.view = Gtk.DrawingArea(width_request=420, height_request=236)
+        self.view.set_has_window(True)
+        self.view.set_app_paintable(True)
+        self.view.set_double_buffered(False)
+        self.view.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.view.connect("size-allocate", lambda *_a: self.show_preview())
+        self.view.connect("button-press-event", self.on_press)
+        self.view.connect("motion-notify-event", self.on_move)
+        self.view.connect("button-release-event", self.on_release)
+        self.view.get_accessible().set_name(_("Preview"))
+        left.pack_start(self.view, True, True, 0)
+        left.add(self.record_row())
+        self.note = label("", "nex-dim")
+        self.note.set_max_width_chars(60)
+        left.add(self.note)
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, width_request=300)
+        side.pack_start(self.source_panel(), True, True, 0)
+        side.add(self.sound_panel())
+        side.add(self.choice_panel())
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_width=True, hexpand=False)
+        scroll.set_hexpand(False)
+        scroll.add(side)
+        whole.add(scroll)
+        self.connect("delete-event", self.on_close)
+        self.connect("destroy", lambda *_a: self.engine and self.engine.end())
+        self.connect("key-press-event", self.on_key)
+        whole.show_all()
+        self.result.hide()
+        self.again.hide()
+        self.launch()
+
+    # ---- Widgets
+    def panel(self, title):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.get_style_context().add_class("panel")
+        box.add(label(title, "nex-title"))
+        return box
+
+    def record_row(self):
+        row = Gtk.Box(spacing=10)
+        self.button = Gtk.Button(label=_("Start recording"), sensitive=False)
+        self.button.get_style_context().add_class("suggested-action")
+        self.button.connect("clicked", lambda *_a: self.toggle())
+        self.button.set_tooltip_text("Ctrl+R")
+        self.clock = label("00:00", "nex-clock")
+        self.result = Gtk.Box(spacing=6)
+        for name, what in ((_("Play"), lambda: self.path), (_("Open the folder"), lambda: os.path.dirname(self.path))):
+            b = Gtk.Button(label=name, valign=Gtk.Align.CENTER)
+            b.connect("clicked", lambda _w, w=what: subprocess.Popen(["xdg-open", w()], start_new_session=True))
+            self.result.add(b)
+        self.again = Gtk.Button(label=_("Start the engine again"), valign=Gtk.Align.CENTER)
+        self.again.connect("clicked", lambda *_a: self.launch())
+        for w in (self.button, self.clock, self.result, self.again):
+            row.add(w)
+        return row
+
+    def source_panel(self):
+        box = self.panel(_("Sources"))
+        self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.list.connect("row-selected", self.on_row)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True, min_content_height=130)
+        scroll.add(self.list)
+        box.add(scroll)
+        row = Gtk.Box(spacing=6)
+        menu = Gtk.Menu()
+        for kind, (_icon, name) in kinds().items():
+            m = Gtk.MenuItem(label=name)
+            m.connect("activate", lambda _w, k=kind: self.ask(k))
+            menu.append(m)
+        menu.show_all()
+        self.adder = Gtk.MenuButton(popup=menu, label=_("Add"), sensitive=False)
+        row.add(self.adder)
+        self.tools = []
+        for icon, name, action in (("go-up-symbolic", _("To the front"), lambda: self.order(True)), ("go-down-symbolic", _("To the back"), lambda: self.order(False)),
+                                   ("view-fullscreen-symbolic", _("Fill the picture"), self.fill), ("user-trash-symbolic", _("Remove"), self.remove)):
+            b = Gtk.Button.new_from_icon_name(icon, Gtk.IconSize.MENU)
+            b.set_tooltip_text(name)
+            b.get_accessible().set_name(name)
+            b.connect("clicked", lambda _w, a=action: a())
+            row.add(b)
+            self.tools.append(b)
+        box.add(row)
+        return box
+
+    def sound_panel(self):
+        box = self.panel(_("Sound"))
+        self.sounds = {}
+        for what, name in (("computer", _("Computer")), ("microphone", _("Microphone"))):
+            row = Gtk.Box(spacing=8)
+            switch = Gtk.Switch(valign=Gtk.Align.CENTER, sensitive=False)
+            switch.get_accessible().set_name(name)
+            level = Gtk.LevelBar(min_value=0, max_value=1, valign=Gtk.Align.CENTER, hexpand=True)
+            level.add_offset_value("high", .85)
+            volume = Gtk.VolumeButton(value=self.number(f"volume-{what}", 1, 0, 1))
+            text = label(name)
+            text.set_width_chars(10)
+            row.add(text)
+            row.pack_start(level, True, True, 0)
+            row.add(volume)
+            row.add(switch)
+            box.add(row)
+            self.sounds[what] = (switch, level, volume)
+            switch.connect("notify::active", lambda _w, _p, w=what: self.set_sound(w))
+            volume.connect("value-changed", lambda _w, _v, w=what: self.set_sound(w))
+        self.device = Gtk.ComboBoxText(no_show_all=True)
+        self.device.append("default", _("Standard microphone"))
+        self.device.set_active_id("default")
+        for cell in self.device.get_cells():
+            cell.set_properties(ellipsize=Pango.EllipsizeMode.END, max_width_chars=24)
+        self.device.connect("changed", lambda *_a: self.set_sound("microphone"))
+        box.add(self.device)
+        return box
+
+    def choice_panel(self):
+        box, grid = self.panel(_("Video")), Gtk.Grid(column_spacing=10, row_spacing=6)
+        sizes = [("same", _("Like the screen"))] + [(str(h), f"{h}p") for h in (1080, 720) if h < self.canvas[1]]
+        self.combos = {}
+        for i, (key, name, values, standard) in enumerate((
+                ("size", _("Size"), sizes, "same"), ("fps", _("Frames per second"), [("30", "30"), ("60", "60")], "30"),
+                ("quality", _("Quality"), [("18", _("High, large file")), ("23", _("Normal")), ("28", _("Small file"))], "23"),
+                ("format", _("Format"), [("mp4", "MP4"), ("mkv", "MKV")], "mp4"))):
+            c = Gtk.ComboBoxText(hexpand=True)
+            for value, text in values:
+                c.append(value, text)
+            if not c.set_active_id(str(self.choices.get(key, standard))):
+                c.set_active_id(standard)
+            c.connect("changed", lambda *_a, k=key: self.on_choice(k))
+            grid.attach(label(name), 0, i, 1, 1)
+            grid.attach(c, 1, i, 1, 1)
+            self.combos[key] = c
+        box.add(grid)
+        self.small = Gtk.CheckButton(label=_("Minimize this window while recording"), active=self.choices.get("minimize", True) is True)
+        box.add(self.small)
+        about = Gtk.LinkButton(uri="https://obsproject.com", label=_("Engine: libobs of the OBS Project"), halign=Gtk.Align.START)
+        box.add(about)
+        return box
+
+    def number(self, key, standard, low, high):
+        v = self.choices.get(key, standard)
+        return min(high, max(low, v)) if isinstance(v, (int, float)) else standard
+
+    def say(self, text, bad=False):
+        self.note.set_text(text)
+        c = self.note.get_style_context()
+        (c.add_class if bad else c.remove_class)("nex-bad")
+
+    # ---- Engine
+    def launch(self):
+        self.again.hide()
+        self.say(_("Starting…"))
+        self.shown = False
+        try:
+            self.engine = Engine(self.on_event, self.on_end)
+        except OSError as e:
+            self.engine = None
+            self.say(str(e), True)
+            return
+        self.send_video()
+
+    def send_video(self):
+        w, h = self.canvas
+        size = self.combos["size"].get_active_id()
+        ow, oh = (w, h) if size == "same" else (round(w * int(size) / h) & ~1, int(size))
+        self.engine.do("start", width=w, height=h, out_width=ow, out_height=oh, fps=int(self.combos["fps"].get_active_id()))
+
+    def on_end(self):
+        """The engine left. It should do that only after the window closed."""
+        if not self.get_realized() or self.closing:
+            self.destroy()
+            return
+        self.ready = False
+        self.set_recording(False)
+        self.show_state()
+        detail = self.engine.errors[-1][:160] if self.engine.errors else ""
+        self.say(_("The engine stopped.") + (" " + detail if detail else ""), True)
+        self.again.show()
+
+    def on_event(self, e):
+        if self.get_realized() or e.get("event") == "saved":
+            getattr(self, "got_" + str(e.get("event")), lambda _e: None)(e)
+        return False
+
+    def got_ready(self, _e):
+        if self.ready:
+            return
+        self.ready = True
+        self.say(_("Drag a source to move it, or its lower right corner to change its size."))
+        self.show_preview()
+        again, self.items = self.items, []
+        if again:  # after a crash of the engine
+            self.restore = again[::-1]
+        if self.restore is None:  # the first time
+            self.add_source("screen", _("Screen"), {"screen": 0, "show_cursor": True})
+        for i in self.restore or []:
+            i["on"] = i["on"] and i["kind"] != "webcam"
+            self.insert(i)
+        self.restore = []
+        for what in self.sounds:
+            self.sounds[what][0].set_sensitive(True)
+            self.set_sound(what)
+        self.show_state()
+
+    def got_error(self, e):
+        if e.get("what") == "command":
+            return
+        self.say(problems().get(e.get("what"), _("The engine reported a problem.")) + (f" ({e['detail']})" if e.get("detail") and e.get("what") in ("plugin", "record", "video") else ""), True)
+        if e.get("what") == "add":
+            for i in [i for i in self.items if i["id"] == e.get("detail")]:
+                self.items.remove(i)
+                self.show_list()
+        if e.get("what") in ("record", "file", "space") and self.recording == "starting":
+            self.set_recording(False)
+
+    def got_size(self, e):
+        item = next((i for i in self.items if i["id"] == e["id"]), None)
+        if not item or min(e["w"], e["h"]) < 8 or not item["new"]:  # text begins with only its outline
+            return
+        item["new"] = False
+        width, height = self.canvas
+        w, h = e["w"], e["h"]
+        if item["kind"] == "webcam":  # a corner is what most people want
+            w, h = fit(w, h, width / 4, height / 3)
+            x, y = width - w - width // 50, height - h - width // 50
+        elif item["kind"] == "text":
+            w, h = fit(w, h, min(w, width * .8), min(h, height * .5))
+            x, y = (width - w) // 2, height - h - height // 12
+        else:
+            w, h = fit(w, h, width, height) if item["kind"] == "screen" or w > width or h > height else (w, h)
+            x, y = (width - w) // 2, (height - h) // 2
+        item.update(x=x, y=y, w=w, h=h)
+        self.place(item)
+
+    def got_levels(self, e):
+        for what, (_switch, level, _volume) in self.sounds.items():
+            level.set_value(max(0, min(1, (e.get(what, -60) + 60) / 60)))
+
+    def got_list(self, e):
+        action = self.waiting.pop(e.get("kind"), None)
+        if action:
+            action([(i["name"], i["value"]) for i in e.get("items", []) if i.get("name")])
+
+    # ---- Preview
+    def show_preview(self):
+        if not self.ready or not self.view.get_window():
+            return
+        a, k = self.view.get_allocation(), self.view.get_scale_factor()
+        self.engine.do("preview", window=self.view.get_window().get_xid(), width=a.width * k, height=a.height * k)
+
+    def spot(self, event):
+        """Position of the pointer on the canvas, and how many canvas pixels one screen pixel is."""
+        a = self.view.get_allocation()
+        k = min(a.width / self.canvas[0], a.height / self.canvas[1])
+        return (event.x - (a.width - self.canvas[0] * k) / 2) / k, (event.y - (a.height - self.canvas[1] * k) / 2) / k, 1 / k
+
+    @staticmethod
+    def at_corner(item, x, y, unit):
+        return item["on"] and abs(item["x"] + item["w"] - x) < 14 * unit and abs(item["y"] + item["h"] - y) < 14 * unit
+
+    def on_press(self, _w, event):
+        if event.button != 1 or event.type != Gdk.EventType.BUTTON_PRESS:
+            return False
+        x, y, unit = self.spot(event)
+        now = self.selected
+        if now and self.at_corner(now, x, y, unit):
+            self.drag = ("size", now, x, y, dict(now))
+            return True
+        hit = next((i for i in self.items if i["on"] and i["x"] <= x <= i["x"] + i["w"] and i["y"] <= y <= i["y"] + i["h"]), None)
+        self.list.select_row(hit["row"] if hit else None)
+        self.drag = ("move", hit, x, y, dict(hit)) if hit else None
+        return True
+
+    def on_move(self, _w, event):
+        x, y, unit = self.spot(event)
+        if not self.drag:
+            name = "se-resize" if self.selected and self.at_corner(self.selected, x, y, unit) else "default"
+            self.view.get_window().set_cursor(Gdk.Cursor.new_from_name(self.get_display(), name))
+            return False
+        what, item, x0, y0, old = self.drag
+        if what == "size":
+            k = max(24 / min(old["w"], old["h"]), (old["w"] + x - x0) / old["w"], (old["h"] + y - y0) / old["h"])
+            item["w"], item["h"] = round(old["w"] * k), round(old["h"] * k)
+        else:
+            for axis, side, end, delta in (("x", "w", self.canvas[0], x - x0), ("y", "h", self.canvas[1], y - y0)):
+                to = old[axis] + delta
+                for edge in (0, end - item[side], (end - item[side]) / 2):  # the edges and the middle attract
+                    if abs(to - edge) < 8 * unit:
+                        to = edge
+                item[axis] = round(max(24 - item[side], min(end - 24, to)))
+        self.place(item)
+        return True
+
+    def on_release(self, *_a):
+        self.drag = None
+        return False
+
+    def on_key(self, _w, event):
+        focus = self.get_focus()
+        if event.state & Gdk.ModifierType.CONTROL_MASK and event.keyval in (Gdk.KEY_r, Gdk.KEY_R):
+            if self.button.get_sensitive():
+                self.toggle()
+            return True
+        if event.keyval == Gdk.KEY_Delete and self.selected and isinstance(focus, (Gtk.ListBoxRow, Gtk.DrawingArea, type(None))):
+            self.remove()
+            return True
+        return False
+
+    def place(self, item):
+        self.engine.do("place", id=item["id"], **{k: item[k] for k in ("x", "y", "w", "h")})
+
+    # ---- Sources
+    def add_source(self, kind, name, options):
+        w, h = self.canvas
+        self.insert({"kind": kind, "name": name, "settings": options, "on": True, "new": True, "x": 0, "y": 0, "w": w, "h": h})
+        self.list.select_row(self.items[0]["row"])
+
+    def insert(self, item):
+        self.count += 1
+        item["id"] = f"{item['kind']}-{self.count}"
+        self.items.insert(0, item)
+        if item["on"]:
+            self.show_in_engine(item)
+        self.show_list()
+
+    def show_in_engine(self, item):
+        self.engine.do("add", id=item["id"], kind=item["kind"], settings=item["settings"], **{k: item[k] for k in ("x", "y", "w", "h")})
+
+    def switch(self, item, on):
+        """A hidden source leaves the engine: a hidden webcam must be off, not only out of sight."""
+        if on == item["on"]:
+            return
+        item["on"] = on
+        if on:
+            self.show_in_engine(item)
+            for above in self.items[:self.items.index(item)]:
+                if above["on"]:
+                    self.engine.do("order", id=item["id"], up=False)
+            if item is self.selected:
+                self.engine.do("select", id=item["id"])
+        else:
+            self.engine.do("remove", id=item["id"])
+        self.show_state()
+
+    def show_list(self):
+        self.loading = True
+        for w in self.list.get_children():
+            w.destroy()
+        for item in self.items:
+            row, line = Gtk.ListBoxRow(), Gtk.Box(spacing=8, margin=6)
+            line.add(Gtk.Image.new_from_icon_name(kinds()[item["kind"]][0], Gtk.IconSize.MENU))
+            text = Gtk.Label(label=item["name"], xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=22)
+            line.pack_start(text, True, True, 0)
+            switch = Gtk.Switch(active=item["on"], valign=Gtk.Align.CENTER)
+            switch.get_accessible().set_name(f"{_('Show')}: {item['name']}")
+            switch.connect("notify::active", lambda w, _p, i=item: self.switch(i, w.get_active()))
+            line.add(switch)
+            row.add(line)
+            row.item, item["row"] = item, row
+            self.list.add(row)
+        self.list.show_all()
+        self.loading = False
+        if self.selected in self.items:
+            self.list.select_row(self.selected["row"])
+        else:
+            self.on_row(None, None)
+
+    def on_row(self, _list, row):
+        if self.loading:
+            return
+        self.selected = row.item if row else None
+        if self.engine:
+            self.engine.do("select", id=self.selected["id"] if self.selected else "")
+        self.show_state()
+
+    def order(self, up):
+        i = self.items.index(self.selected)
+        j = i - 1 if up else i + 1
+        if not 0 <= j < len(self.items):
+            return
+        if self.items[i]["on"] and self.items[j]["on"]:
+            self.engine.do("order", id=self.selected["id"], up=up)
+        self.items[i], self.items[j] = self.items[j], self.items[i]
+        self.show_list()
+
+    def fill(self):
+        w, h = fit(self.selected["w"], self.selected["h"], *self.canvas)
+        self.selected.update(x=(self.canvas[0] - w) // 2, y=(self.canvas[1] - h) // 2, w=w, h=h, new=False)
+        self.place(self.selected)
+
+    def remove(self):
+        item = self.selected
+        if item["on"]:
+            self.engine.do("remove", id=item["id"])
+        self.items.remove(item)
+        self.show_list()
+
+    def ask(self, kind):
+        name = kinds()[kind][1]
+        if kind == "image":
+            d = Gtk.FileChooserNative.new(_("Choose a picture"), self, Gtk.FileChooserAction.OPEN, None, None)
+            f = Gtk.FileFilter()
+            f.add_pixbuf_formats()
+            d.set_filter(f)
+            if d.run() == Gtk.ResponseType.ACCEPT:
+                self.add_source(kind, os.path.basename(d.get_filename()), {"file": d.get_filename()})
+            d.destroy()
+        elif kind == "text":
+            self.ask_text()
+        else:
+            self.waiting[kind] = lambda found: self.choose(kind, name, found)
+            self.engine.do("list", kind=kind)
+
+    def choose(self, kind, name, found):
+        own = {"screen": "screen", "window": "capture_window", "webcam": "device_id"}[kind]
+        more = {} if kind == "webcam" else {"show_cursor": True}
+        if not found:
+            self.say(_("No webcam was found.") if kind == "webcam" else _("No window was found."), True)
+            return
+        if len(found) == 1 and kind != "window":
+            self.add_source(kind, name, {own: found[0][1], **more})
+            return
+        d = Gtk.Dialog(title=name, transient_for=self, modal=True, use_header_bar=False)
+        d.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Add"), Gtk.ResponseType.OK)
+        d.set_default_response(Gtk.ResponseType.OK)
+        rows = Gtk.ListBox()
+        for text, _value in found:
+            w = Gtk.Label(label=text, xalign=0, margin=8, ellipsize=Pango.EllipsizeMode.END)
+            rows.add(w)
+        rows.select_row(rows.get_row_at_index(0))
+        rows.set_activate_on_single_click(False)
+        rows.connect("row-activated", lambda *_a: d.response(Gtk.ResponseType.OK))
+        scroll = Gtk.ScrolledWindow(min_content_height=260, min_content_width=420, vexpand=True, margin=10)
+        scroll.add(rows)
+        d.get_content_area().add(scroll)
+        d.show_all()
+        if d.run() == Gtk.ResponseType.OK and rows.get_selected_row():
+            text, value = found[rows.get_selected_row().get_index()]
+            self.add_source(kind, text, {own: value, **more})
+        d.destroy()
+
+    def ask_text(self):
+        d = Gtk.Dialog(title=_("Text"), transient_for=self, modal=True, use_header_bar=False)
+        d.add_buttons(_("Cancel"), Gtk.ResponseType.CANCEL, _("Add"), Gtk.ResponseType.OK)
+        d.set_default_response(Gtk.ResponseType.OK)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=14)
+        entry = Gtk.Entry(activates_default=True, width_chars=36, placeholder_text=_("For example your name"))
+        color = Gtk.ColorButton(rgba=Gdk.RGBA(1, 1, 1, 1), halign=Gtk.Align.START)
+        for w in (entry, color):
+            box.add(w)
+        d.get_content_area().add(box)
+        d.show_all()
+        if d.run() == Gtk.ResponseType.OK and entry.get_text().strip():
+            text, c = entry.get_text().strip(), abgr(color.get_rgba())
+            self.add_source("text", text, {"text": text, "color1": c, "color2": c, "outline": True, "font": {"face": "Inter", "style": "Bold", "size": max(24, self.canvas[1] // 14), "flags": 1}})
+        d.destroy()
+
+    # ---- Sound
+    def set_sound(self, what):
+        if not self.ready:
+            return
+        switch, level, volume = self.sounds[what]
+        on = switch.get_active()
+        if what == "microphone":
+            self.device.set_visible(on)
+            if on and "microphone" not in self.waiting and self.device.get_model().iter_n_children(None) == 1:
+                self.waiting["microphone"] = self.show_microphones
+                self.engine.do("list", kind="microphone")
+        # People hear loudness as a curve; the cube comes close to it.
+        self.engine.do("audio", what=what, on=on, volume=volume.get_value() ** 3, device=self.device.get_active_id() or "default" if what == "microphone" else "default")
+        if not on:
+            level.set_value(0)
+
+    def show_microphones(self, found):
+        for name, value in found:
+            if value != "default":
+                self.device.append(value, name)
+
+    # ---- Recording
+    def on_choice(self, key):
+        if self.ready and key in ("size", "fps") and not self.recording:
+            self.send_video()
+
+    def show_state(self):
+        self.button.set_sensitive(self.ready and self.recording in (False, True) and (self.recording or any(i["on"] for i in self.items)))
+        self.adder.set_sensitive(self.ready)
+        for b in self.tools:
+            b.set_sensitive(self.ready and self.selected is not None)
+        for c in self.combos.values():
+            c.set_sensitive(not self.recording)
+
+    def set_recording(self, state):
+        """False, "starting", True or "stopping"."""
+        self.recording = state
+        self.button.set_label(_("Stop recording") if state in (True, "stopping") else _("Start recording"))
+        c = self.button.get_style_context()
+        (c.add_class if state is True else c.remove_class)("recording")
+        if state is False:
+            self.set_title("NEX Studio")
+        self.show_state()
+
+    def toggle(self):
+        if self.recording is True:
+            self.set_recording("stopping")
+            self.engine.do("stop")
+        elif not self.recording:
+            self.record()
+
+    def record(self):
+        folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_VIDEOS) or GLib.get_home_dir()
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError as e:
+            self.say(str(e), True)
+            return
+        stem = os.path.join(folder, "NEX Studio " + datetime.datetime.now().strftime("%Y-%m-%d %H.%M.%S"))
+        self.result.hide()
+        self.clock.set_text("00:00")
+        self.set_recording("starting")
+        self.engine.do("record", path=stem + ".mkv", mp4=stem + ".mp4" if self.combos["format"].get_active_id() == "mp4" else "", crf=int(self.combos["quality"].get_active_id()))
+
+    def got_recording(self, _e):
+        self.set_recording(True)
+        silent = not any(s[0].get_active() for s in self.sounds.values())
+        self.say(_("Recording without sound.") if silent else _("Recording."))
+        if self.small.get_active():
+            self.iconify()
+
+    def got_status(self, e):
+        s = int(e["seconds"])
+        self.clock.set_text((f"{s // 3600}:" if s >= 3600 else "") + f"{s // 60 % 60:02}:{s % 60:02}")
+        self.set_title(f"● {self.clock.get_text()} NEX Studio")
+        if e["skipped"] > 30 and self.recording is True:
+            self.say(_("This computer is too slow for these settings. Choose 720p or 30 frames per second."), True)
+
+    def got_saved(self, e):
+        self.path = e["path"]
+        self.set_recording(False)
+        if e["good"]:
+            self.say(_("Saved: {}").format(self.path.replace(GLib.get_home_dir(), "~", 1)))
+            self.result.show()
+        else:
+            self.say(_("The recording did not work.") + " " + e.get("detail", "")[:200], True)
+        try:
+            subprocess.Popen(["notify-send", "-i", "nex-studio", _("The recording is saved") if e["good"] else _("The recording did not work."), os.path.basename(self.path)], start_new_session=True)
+        except OSError:
+            pass
+        if not self.closing:
+            self.deiconify()
+
+    # ---- End
+    def save(self):
+        data = {"sources": [{k: i[k] for k in ("kind", "name", "settings", "on", "x", "y", "w", "h")} for i in reversed(self.items)],
+                "choices": {**{k: c.get_active_id() for k, c in self.combos.items()}, "minimize": self.small.get_active(),
+                            **{f"volume-{w}": s[2].get_value() for w, s in self.sounds.items()}}}
+        try:
+            os.makedirs(os.path.dirname(SAVED), exist_ok=True)
+            with open(SAVED + ".new", "w", encoding="utf-8", opener=lambda p, f: os.open(p, f, 0o600)) as f:
+                json.dump(data, f)
+            os.replace(SAVED + ".new", SAVED)
+        except OSError:
+            pass
+
+    def on_close(self, *_a):
+        """The engine finishes the video first; then the window goes."""
+        if self.ready:
+            self.save()
+        if self.ready and self.recording:
+            self.closing = True
+            self.say(_("Saving the recording…"))
+            self.button.set_sensitive(False)
+            self.engine.end()
+            return True
+        return False
+
+
+def main():
+    if os.geteuid() == 0:
+        sys.exit("NEX Studio must not run as root")
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    Gdk.set_allowed_backends("x11")
+    app = Gtk.Application(application_id="id.nexos.Studio")
+
+    def startup(_app):
+        nexui.style(CSS)
+        nexui.use_language(settings("get", "language")[1] or "system")
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: [w.close() for w in app.get_windows()] and False)
+
+    app.connect("startup", startup)
+    app.connect("activate", lambda a: (a.get_active_window() or Window(a)).present())
+    return app.run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
