@@ -74,7 +74,7 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
   <div>
     <h1>OS untuk semua.</h1>
     <p class="dim">Untuk sekolah, kerja, coding, dan sehari-hari. NEX OS dibangun dari Debian 13, dan bisa dicoba dari USB tanpa menghapus apa pun.</p>
-    <p><a class="btn" id="latest" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.12.0/nex-os-0.12.0-alpha-xfce-amd64.iso">Download versi 0.12.0</a></p>
+    <p><a class="btn" id="latest" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.13.0/nex-os-0.13.0-alpha-xfce-amd64.iso">Download versi 0.13.0</a></p>
     <p class="dim small" id="latest-info">File .iso, 1,88 GB, untuk laptop dan PC 64-bit (Intel atau AMD)</p>
   </div>
   <img class="shot" src="images/desktop.png" width="1280" height="720" alt="Desktop NEX OS 0.5 dengan taskbar melayang di bawah">
@@ -83,10 +83,16 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
 <section id="versi">
   <h2>Semua versi</h2>
   <p class="dim" id="status">Dari yang terbaru sampai rilis publik pertama.</p>
+  <p class="small"><strong>Untuk memasang ke disk, pakai 0.13 atau lebih baru.</strong> Di versi sebelumnya, pemasang kadang bisa berhenti sendiri saat menyalin file.</p>
   <ol class="list" id="list" reversed>
     <li class="rel">
-      <div><h3>NEX OS 0.12.0<span class="tag">Terbaru</span></h3><div class="dim small">31 Desember 2026, 1,88 GB</div></div>
-      <a class="btn" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.12.0/nex-os-0.12.0-alpha-xfce-amd64.iso">Download .iso</a>
+      <div><h3>NEX OS 0.13.0<span class="tag">Terbaru</span></h3><div class="dim small">1 Januari 2027, 1,88 GB</div></div>
+      <a class="btn" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.13.0/nex-os-0.13.0-alpha-xfce-amd64.iso">Download .iso</a>
+      <details><summary>Checksum SHA-256</summary><pre><code>f7a0df831af309e39d7a4f4706caacc4d8a3297c8947fc027d0b96c2fca85f5d</code></pre></details>
+    </li>
+    <li class="rel">
+      <div><h3>NEX OS 0.12.0</h3><div class="dim small">31 Desember 2026, 1,88 GB</div></div>
+      <a class="btn alt" href="https://github.com/htmlcoding351-ux/nex-os/releases/download/v0.12.0/nex-os-0.12.0-alpha-xfce-amd64.iso">Download .iso</a>
       <details><summary>Checksum SHA-256</summary><pre><code>1015c59eb3f99d19e847983e6a4dfe84a03e48e19435b00f8e218761cbcdb1fc</code></pre></details>
     </li>
     <li class="rel">
@@ -159,6 +165,7 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
 
 <section id="studio">
   <h2>NEX Studio untuk Windows dan Android</h2>
+  <p class="dim">Di NEX OS aplikasinya sudah terpasang.</p>
   <p class="dim">Rekam layar jadi video MP4, atau siaran langsung ke YouTube, Twitch, dan server sendiri. Tidak ada yang dikirim ke internet sebelum Anda menekan tombol siaran dan menjawab ya.</p>
   <ul class="list">
     <li class="rel">
@@ -231,6 +238,10 @@ footer { border-top:1px solid var(--line); padding:26px 0 44px; color:var(--dim)
       <h3>Alpha 0.12<span class="tag">Sudah rilis</span></h3>
       <ul><li>NEX Studio tahap 1: susun layar, jendela, webcam, gambar, dan teks, lalu rekam jadi satu video</li></ul>
     </li>
+    <li class="step done" data-version="0.13.0">
+      <h3>Alpha 0.13<span class="tag">Sudah rilis</span></h3>
+      <ul><li>NEX Studio: siaran langsung ke YouTube, Twitch, atau server sendiri, sambil merekam kalau mau</li><li>Pemasang tidak lagi berhenti sendiri saat menyalin file</li></ul>
+    </li>
     <li class="step plan">
       <h3>1.0 Beta<span class="tag">Direncanakan</span></h3>
       <ul><li>Diuji di laptop fisik: Wi-Fi, Bluetooth, suspend, dan webcam</li><li>Terpasang di laptop asli sampai login dan update</li></ul>
@@ -287,6 +298,7 @@ const CHANGES = {
   "0.4.0": ["Panduan saat pertama menyala: bahasa, tampilan, dan model AI", "Toko aplikasi", "Bahasa Indonesia", "Titik pulih sebelum setiap update"],
   "0.4.1": ["Perbaikan: isi toko aplikasi langsung diunduh begitu komputer online"],
   "0.6.0": ["Pilih desktop lain di NEX Welcome: MATE, Cinnamon, KDE Plasma, atau GNOME", "NEX Laptop Check: cek Wi-Fi, suara, kamera, dan layar laptopmu", "Kunci layar berfungsi di setiap desktop"],
+  "0.13.0": ["NEX Studio: siaran langsung ke YouTube, Twitch, atau server sendiri, sambil merekam kalau mau", "Perbaikan: pemasang kadang berhenti sendiri saat menyalin file"],
   "0.12.0": ["NEX Studio: rekam layar atau jendela dengan teks, gambar, dan suara jadi video MP4", "Perbaikan: shutdown dan restart tidak lagi menunggu lama kalau ada layanan yang macet"],
   "0.11.0": ["NEX Search (Super+S): cari aplikasi, berkas, pengaturan, dan hitung dari satu kotak", "Perekam layar (Super+Shift+R), bisa dengan suara", "Timer fokus: notifikasi diam selama timer jalan", "Perbaikan: halaman File saya kosong kalau belum pernah backup"],
   "0.10.0": ["NEX Assistant baru: jawaban langsung tampil, bisa membaca PDF, Word, dan Excel, ada riwayat, dan penyebab gagal dijelaskan", "Salin teks dari gambar di layar (Super+Shift+T), tanpa internet", "Riwayat clipboard (Super+V), terhapus saat logout", "Klik kanan berkas: jadikan PDF, gabung PDF, atau kecilkan", "Cahaya malam dan Layar tetap nyala di Quick Settings"],

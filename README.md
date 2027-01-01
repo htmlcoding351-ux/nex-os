@@ -21,7 +21,7 @@
 - **Utilitas:** `nex fetch`, `nex doctor`, `nex update`, `nex backup`, `nex settings` (Rust) dan `nex-hwinfo` (C).
 - **NEX Assistant:** antarmuka chat dan `nex agent` untuk [Hermes Agent](docs/hermes-agent.md). Hermes sudah ada di ISO; Anda tinggal memilih model AI. Bisa membaca PDF, Word, dan Excel yang Anda lampirkan.
 - **Alat harian:** cari aplikasi, berkas, pengaturan, dan hitung dari satu kotak (`Super+S`), rekam layar (`Super+Shift+R`), timer fokus, salin teks dari layar (`Super+Shift+T`), riwayat clipboard (`Super+V`), cahaya malam, dan klik kanan untuk membuat, menggabung, atau mengecilkan berkas. Semuanya bekerja tanpa internet.
-- **NEX Studio:** susun layar, jendela, webcam, gambar, dan teks jadi satu video, lalu rekam ke MP4 atau MKV. Mesinnya libobs dari [OBS Project](https://obsproject.com); NEX Studio bukan buatan OBS Project. Ada juga versi untuk [Windows dan Android](https://htmlcoding351-ux.github.io/nex-os/docs/#studio), dengan mesin sendiri (`apps/studio-windows`, `apps/studio-android`).
+- **NEX Studio:** susun layar, jendela, webcam, gambar, dan teks jadi satu video, lalu rekam ke MP4 atau MKV atau siarkan langsung ke YouTube, Twitch, atau server sendiri. Mesinnya libobs dari [OBS Project](https://obsproject.com); NEX Studio bukan buatan OBS Project. Ada juga versi untuk [Windows dan Android](https://htmlcoding351-ux.github.io/nex-os/docs/#studio), dengan mesin sendiri (`apps/studio-windows`, `apps/studio-android`).
 - **Coding:** Git, GCC, CMake, Python, OpenSSH client, rustup.
 - **Keamanan:** firewall aktif, tanpa server SSH, tanpa telemetry, root terkunci, pembaruan keamanan otomatis.
 
