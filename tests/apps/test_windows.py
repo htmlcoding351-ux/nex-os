@@ -295,6 +295,16 @@ if sound:
     time.sleep(1)
     check("it is off again", green() == 0, green())
 click(110)
+box = user.GetDlgItem(w, 100)
+user.SendMessageW(box, 0x014B, 0, 0)  # CB_RESETCONTENT: an old list
+user.SendMessageW(box, 0x014F, 1, 0)  # CB_SHOWDROPDOWN
+names = []
+for i in range(user.SendMessageW(box, 0x0146, 0, 0)):
+    entry = ctypes.create_unicode_buffer(400)
+    user.SendMessageW(box, 0x0148, i, entry)  # CB_GETLBTEXT
+    names.append(entry.value)
+user.SendMessageW(box, 0x014F, 0, 0)
+check("opening the list finds the windows, with the name of their program", any(re.match(r".+: NEX TEST TARGET", n) for n in names) and not any(n.endswith("NEX Studio") for n in names), names)
 user.SendMessageW(user.GetDlgItem(w, 102), 0x000C, 0, ctypes.c_wchar_p("Adegan dua é"))  # WM_SETTEXT
 user.SendMessageW(w, 0x0111, 102 | 0x0300 << 16, 0)  # what the field sends when somebody types
 check("a scene can be added", scenes() == (2, 1), scenes())

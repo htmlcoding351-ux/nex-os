@@ -40,6 +40,7 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -897,13 +898,42 @@ static BOOL CALLBACK add_screen(HMONITOR m, HDC, LPRECT, LPARAM) {
     return TRUE;
 }
 
+// The name of the program a window belongs to, such as "Spotify"; empty when Windows does not tell.
+static wstring app_of(HWND w) {
+    static std::map<wstring, wstring> known;
+    DWORD process = 0, size = MAX_PATH * 4;
+    wchar_t path[MAX_PATH * 4];
+    GetWindowThreadProcessId(w, &process);
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process);
+    bool ok = p && QueryFullProcessImageNameW(p, 0, path, &size);
+    if (p) CloseHandle(p);
+    if (!ok) return L"";
+    auto there = known.find(path);
+    if (there != known.end()) return there->second;
+    wstring name = path, file = name.substr(name.rfind(L'\\') + 1);
+    name = file.substr(0, file.rfind(L'.'));
+    DWORD length = GetFileVersionInfoSizeW(path, nullptr);
+    std::vector<BYTE> info(length);
+    struct { WORD language, code; } *t = nullptr;
+    UINT n = 0;
+    if (length && GetFileVersionInfoW(path, 0, length, info.data()) && VerQueryValueW(info.data(), L"\\VarFileInfo\\Translation", reinterpret_cast<void **>(&t), &n) && n >= sizeof *t) {
+        wchar_t key[80], *text = nullptr;
+        swprintf(key, 80, L"\\StringFileInfo\\%04x%04x\\FileDescription", t->language, t->code);
+        if (VerQueryValueW(info.data(), key, reinterpret_cast<void **>(&text), &n) && n > 1 && *text) name = wstring(text).substr(0, 40);
+    }
+    if (!_wcsicmp(file.c_str(), L"ApplicationFrameHost.exe")) name.clear();  // apps of the Store; their title is their name
+    return known[path] = name;
+}
+
 static BOOL CALLBACK add_window(HWND w, LPARAM) {
     wchar_t title[200];
     DWORD hidden = 0;
     DwmGetWindowAttribute(w, DWMWA_CLOAKED, &hidden, sizeof hidden);
     if (w == main_window || w == engine.viewer.handle_of() || !IsWindowVisible(w) || hidden || GetWindow(w, GW_OWNER) || (GetWindowLongPtr(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) return TRUE;
     if (w == GetShellWindow() || !GetWindowText(w, title, 200)) return TRUE;
-    sources.push_back({tr(L"Window: ", L"Jendela: ") + wstring(title), w, {}, false});
+    wstring app = app_of(w), name = title, end = L" - " + app;
+    if (!app.empty() && name.size() > end.size() && !name.compare(name.size() - end.size(), end.size(), end)) name.resize(name.size() - end.size());
+    sources.push_back({app.empty() || app == name ? name : app + L": " + name, w, {}, false});
     return TRUE;
 }
 
@@ -963,7 +993,6 @@ static void save_settings() {
         put(part, L"text", s.text);
         put(part, L"picture", s.picture);
         put(part, L"camera", std::to_wstring(s.camera));
-        put(part, L"virtual", std::to_wstring(s.stage));
         auto place = [](const Place &p) {
             wchar_t v[100];
             swprintf(v, 100, L"%d %d %d", static_cast<int>(p.x * 10000), static_cast<int>(p.y * 10000), static_cast<int>(p.size * 10000));
@@ -1012,7 +1041,6 @@ static void load_settings() {
         s.text = get(part, L"text");
         s.picture = get(part, L"picture");
         s.camera = get(part, L"camera") == L"1";
-        s.stage = get(part, L"virtual") == L"1";
         auto place = [&](const wstring &key) {
             int x = 0, y = 0, size = 0;
             if (swscanf(get(part, key.c_str()).c_str(), L"%d %d %d", &x, &y, &size) != 3 || size < 1 || size > 50000 || std::abs(x) > 50000 || std::abs(y) > 50000) return Place{};
@@ -1029,18 +1057,33 @@ static void load_settings() {
     }
 }
 
-// Gives every scene its screen or window again; what is gone becomes the first screen.
+// The source with this name, else another window of the same program, because titles change.
+static const Source *find_source(const wstring &name, bool only_windows) {
+    for (auto &x : sources) if (x.name == name && (x.window || !only_windows)) return &x;
+    size_t n = name.find(L": ");
+    if (n != wstring::npos) for (auto &x : sources) if (x.window && !x.name.compare(0, n + 2, name, 0, n + 2)) return &x;
+    return nullptr;
+}
+
+// Gives every scene its screen or window again. A program that is gone leaves an empty virtual screen, never the whole
+// screen: viewers must not suddenly see everything.
 static void connect_scenes() {
     std::lock_guard<std::mutex> l(engine.lock);
     for (Scene &s : engine.scenes) {
         for (Extra &e : s.extras) {
             if (e.window && IsWindow(e.window)) continue;
             e.window = nullptr;
-            for (auto &x : sources) if (x.window && x.name == e.name) e.window = x.window;
+            if (const Source *x = find_source(e.name, true)) e.window = x->window;
         }
         if (s.window && IsWindow(s.window)) continue;
-        const Source *found = &sources[0];
-        for (auto &x : sources) if (s.stage ? x.stage : x.name == s.source) found = &x;  // never the whole screen in place of the virtual one
+        const Source *found = find_source(s.source, false);
+        if (!found && (s.source.empty() || !s.source.compare(0, 12, L"Whole screen") || !s.source.compare(0, 13, L"Seluruh layar"))) found = &sources[0];
+        if (!found) {  // keeps the name, to find the program when it is open again
+            for (auto &x : sources) if (x.stage) s.area = x.area;
+            s.window = nullptr;
+            s.stage = true;
+            continue;
+        }
         s.window = found->window;
         s.area = found->area;
         s.source = found->name;
@@ -1065,7 +1108,7 @@ static void fill() {
     int select = 0;
     for (size_t i = 0; i < sources.size(); i++) {
         SendMessage(item(SOURCE), CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(sources[i].name.c_str()));
-        if (s.window ? sources[i].window == s.window : !sources[i].window && sources[i].name == s.source) select = static_cast<int>(i);
+        if (s.window ? sources[i].window == s.window : s.stage ? sources[i].stage : !sources[i].window && sources[i].name == s.source) select = static_cast<int>(i);
     }
     SendMessage(item(SOURCE), CB_SETCURSEL, select, 0);
     SetWindowText(item(TEXT), s.text.c_str());
@@ -1230,6 +1273,7 @@ static void build() {
     // Right: the scene, the sound and the quality.
     add(L"STATIC", tr(L"This scene shows", L"Adegan ini menampilkan"), 0, 0, 516, 20, 250, 20);
     add(L"COMBOBOX", L"", list, SOURCE, 516, 42, 246, 320);
+    SendMessage(item(SOURCE), CB_SETDROPPEDWIDTH, px(340), 0);
     add(L"BUTTON", tr(L"Refresh", L"Segarkan"), button, REFRESH, 772, 41, 84, 28);
     add(L"STATIC", tr(L"Text (optional)", L"Teks (boleh kosong)"), 0, 0, 516, 82, 300, 20);
     SendMessage(add(L"EDIT", L"", tab | WS_BORDER | ES_AUTOHSCROLL, TEXT, 516, 104, 252, 26), EM_LIMITTEXT, 200, 0);
@@ -1506,6 +1550,7 @@ static void command(int id, int what) {
         }
         break;
     case SOURCE:
+        if (what == CBN_DROPDOWN) refresh();  // programs that were opened since
         if (what == CBN_SELCHANGE) {
             LRESULT i = SendMessage(item(SOURCE), CB_GETCURSEL, 0, 0);
             if (i >= 0 && i < static_cast<LRESULT>(sources.size()))

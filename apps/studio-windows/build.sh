@@ -17,5 +17,5 @@ cp "$here/nex-studio.rc" "$here/nex-studio.manifest" "$tmp"
 x86_64-w64-mingw32-g++-posix -std=c++17 -O2 -Wall -Wextra -Wno-missing-field-initializers -Wno-cast-function-type \
     -municode -mwindows -static -s "$here/nex-studio.cpp" "$tmp/nex-studio.res.o" -o "$out/nex-studio-$version-windows.exe" \
     -lmfplat -lmfreadwrite -lmfuuid -lmf -lole32 -luuid -lgdiplus -lgdi32 -ldwmapi -ld3d11 -ldxgi -luxtheme -lcomctl32 -lcomdlg32 -lshell32 -lshlwapi \
-    -lws2_32 -lsecur32 -lcrypt32 -ladvapi32 -loleaut32
+    -lws2_32 -lsecur32 -lcrypt32 -ladvapi32 -loleaut32 -lversion
 ls -l "$out/nex-studio-$version-windows.exe"
