@@ -27,6 +27,9 @@
 #include <strmif.h>  // ICodecAPI
 #include <wmcodecdsp.h>
 #include <mmdeviceapi.h>
+#define Network NetworkPort  // MinGW has this name twice
+#include <endpointvolume.h>
+#undef Network
 #include <audioclient.h>  // after the headers of Media Foundation, or MinGW reports double definitions
 #include <shellapi.h>
 #include <shlobj.h>
@@ -93,67 +96,11 @@ struct Options {
     int fps = 30;
     bool computer = true, microphone = false, gate = true;
     int computer_volume = 100, microphone_volume = 100;  // per cent, up to 200
+    wstring microphone_id;  // empty: the one Windows prefers
+    bool own_format = false;  // for the tests: as if Windows could not convert the sound of the microphone
 };
 
-// ---- Sound: one input, always delivered as 48 kHz stereo ------------------------------------------------------------
-
-struct Input {
-    Com<IAudioClient> client;
-    Com<IAudioCaptureClient> capture;
-    std::deque<short> waiting;
-    bool flowing = false;
-    float loud = 0, open_gate = 0;
-
-    bool open(bool loopback) {
-        Com<IMMDeviceEnumerator> all;
-        Com<IMMDevice> device;
-        if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&all)))) return false;
-        if (FAILED(all->GetDefaultAudioEndpoint(loopback ? eRender : eCapture, eConsole, &device))) return false;
-        if (FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void **>(&client)))) return false;
-        WAVEFORMATEX f{WAVE_FORMAT_PCM, 2, RATE, RATE * 4, 4, 16, 0};
-        DWORD flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY | (loopback ? AUDCLNT_STREAMFLAGS_LOOPBACK : 0);
-        return SUCCEEDED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, SECOND, 0, &f, nullptr)) &&
-               SUCCEEDED(client->GetService(IID_PPV_ARGS(&capture))) && SUCCEEDED(client->Start());
-    }
-
-    void read() {
-        UINT32 packet = 0;
-        while (SUCCEEDED(capture->GetNextPacketSize(&packet)) && packet) {
-            BYTE *data;
-            UINT32 frames;
-            DWORD flags;
-            if (capture->GetBuffer(&data, &frames, &flags, nullptr, nullptr) != S_OK) break;
-            auto *s = reinterpret_cast<const short *>(data);
-            if (flags & AUDCLNT_BUFFERFLAGS_SILENT) waiting.insert(waiting.end(), frames * 2, 0);
-            else waiting.insert(waiting.end(), s, s + frames * 2);
-            capture->ReleaseBuffer(frames);
-        }
-        const size_t most = RATE * 2 / 2;  // half a second: the clocks of the sound card and the computer differ a little
-        if (waiting.size() > most) waiting.erase(waiting.begin(), waiting.end() - RATE * 2 / 10);
-    }
-
-    // Windows sends nothing while the computer is silent, so sound starts to flow once a tenth of a second is there.
-    // Returns the loudest value. The gate closes softly when nobody speaks, so that a fan is not heard all the time.
-    int mix(std::vector<int> &out, int volume, bool gate) {
-        if (!flowing && waiting.size() < RATE * 2 / 10) return 0;
-        flowing = waiting.size() >= out.size();
-        size_t n = std::min(out.size(), waiting.size());
-        int peak = 0;
-        for (size_t i = 0; i < n; i++) {
-            float v = waiting[i], gain = volume / 100.f;
-            if (gate) {
-                loud = std::max(std::fabs(v), loud * 0.99995f);  // about 0.2 s to become half as loud
-                open_gate += ((loud > 260 ? 1.f : 0.f) - open_gate) * (loud > 260 ? 0.01f : 0.0003f);  // 260: -42 dB
-                gain *= open_gate;
-            }
-            int x = static_cast<int>(v * gain);
-            peak = std::max(peak, std::abs(x));
-            out[i] += x;
-        }
-        waiting.erase(waiting.begin(), waiting.begin() + n);
-        return peak;
-    }
-};
+#include "sound.h"
 
 // ---- Webcam -----------------------------------------------------------------------------------------------------------
 
@@ -515,6 +462,21 @@ struct Nap {
     }
 };
 
+static wstring microphone_text(Mic m, const wstring &name) {
+    switch (m) {
+    case Mic::OFF: return L"";
+    case Mic::WORKS: return tr(L"Microphone: ", L"Mikrofon: ") + name + tr(L"\nSay something: the green bar moves when it hears you.", L"\nCoba bicara: bilah hijau bergerak kalau suara Anda terdengar.");
+    case Mic::DENIED: return tr(L"Windows blocks the microphone. Turn on \"Allow desktop apps to access your microphone\" in Settings, Privacy, Microphone.",
+                                L"Windows memblokir mikrofon. Nyalakan \"Izinkan aplikasi desktop mengakses mikrofon\" di Pengaturan, Privasi, Mikrofon.");
+    case Mic::MISSING: return tr(L"Windows has no microphone that is turned on. Look in Settings, System, Sound, Input.", L"Tidak ada mikrofon yang menyala di Windows. Lihat Pengaturan, Sistem, Suara, Input.");
+    case Mic::MUTED: return tr(L"The microphone is muted in Windows. Turn it up in Settings, System, Sound, Input.", L"Mikrofon dibisukan di Windows. Naikkan volumenya di Pengaturan, Sistem, Suara, Input.");
+    case Mic::SILENT: return tr(L"The microphone sends no sound at all. Look for a microphone key on the keyboard, or choose another microphone.",
+                                L"Mikrofon tidak mengirim suara sama sekali. Cek tombol mikrofon di keyboard, atau pilih mikrofon lain.");
+    case Mic::BROKEN: break;
+    }
+    return tr(L"The microphone could not be used. Is another program using it?", L"Mikrofon tidak bisa dipakai. Apakah sedang dipakai program lain?");
+}
+
 struct Engine {
     std::mutex lock;  // for the values up to the empty line
     std::vector<Scene> scenes{1};
@@ -532,6 +494,8 @@ struct Engine {
     std::atomic<int> live_state{0};
     std::atomic<LONGLONG> length{0}, live_sent{0};
     std::atomic<int> computer_peak{0}, microphone_peak{0};
+    std::atomic<Mic> mic{Mic::OFF};
+    wstring mic_name;
     HWND tell = nullptr;
     std::thread thread;
 
@@ -579,6 +543,8 @@ struct Engine {
         std::unique_ptr<Canvas> small;
         Camera camera;
         std::vector<int> sum;
+        wstring asked_for;
+        ULONGLONG try_microphone = 0;
         int since_preview = 0;
         auto finished = [&](const wstring &problem) {
             wstring e = problem;
@@ -594,7 +560,6 @@ struct Engine {
             writer.reset();
             writing = false;
             computer.reset();
-            microphone.reset();
             computer_peak = microphone_peak = 0;
             {
                 std::lock_guard<std::mutex> l(lock);
@@ -633,6 +598,34 @@ struct Engine {
             else if (camera.thread.joinable()) camera.end();
             no_camera = scene.camera && camera.failed;
 
+            // A chosen microphone is open while the window can be seen, so that its meter moves before the recording.
+            // One that is lost comes back by itself.
+            if (microphone && (!o.microphone || !working || (!writer && asked_for != o.microphone_id))) microphone.reset(), try_microphone = 0;
+            Mic now = o.microphone && working ? mic.load() : Mic::OFF;
+            if (o.microphone && working && !microphone && GetTickCount64() >= try_microphone) {
+                microphone = std::make_unique<Input>();
+                asked_for = o.microphone_id;
+                now = microphone->open_microphone(asked_for, o.own_format);
+                if (now == Mic::WORKS) {
+                    std::lock_guard<std::mutex> l(lock);
+                    mic_name = microphone->name;
+                } else {
+                    microphone.reset();
+                }
+                try_microphone = GetTickCount64() + 2000;
+            }
+            if (microphone) {
+                if (microphone->read()) now = microphone->state();
+                else microphone.reset(), now = Mic::BROKEN, microphone_peak = 0;
+            } else {
+                microphone_peak = 0;
+            }
+            if (mic.exchange(now) != now && tell) PostMessage(tell, WM_APP + 3, 0, 0);
+            if (microphone && !writer) {
+                sum.assign(microphone->waiting.size(), 0);
+                microphone_peak = microphone->mix(sum, o.microphone_volume, o.gate);
+            }
+
             LONGLONG next = SECOND / 5;
             try {
                 SIZE z = writer ? SIZE{writer->w, writer->h} : target(scene, o, live);
@@ -648,22 +641,20 @@ struct Engine {
                     wstring n;
                     if (o.computer) {
                         computer = std::make_unique<Input>();
-                        if (!computer->open(true)) computer.reset(), n = tr(L"No computer sound was found.", L"Suara komputer tidak ditemukan.");
+                        if (!computer->open_computer()) computer.reset(), n = tr(L"No computer sound was found.", L"Suara komputer tidak ditemukan.");
                     }
-                    if (o.microphone) {
-                        microphone = std::make_unique<Input>();
-                        if (!microphone->open(false)) microphone.reset(), n += wstring(n.empty() ? L"" : L" ") + tr(L"The microphone could not be used.", L"Mikrofon tidak bisa dipakai.");
-                    }
+                    if (o.microphone && !microphone) n += wstring(n.empty() ? L"" : L" ") + microphone_text(now, L"");
                     {
                         std::lock_guard<std::mutex> l(lock);
                         note = n;
                     }
-                    writer = std::make_unique<Writer>(to, z.cx, z.cy, o.fps, computer || microphone || live);
+                    writer = std::make_unique<Writer>(to, z.cx, z.cy, o.fps, computer || o.microphone || live);
                     if (live) {
                         std::lock_guard<std::mutex> l(lock);
                         writer->stream = std::make_unique<Stream>(address, key, z.cx, z.cy, o.fps);
                         key.clear();
                     }
+                    if (microphone) microphone->waiting.clear(), microphone->flowing = false;  // from before the start
                     writing = true;
                 }
                 if (writer && record && count == 1 && scene.window && !IsWindow(scene.window)) {
@@ -694,15 +685,14 @@ struct Engine {
                     LONGLONG t = writer->time();
                     if (!pause) writer->picture(canvas->pixels, t);
                     if (computer) computer->read();
-                    if (microphone) microphone->read();
                     LONGLONG n = (t - SECOND / 10) * RATE / SECOND - writer->sound;
                     if (pause) {
                         if (computer) computer->waiting.clear();
                         if (microphone) microphone->waiting.clear();
-                    } else if ((computer || microphone || writer->stream) && n >= RATE / 100) {  // the services want a sound track, so a silent one if need be
+                    } else if ((computer || o.microphone || writer->stream) && n >= RATE / 100) {  // the services want a sound track, so a silent one if need be
                         sum.assign(n * 2, 0);
                         if (computer) computer_peak = computer->mix(sum, o.computer ? o.computer_volume : 0, false);
-                        if (microphone) microphone_peak = microphone->mix(sum, o.microphone ? o.microphone_volume : 0, o.gate);
+                        if (microphone) microphone_peak = microphone->mix(sum, o.microphone_volume, o.gate);
                         writer->samples(sum);
                     }
                     length = t;
@@ -747,7 +737,7 @@ struct Engine {
 
 enum { SOURCE = 100, REFRESH, TEXT, PICTURE, NO_PICTURE, COMPUTER, MICROPHONE, RECORD, FOLDER, SCENES, ADD, REMOVE, CAMERA, GATE, COMPUTER_VOLUME,
        MICROPHONE_VOLUME, SIZES, SPEED, PAUSE, SHOT, PREVIEW,
-       GO_LIVE, SERVICE = 200, SERVER, KEY, FORGET, KEEP };
+       GO_LIVE, MICROPHONES, SERVICE = 200, SERVER, KEY, FORGET, KEEP };
 enum { KEY_RECORD = 1, KEY_PAUSE, KEY_SHOT, KEY_SCENE = 10 };
 static const size_t MOST_SCENES = 6;
 static const COLORREF BACK = RGB(5, 8, 22), CARD = RGB(17, 24, 39), CYAN = RGB(0, 229, 255), WHITE = RGB(248, 250, 252), GREY = RGB(148, 163, 184), RED = RGB(239, 68, 68), GREEN = RGB(34, 197, 94);
@@ -852,6 +842,7 @@ static void save_settings() {
     put(L"options", L"fps", std::to_wstring(o.fps));
     put(L"options", L"computer", std::to_wstring(o.computer));
     put(L"options", L"microphone", std::to_wstring(o.microphone));
+    put(L"options", L"microphone_id", o.microphone_id);
     put(L"options", L"gate", std::to_wstring(o.gate));
     put(L"options", L"computer_volume", std::to_wstring(o.computer_volume));
     put(L"options", L"microphone_volume", std::to_wstring(o.microphone_volume));
@@ -886,6 +877,7 @@ static void load_settings() {
     o.fps = number(L"fps", 30, 30, 60) > 30 ? 60 : 30;
     o.computer = number(L"computer", 1, 0, 1);
     o.microphone = number(L"microphone", 0, 0, 1);
+    o.microphone_id = get(L"options", L"microphone_id");
     o.gate = number(L"gate", 1, 0, 1);
     o.computer_volume = number(L"computer_volume", 100, 0, 200);
     o.microphone_volume = number(L"microphone_volume", 100, 0, 200);
@@ -942,7 +934,27 @@ static void fill() {
     filling = false;
 }
 
+static std::vector<MicrophoneDevice> known_microphones;
+
+static void fill_microphones() {
+    known_microphones = microphones();
+    wstring id;
+    {
+        std::lock_guard<std::mutex> l(engine.lock);
+        id = engine.options.microphone_id;
+    }
+    SendMessage(item(MICROPHONES), CB_RESETCONTENT, 0, 0);
+    SendMessage(item(MICROPHONES), CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(tr(L"Microphone that Windows prefers", L"Mikrofon pilihan Windows")));
+    LRESULT chosen = 0;
+    for (auto &m : known_microphones) {
+        LRESULT i = SendMessage(item(MICROPHONES), CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(m.name.c_str()));
+        if (m.id == id) chosen = i;
+    }
+    SendMessage(item(MICROPHONES), CB_SETCURSEL, chosen, 0);
+}
+
 static void refresh() {
+    if (!engine.recording) fill_microphones();
     find_sources();
     if (sources.empty()) return;
     connect_scenes();
@@ -960,7 +972,7 @@ static void go_to(size_t scene) {
 
 static void show_state() {
     bool on = engine.record || engine.recording;
-    for (int id : {SIZES, SPEED, COMPUTER, MICROPHONE}) EnableWindow(item(id), !on);
+    for (int id : {SIZES, SPEED, COMPUTER, MICROPHONE, MICROPHONES}) EnableWindow(item(id), !on);
     EnableWindow(item(GO_LIVE), !on);
     EnableWindow(item(PAUSE), on && !engine.live);
     InvalidateRect(item(RECORD), nullptr, TRUE);
@@ -1057,7 +1069,7 @@ static void add_slider(int id, int x, int y, int w, int value) {
     SendMessage(c, TBM_SETPOS, TRUE, value);
 }
 
-static const int METER_X = 516, METER_W = 340, METER_Y[2] = {390, 452};
+static const int METER_X = 516, METER_W = 340, METER_Y[2] = {328, 372};
 
 static void build() {
     const DWORD tab = WS_TABSTOP, button = WS_TABSTOP | BS_OWNERDRAW, box = WS_TABSTOP | BS_AUTOCHECKBOX, list = WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL;
@@ -1089,12 +1101,12 @@ static void build() {
     for (const wchar_t *t : {L"30", L"60"}) SendMessage(item(SPEED), CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(t));
     SendMessage(item(SIZES), CB_SETCURSEL, o.size == 1080 ? 1 : o.size == 720 ? 2 : 0, 0);
     SendMessage(item(SPEED), CB_SETCURSEL, o.fps > 30, 0);
-    add(L"STATIC", tr(L"Sound mixer", L"Mixer suara"), 0, 0, 516, 298, 250, 20);
-    add(L"BUTTON", tr(L"Reduce noise of the microphone", L"Kurangi suara latar mikrofon"), box, GATE, 516, 322, 340, 24);
-    add(L"BUTTON", tr(L"Computer", L"Komputer"), box, COMPUTER, 516, 358, 110, 24);
-    add_slider(COMPUTER_VOLUME, 630, 358, 226, o.computer_volume);
-    add(L"BUTTON", tr(L"Microphone", L"Mikrofon"), box, MICROPHONE, 516, 420, 110, 24);
-    add_slider(MICROPHONE_VOLUME, 630, 420, 226, o.microphone_volume);
+    add(L"BUTTON", tr(L"Computer", L"Komputer"), box, COMPUTER, 516, 300, 110, 24);
+    add_slider(COMPUTER_VOLUME, 630, 300, 226, o.computer_volume);
+    add(L"BUTTON", tr(L"Microphone", L"Mikrofon"), box, MICROPHONE, 516, 344, 110, 24);
+    add_slider(MICROPHONE_VOLUME, 630, 344, 226, o.microphone_volume);
+    add(L"COMBOBOX", L"", list, MICROPHONES, 516, 390, 340, 200);
+    add(L"BUTTON", tr(L"Clear voice: less noise, louder if quiet", L"Perjelas suara: kurangi bising, keraskan"), box, GATE, 516, 428, 340, 24);
     add(L"BUTTON", tr(L"Go live ...", L"Siaran langsung ..."), button, GO_LIVE, 516, 470, 204, 28);
     add(L"BUTTON", tr(L"Open folder", L"Buka folder"), button, FOLDER, 736, 470, 120, 28);
     // The classic look of the boxes takes the colours of the window.
@@ -1294,6 +1306,23 @@ static void open_live() {
     SetFocus(list);
 }
 
+static bool offer_settings = false;  // the user has just turned the microphone on
+
+static void microphone_state() {
+    Mic m = engine.mic;
+    if (m == Mic::OFF || engine.recording) return;
+    wstring name;
+    {
+        std::lock_guard<std::mutex> l(engine.lock);
+        name = engine.mic_name;
+    }
+    say(microphone_text(m, name));
+    bool ask = offer_settings && (m == Mic::DENIED || m == Mic::MISSING || m == Mic::MUTED);
+    offer_settings = false;
+    if (ask && MessageBox(main_window, (microphone_text(m, name) + tr(L"\n\nOpen the settings now?", L"\n\nBuka pengaturannya sekarang?")).c_str(), L"NEX Studio", MB_YESNO | MB_ICONINFORMATION) == IDYES)
+        ShellExecute(main_window, L"open", m == Mic::DENIED ? L"ms-settings:privacy-microphone" : L"ms-settings:sound", nullptr, nullptr, SW_SHOWNORMAL);
+}
+
 static void command(int id, int what) {
     if (filling) return;
     switch (id) {
@@ -1345,7 +1374,25 @@ static void command(int id, int what) {
         }
         fill();
         break;
-    case COMPUTER: case MICROPHONE: case GATE: read_options(); break;
+    case MICROPHONE:
+        offer_settings = IsDlgButtonChecked(main_window, MICROPHONE) == BST_CHECKED;
+        if (!offer_settings) say(L"");
+        read_options();
+        break;
+    case MICROPHONES:
+        if (what == CBN_DROPDOWN) fill_microphones();  // one that was just plugged in
+        if (what == CBN_SELCHANGE) {
+            LRESULT i = SendMessage(item(MICROPHONES), CB_GETCURSEL, 0, 0);
+            {
+                std::lock_guard<std::mutex> l(engine.lock);
+                engine.options.microphone_id = i > 0 && i <= static_cast<LRESULT>(known_microphones.size()) ? known_microphones[i - 1].id : L"";
+            }
+            CheckDlgButton(main_window, MICROPHONE, BST_CHECKED);
+            read_options();
+            microphone_state();
+        }
+        break;
+    case COMPUTER: case GATE: read_options(); break;
     case SIZES: case SPEED:
         if (what == CBN_SELCHANGE) read_options();
         break;
@@ -1426,6 +1473,7 @@ static LRESULT CALLBACK handle(HWND w, UINT m, WPARAM a, LPARAM b) {
             wchar_t time[40];
             swprintf(time, 40, L"%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
             say((engine.live ? live_text(time) : (engine.pause ? tr(L"Paused ", L"Dijeda ") : tr(L"Recording ", L"Merekam ")) + wstring(time))
+                + (engine.mic == Mic::OFF || engine.mic == Mic::WORKS ? L"" : L"\n" + microphone_text(engine.mic, L""))
                 + (engine.no_camera ? tr(L"\nThe webcam cannot be used.", L"\nWebcam tidak bisa dipakai.") : L""));
         }
         return 0;
@@ -1438,6 +1486,7 @@ static LRESULT CALLBACK handle(HWND w, UINT m, WPARAM a, LPARAM b) {
         if (engine.no_camera && !engine.recording) say(tr(L"The webcam cannot be used. Is another program using it?", L"Webcam tidak bisa dipakai. Apakah sedang dipakai program lain?"));
         return 0;
     }
+    case WM_APP + 3: microphone_state(); return 0;
     case WM_APP + 2:
         if (!engine.recording) say(engine.shot_ok ? tr(L"The screenshot is saved in Videos\\NEX Studio.", L"Tangkapan layar tersimpan di Video\\NEX Studio.") : tr(L"The screenshot could not be saved.", L"Tangkapan layar tidak bisa disimpan."));
         return 0;
@@ -1462,7 +1511,7 @@ static LRESULT CALLBACK handle(HWND w, UINT m, WPARAM a, LPARAM b) {
 }
 
 // For the tests: nex-studio.exe --record FILE SECONDS [--window TITLE] [--text TEXT] [--picture FILE] [--camera] [--next-scene ...]
-// [--switch-every SECONDS] [--pause FROM SECONDS] [--size 720|1080] [--fps 60] [--volume PERCENT] [--microphone] [--shot FILE]
+// [--switch-every SECONDS] [--pause FROM SECONDS] [--size 720|1080] [--fps 60] [--volume PERCENT] [--microphone] [--own-format] [--raw-voice] [--no-computer] [--shot FILE]
 // [--live ADDRESS, the key is in the variable NEX_STREAM_KEY] [--no-file]
 static int record_once(int n, wchar_t **v) {
     double seconds = _wtof(v[3]), every = 0, pause_from = -1, pause_for = 0;
@@ -1478,6 +1527,9 @@ static int record_once(int n, wchar_t **v) {
         wstring k = v[i], value = i + 1 < n ? v[i + 1] : L"";
         Scene &s = scenes.back();
         if (k == L"--microphone") o.microphone = true;
+        else if (k == L"--own-format") o.own_format = true;
+        else if (k == L"--no-computer") o.computer = false;
+        else if (k == L"--raw-voice") o.gate = false;
         else if (k == L"--camera") s.camera = true;
         else if (k == L"--no-file") keep = false;
         else if (k == L"--live") {

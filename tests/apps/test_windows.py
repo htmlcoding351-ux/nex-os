@@ -95,6 +95,38 @@ check("a window that is closed ends the recording, the video stays good", time.t
 file, code, text = record("no-picture.mp4", 1, "--picture", str(tmp / "missing.png"))
 check("a missing picture is an error with a clear text", code == 1 and "picture cannot be opened" in text, text)
 
+# The microphone: the virtual sound card sends back what is played. First loud, then as quiet as a built-in microphone.
+def allow_microphone(yes):
+    """The switch "Allow desktop apps to access your microphone" of this user."""
+    import winreg
+    for part in ("", r"\NonPackaged"):
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone" + part) as k:
+            winreg.SetValueEx(k, "Value", 0, winreg.REG_SZ, "Allow" if yes else "Deny")
+
+
+if sound:
+    allow_microphone(True)
+    subprocess.run([video.FFMPEG, "-v", "error", "-f", "lavfi", "-i", "sine=frequency=700:duration=20,volume=-26dB", str(tmp / "quiet.wav")], check=True)  # the sine itself has -18 dB
+    for name, low, high in (("tone", -25, 0), ("quiet", -36, -20)):
+        player = subprocess.Popen([sys.executable, "-c", "import sys, winsound\nwhile True: winsound.PlaySound(sys.argv[1], winsound.SND_FILENAME)", str(tmp / f"{name}.wav")])
+        time.sleep(2)
+        file, code, text = record(f"mic-{name}.mp4", 6, "--no-computer", "--microphone")
+        clear = video.loudness(file)
+        check(f"the microphone is recorded ({name})", code == 0 and low < clear <= high and "icrophone" not in text, f"{clear} dB {text}")
+        file, code, text = record(f"mic-{name}-own.mp4", 4, "--no-computer", "--microphone", "--own-format")
+        check(f"also in the format of the device ({name})", code == 0 and low < video.loudness(file) <= high, f"{video.loudness(file)} dB {text}")
+        file, code, text = record(f"mic-{name}-raw.mp4", 4, "--no-computer", "--microphone", "--raw-voice")
+        check(f"without changes ({name})", code == 0 and (video.loudness(file) < clear - 6 if name == "quiet" else video.loudness(file) > low), f"{video.loudness(file)} dB, clear {clear} dB")
+        player.kill()
+    allow_microphone(False)
+    time.sleep(1)
+    file, code, text = record("mic-blocked.mp4", 3, "--microphone")
+    check("a microphone that Windows blocks is named, the video is made", code == 0 and "Windows blocks the microphone" in text and video.info(file)["seconds"] > 2, text)
+    allow_microphone(True)
+else:
+    file, code, text = record("mic-none.mp4", 3, "--microphone")
+    check("without a microphone the recording goes on, and says so", code == 0 and "no microphone that is turned on" in text and video.info(file)["seconds"] > 2, text)
+
 # Scenes: red and green window first, then the whole screen with a text, every two seconds.
 t = target()
 file, code, text = record("scenes.mp4", 8, "--window", "NEX TEST TARGET", "--next-scene", "--text", "DUA", "--size", "720", "--switch-every", "2")
@@ -216,6 +248,40 @@ def scenes():
 
 
 shot("window")
+
+
+def texts():
+    found = []
+
+    def one(c, _):
+        b = ctypes.create_unicode_buffer(300)
+        user.GetWindowTextW(c, b, 300)
+        found.append(b.value)
+        return True
+    user.EnumChildWindows(w, ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)(one), 0)
+    return " | ".join(found)
+
+
+def green():
+    """How much of the meter of the microphone is green (0 to 1)."""
+    dc = user.GetDC(w)
+    y = (372 + 4) * user.GetDpiForSystem() // 96
+    n = sum(ctypes.windll.gdi32.GetPixel(dc, x * user.GetDpiForSystem() // 96, y) >> 8 & 255 > 150 for x in range(518, 854, 4))
+    user.ReleaseDC(w, dc)
+    return n / 84
+
+
+if sound:
+    check("the meter of the microphone is still while it is off", green() == 0, green())
+    click(106)
+    time.sleep(3)
+    shot("microphone")
+    check("the meter moves before anything is recorded", green() > 0.3, green())
+    check("the window names the microphone", "Say something" in texts(), texts())
+    check("microphones can be chosen", user.SendMessageW(user.GetDlgItem(w, 122), 0x0146, 0, 0) >= 2, user.SendMessageW(user.GetDlgItem(w, 122), 0x0146, 0, 0))  # CB_GETCOUNT
+    click(106)
+    time.sleep(1)
+    check("it is off again", green() == 0, green())
 click(110)
 user.SendMessageW(user.GetDlgItem(w, 102), 0x000C, 0, ctypes.c_wchar_p("Adegan dua é"))  # WM_SETTEXT
 user.SendMessageW(w, 0x0111, 102 | 0x0300 << 16, 0)  # what the field sends when somebody types
