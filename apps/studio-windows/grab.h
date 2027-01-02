@@ -69,6 +69,19 @@ public:
         thread.join();
     }
 
+    // Waits a moment for the first picture, so that nobody sees an empty card when the scene is switched.
+    void first(int tw, int th) {
+        want_w = tw, want_h = th;
+        if (IsIconic(window) || IsHungAppWindow(window)) return;
+        for (int i = 0; i < 50; i++) {
+            {
+                std::lock_guard<std::mutex> l(lock);
+                if (w) return;
+            }
+            Sleep(5);
+        }
+    }
+
     // Draws it into the given place. While there is no picture yet, or the window is minimised from the start, a dark card.
     void draw(HDC dc, const RECT &r) {
         int tw = r.right - r.left, th = r.bottom - r.top;

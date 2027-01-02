@@ -337,13 +337,15 @@ struct Canvas {
             const Extra &e = s.extras[i];
             if (!e.window || !IsWindow(e.window)) continue;
             auto g = std::find_if(grabs.begin(), grabs.end(), [&](const std::unique_ptr<Grab> &x) { return x->window == e.window; });
-            if (g == grabs.end()) grabs.push_back(std::make_unique<Grab>(e.window)), g = grabs.end() - 1;
+            bool fresh = g == grabs.end();
+            if (fresh) grabs.push_back(std::make_unique<Grab>(e.window)), g = grabs.end() - 1;
             RECT f = window_frame(e.window);
             double shape = IsIconic(e.window) || f.right <= f.left || f.bottom <= f.top ? 9 / 16. : static_cast<double>(f.bottom - f.top) / (f.right - f.left);
             double ew = std::max(16., e.at.size * w), eh = std::max(16., ew * shape);
             RECT r{static_cast<LONG>(std::lround(e.at.x * w)), static_cast<LONG>(std::lround(e.at.y * h)), 0, 0};
             r.right = r.left + static_cast<LONG>(ew);
             r.bottom = r.top + static_cast<LONG>(eh);
+            if (fresh) (*g)->first(r.right - r.left, r.bottom - r.top);
             (*g)->draw(dc, r);
             draw_pointer(e.window, f, r.left, r.top, ew / std::max<LONG>(1, f.right - f.left));
             boxes.push_back({WINDOWS + static_cast<int>(i), e.at.x, e.at.y, ew / w, eh / h, e.at.size});
@@ -961,6 +963,7 @@ static void save_settings() {
         put(part, L"text", s.text);
         put(part, L"picture", s.picture);
         put(part, L"camera", std::to_wstring(s.camera));
+        put(part, L"virtual", std::to_wstring(s.stage));
         auto place = [](const Place &p) {
             wchar_t v[100];
             swprintf(v, 100, L"%d %d %d", static_cast<int>(p.x * 10000), static_cast<int>(p.y * 10000), static_cast<int>(p.size * 10000));
@@ -1009,6 +1012,7 @@ static void load_settings() {
         s.text = get(part, L"text");
         s.picture = get(part, L"picture");
         s.camera = get(part, L"camera") == L"1";
+        s.stage = get(part, L"virtual") == L"1";
         auto place = [&](const wstring &key) {
             int x = 0, y = 0, size = 0;
             if (swscanf(get(part, key.c_str()).c_str(), L"%d %d %d", &x, &y, &size) != 3 || size < 1 || size > 50000 || std::abs(x) > 50000 || std::abs(y) > 50000) return Place{};
@@ -1036,7 +1040,7 @@ static void connect_scenes() {
         }
         if (s.window && IsWindow(s.window)) continue;
         const Source *found = &sources[0];
-        for (auto &x : sources) if (x.name == s.source) found = &x;
+        for (auto &x : sources) if (s.stage ? x.stage : x.name == s.source) found = &x;  // never the whole screen in place of the virtual one
         s.window = found->window;
         s.area = found->area;
         s.source = found->name;

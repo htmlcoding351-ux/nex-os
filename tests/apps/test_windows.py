@@ -146,6 +146,8 @@ file, code, text = record("stage.mp4", 6, "--stage", "--add-window", "NEX TEST T
 p = video.frame(file, 4)
 video.show("stage", file)
 check("virtual screen: the window is where it was put", code == 0 and video.share(p, (255, 0, 0), (0.35, 0.25, 0.65, 0.5)) + video.share(p, (0, 255, 0), (0.35, 0.25, 0.65, 0.5)) > 0.95, text)
+q = video.frame(file, 0)
+check("virtual screen: the window is there from the first picture", video.share(q, (255, 0, 0), (0.35, 0.25, 0.65, 0.5)) + video.share(q, (0, 255, 0), (0.35, 0.25, 0.65, 0.5)) > 0.95)
 check("virtual screen: nothing else of the computer can be seen", video.share(p, (5, 8, 22), (0.75, 0, 1, 0.7), 12) > 0.995 and video.share(p, (5, 8, 22), (0, 0, 1, 0.08), 12) > 0.995,
       [video.share(p, (5, 8, 22), (0.75, 0, 1, 0.7), 12), video.share(p, (5, 8, 22), (0, 0, 1, 0.08), 12)])
 check("the picture has the chosen place and size", video.share(p, (0, 0, 255), (0.03, 0.12, 0.21, 0.42)) > 0.95)
