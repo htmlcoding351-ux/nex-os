@@ -6,7 +6,7 @@ out=${1:-$here/../../output/apps}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 version=$(sed -n 's/^NEX_VERSION=//p' "$here/../../scripts/common.sh")
-version=$(printf '%s\n0.13.1\n' "$version" | sort -V | tail -1)  # the app can be newer than NEX OS
+version=$(printf '%s\n0.13.2\n' "$version" | sort -V | tail -1)  # the app can be newer than NEX OS
 tmp=$(mktemp -d)
 for size in 16 32 48 256; do
     rsvg-convert -w $size -h $size "$here/../../branding/icons/NEX-Cyber/scalable/apps/nex-studio.svg" -o "$tmp/$size.png"

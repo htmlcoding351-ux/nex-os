@@ -11,6 +11,7 @@
 #include "scale.h"
 #include "live.h"  // before windows.h, for the newer network functions
 #include <windows.h>
+#include <windowsx.h>
 #include <wincred.h>
 #include <commctrl.h>
 #include <commdlg.h>
@@ -84,12 +85,35 @@ template <class T> struct Com {
 struct Failure { const wchar_t *what; HRESULT code; };
 static void need(HRESULT hr, const wchar_t *what) { if (FAILED(hr)) throw Failure{what, hr}; }
 
+// Where something lies in the video, as parts of its width and height. Size is the width, and for text the height of the
+// letters; 0 means the usual place.
+struct Place { double x = 0, y = 0, size = 0; };
+
+struct Extra {  // one more window in the picture
+    HWND window = nullptr;
+    wstring name;
+    Place at;
+};
+
 struct Scene {
     HWND window = nullptr;  // null: the area of a screen
     RECT area{};
     wstring source, text, picture;  // source: the name in the list, to find it again
     bool camera = false;
+    bool stage = false;  // the virtual screen: nothing of the computer, only what was put on it
+    Place text_at, picture_at, camera_at;
+    std::vector<Extra> extras;
 };
+static const size_t MOST_EXTRAS = 4;
+
+// The things that can be moved. Windows are WINDOWS, WINDOWS + 1, ...
+enum Thing { NOTHING = -1, WORDS, PHOTO, FACE, WINDOWS };
+struct Box { int thing; double x, y, w, h, size; };  // what the last picture had, from the back to the front
+
+static Place *place_of(Scene &s, int thing) {
+    if (thing >= WINDOWS) return thing - WINDOWS < static_cast<int>(s.extras.size()) ? &s.extras[thing - WINDOWS].at : nullptr;
+    return thing == WORDS ? &s.text_at : thing == PHOTO ? &s.picture_at : thing == FACE ? &s.camera_at : nullptr;
+}
 
 struct Options {
     int size = 0;  // 0: as large as the source, else the height (720 or 1080)
@@ -192,6 +216,20 @@ static SIZE size_of(const Scene &s) {
 
 #include "screen.h"
 
+// Sleep() wakes up only 64 times a second, which made 60 pictures per second impossible and 30 uneven.
+struct Nap {
+    HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 2 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, Windows 10 1803 */, TIMER_ALL_ACCESS);
+    ~Nap() { if (timer) CloseHandle(timer); }
+    void wait(LONGLONG t) const {
+        LARGE_INTEGER when;
+        when.QuadPart = -t;
+        if (timer && SetWaitableTimer(timer, &when, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE);
+        else Sleep(static_cast<DWORD>(t / 10000));
+    }
+};
+
+#include "grab.h"
+
 struct Canvas {
     Duplicate fast;
     int w, h;
@@ -201,9 +239,13 @@ struct Canvas {
     HBITMAP bitmap = nullptr;
     HGDIOBJ old = nullptr;
     BYTE *pixels = nullptr;
-    std::unique_ptr<Gdiplus::Bitmap> extra;  // text and picture, drawn again only when they change
-    wstring extra_of;
-    bool picture_ok = true;
+    struct Sprite {  // a text or a picture, made again only when it changes
+        std::unique_ptr<Gdiplus::Bitmap> bitmap;
+        wstring of;
+        double w = 0, h = 0;
+    } words, photo;
+    std::vector<std::unique_ptr<Grab>> grabs;
+    std::vector<Box> boxes;
 
     Canvas(int w, int h) : w(w), h(h) {
         BITMAPINFO b{};
@@ -227,47 +269,111 @@ struct Canvas {
         ReleaseDC(nullptr, screen);
     }
 
-    void prepare(const Scene &s) {
+    void put(const Sprite &p, double x, double y) {
+        Gdiplus::Graphics(dc).DrawImage(p.bitmap.get(), static_cast<INT>(std::lround(x)), static_cast<INT>(std::lround(y)), static_cast<INT>(p.bitmap->GetWidth()), static_cast<INT>(p.bitmap->GetHeight()));
+    }
+
+    void draw_photo(const Scene &s) {  // usually top right, at most a quarter of the video
         using namespace Gdiplus;
-        wstring key = s.text + L"\n" + s.picture;
-        if (key == extra_of) return;
-        extra_of = key;
-        extra.reset();
-        picture_ok = true;
-        if (s.text.empty() && s.picture.empty()) return;
-        extra = std::make_unique<Bitmap>(w, h, PixelFormat32bppPARGB);
-        Graphics g(extra.get());
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
-        g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
-        if (!s.picture.empty()) {  // top right, at most a quarter of the video
+        wstring key = s.picture + L"\n" + std::to_wstring(s.picture_at.size);
+        if (photo.of != key) {
+            photo = {};
+            photo.of = key;
             Image image(s.picture.c_str());
-            picture_ok = image.GetLastStatus() == Ok && image.GetWidth();
-            if (picture_ok) {
-                REAL k = std::min({1.f, w / 4.f / image.GetWidth(), h / 4.f / image.GetHeight()}), iw = image.GetWidth() * k, ih = image.GetHeight() * k;
-                g.DrawImage(&image, RectF(w - iw - h / 40.f, h / 40.f, iw, ih));
+            if (image.GetLastStatus() == Ok && image.GetWidth() && image.GetHeight()) {
+                double iw = image.GetWidth(), ih = image.GetHeight();
+                double k = s.picture_at.size > 0 ? s.picture_at.size * w / iw : std::min({1., w / 4. / iw, h / 4. / ih});
+                photo.w = std::max(4., iw * k);
+                photo.h = std::max(4., ih * k);
+                photo.bitmap = std::make_unique<Bitmap>(static_cast<INT>(std::ceil(photo.w)), static_cast<INT>(std::ceil(photo.h)), PixelFormat32bppPARGB);
+                Graphics g(photo.bitmap.get());
+                g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+                g.DrawImage(&image, RectF(0, 0, static_cast<REAL>(photo.w), static_cast<REAL>(photo.h)));
             }
         }
-        if (!s.text.empty()) {  // bottom left, white with a dark edge
+        if (!photo.bitmap) return;
+        double x = s.picture_at.size > 0 ? s.picture_at.x * w : w - photo.w - h / 40., y = s.picture_at.size > 0 ? s.picture_at.y * h : h / 40.;
+        put(photo, x, y);
+        boxes.push_back({PHOTO, x / w, y / h, photo.w / w, photo.h / h, photo.w / w});
+    }
+
+    void draw_words(const Scene &s) {  // usually bottom left, white with a dark edge
+        using namespace Gdiplus;
+        const double size = s.text_at.size > 0 ? std::max(8., s.text_at.size * h) : std::max(16., h / 18.), edge = std::ceil(size / 7);
+        wstring key = s.text + L"\n" + std::to_wstring(size);
+        if (words.of != key) {
+            words = {};
+            words.of = key;
             FontFamily font(L"Segoe UI");
-            REAL size = std::max(16.f, h / 18.f);
             GraphicsPath path;
-            path.AddString(s.text.c_str(), -1, font.IsAvailable() ? &font : FontFamily::GenericSansSerif(), FontStyleBold, size,
-                           PointF(h / 40.f, h - size * 1.9f), nullptr);
-            Pen edge(Color(255, 5, 8, 22), size / 7);
-            edge.SetLineJoin(LineJoinRound);
+            path.AddString(s.text.c_str(), -1, font.IsAvailable() ? &font : FontFamily::GenericSansSerif(), FontStyleBold, static_cast<REAL>(size),
+                           PointF(static_cast<REAL>(edge), static_cast<REAL>(edge)), nullptr);
+            RectF ink;
+            path.GetBounds(&ink);
+            words.w = std::max<double>(size / 2, ink.GetRight() + edge);
+            words.h = size * 1.4 + edge;
+            words.bitmap = std::make_unique<Bitmap>(static_cast<INT>(std::min(12000., std::ceil(words.w))), static_cast<INT>(std::ceil(words.h + edge)), PixelFormat32bppPARGB);
+            Graphics g(words.bitmap.get());
+            g.SetSmoothingMode(SmoothingModeAntiAlias);
+            Pen dark(Color(255, 5, 8, 22), static_cast<REAL>(size / 7));
+            dark.SetLineJoin(LineJoinRound);
             SolidBrush white(Color(255, 255, 255, 255));
-            g.DrawPath(&edge, &path);
+            g.DrawPath(&dark, &path);
             g.FillPath(&white, &path);
         }
+        double x = s.text_at.size > 0 ? s.text_at.x * w : h / 40. - edge, y = s.text_at.size > 0 ? s.text_at.y * h : h - size * 1.9 - edge;
+        put(words, x, y);
+        boxes.push_back({WORDS, x / w, y / h, words.w / w, words.h / h, size / h});
+    }
+
+    void draw_extras(const Scene &s) {
+        for (size_t i = 0; i < grabs.size();) {
+            bool used = false;
+            for (auto &e : s.extras) used = used || e.window == grabs[i]->window;
+            if (used && IsWindow(grabs[i]->window)) i++;
+            else grabs.erase(grabs.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+        for (size_t i = 0; i < s.extras.size(); i++) {
+            const Extra &e = s.extras[i];
+            if (!e.window || !IsWindow(e.window)) continue;
+            auto g = std::find_if(grabs.begin(), grabs.end(), [&](const std::unique_ptr<Grab> &x) { return x->window == e.window; });
+            if (g == grabs.end()) grabs.push_back(std::make_unique<Grab>(e.window)), g = grabs.end() - 1;
+            RECT f = window_frame(e.window);
+            double shape = IsIconic(e.window) || f.right <= f.left || f.bottom <= f.top ? 9 / 16. : static_cast<double>(f.bottom - f.top) / (f.right - f.left);
+            double ew = std::max(16., e.at.size * w), eh = std::max(16., ew * shape);
+            RECT r{static_cast<LONG>(std::lround(e.at.x * w)), static_cast<LONG>(std::lround(e.at.y * h)), 0, 0};
+            r.right = r.left + static_cast<LONG>(ew);
+            r.bottom = r.top + static_cast<LONG>(eh);
+            (*g)->draw(dc, r);
+            draw_pointer(e.window, f, r.left, r.top, ew / std::max<LONG>(1, f.right - f.left));
+            boxes.push_back({WINDOWS + static_cast<int>(i), e.at.x, e.at.y, ew / w, eh / h, e.at.size});
+        }
+    }
+
+    // window: null for a screen; the pointer belongs to a window only while that is the one in use.
+    void draw_pointer(HWND window, const RECT &frame, int tx, int ty, double k) {
+        CURSORINFO c{};
+        c.cbSize = sizeof c;
+        if (!GetCursorInfo(&c) || !(c.flags & CURSOR_SHOWING) || (window && GetForegroundWindow() != window) || !PtInRect(&frame, c.ptScreenPos)) return;
+        ICONINFO i{};
+        if (!GetIconInfo(c.hCursor, &i)) return;
+        DrawIconEx(dc, tx + static_cast<int>((c.ptScreenPos.x - frame.left) * k) - static_cast<int>(i.xHotspot),
+                   ty + static_cast<int>((c.ptScreenPos.y - frame.top) * k) - static_cast<int>(i.yHotspot), c.hCursor, 0, 0, 0, nullptr, DI_NORMAL);
+        if (i.hbmMask) DeleteObject(i.hbmMask);
+        if (i.hbmColor) DeleteObject(i.hbmColor);
     }
 
     void draw(const Scene &s, Camera &camera) {
         SIZE from = size_of(s);
-        if (s.window && (!IsWindow(s.window) || from.cx < 1 || from.cy < 1)) {
+        boxes.clear();
+        if (s.stage) {
+            RECT all{0, 0, w, h};
+            HBRUSH b = CreateSolidBrush(RGB(5, 8, 22));
+            FillRect(dc, &all, b);
+            DeleteObject(b);
+        } else if (s.window && (!IsWindow(s.window) || from.cx < 1 || from.cy < 1)) {
             PatBlt(dc, 0, 0, w, h, BLACKNESS);
-        } else if (s.window && IsIconic(s.window)) {
-            return;  // a minimised window keeps its last picture
-        } else {
+        } else if (!s.window || !IsIconic(s.window)) {  // a minimised window keeps its last picture
             RECT frame = s.window ? window_frame(s.window) : s.area;
             // Nearly the same size: one to one, which is sharper. Otherwise as large as fits.
             bool same = std::abs(from.cx - w) < 2 && std::abs(from.cy - h) < 2;
@@ -304,29 +410,23 @@ struct Canvas {
                 DeleteObject(all);
                 DeleteDC(part);
             }
-            CURSORINFO c{};
-            c.cbSize = sizeof c;
-            if (GetCursorInfo(&c) && (c.flags & CURSOR_SHOWING) && (!s.window || GetForegroundWindow() == s.window) && PtInRect(&frame, c.ptScreenPos)) {
-                ICONINFO i{};
-                if (GetIconInfo(c.hCursor, &i)) {
-                    DrawIconEx(dc, tx + static_cast<int>((c.ptScreenPos.x - frame.left) * k) - static_cast<int>(i.xHotspot),
-                               ty + static_cast<int>((c.ptScreenPos.y - frame.top) * k) - static_cast<int>(i.yHotspot), c.hCursor, 0, 0, 0, nullptr, DI_NORMAL);
-                    if (i.hbmMask) DeleteObject(i.hbmMask);
-                    if (i.hbmColor) DeleteObject(i.hbmColor);
-                }
-            }
+            draw_pointer(s.window, frame, tx, ty, k);
         }
+        draw_extras(s);
         if (s.camera) {  // bottom right, a quarter as wide as the video
             std::lock_guard<std::mutex> l(camera.lock);
             if (camera.w) {
                 BITMAPINFO b{};
                 b.bmiHeader = {sizeof(BITMAPINFOHEADER), camera.w, -camera.h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
-                int cw = w / 4, ch = cw * camera.h / camera.w, edge = h / 40;
-                StretchDIBits(dc, w - cw - edge, h - ch - edge, cw, ch, 0, 0, camera.w, camera.h, camera.pixels.data(), &b, DIB_RGB_COLORS, SRCCOPY);
+                bool moved = s.camera_at.size > 0;
+                int cw = std::max(16, moved ? static_cast<int>(s.camera_at.size * w) : w / 4), ch = cw * camera.h / camera.w, edge = h / 40;
+                int cx = moved ? static_cast<int>(s.camera_at.x * w) : w - cw - edge, cy = moved ? static_cast<int>(s.camera_at.y * h) : h - ch - edge;
+                boxes.push_back({FACE, static_cast<double>(cx) / w, static_cast<double>(cy) / h, static_cast<double>(cw) / w, static_cast<double>(ch) / h, static_cast<double>(cw) / w});
+                StretchDIBits(dc, cx, cy, cw, ch, 0, 0, camera.w, camera.h, camera.pixels.data(), &b, DIB_RGB_COLORS, SRCCOPY);
             }
         }
-        prepare(s);
-        if (extra) Gdiplus::Graphics(dc).DrawImage(extra.get(), 0, 0, w, h);
+        if (!s.picture.empty()) draw_photo(s);
+        if (!s.text.empty()) draw_words(s);
         GdiFlush();
     }
 
@@ -450,18 +550,6 @@ struct Writer {
 
 // ---- Engine: one thread that draws the scenes all the time, for the preview and for the video -----------------------------
 
-// Sleep() wakes up only 64 times a second, which made 60 pictures per second impossible and 30 uneven.
-struct Nap {
-    HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 2 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, Windows 10 1803 */, TIMER_ALL_ACCESS);
-    ~Nap() { if (timer) CloseHandle(timer); }
-    void wait(LONGLONG t) const {
-        LARGE_INTEGER when;
-        when.QuadPart = -t;
-        if (timer && SetWaitableTimer(timer, &when, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE);
-        else Sleep(static_cast<DWORD>(t / 10000));
-    }
-};
-
 static wstring microphone_text(Mic m, const wstring &name) {
     switch (m) {
     case Mic::OFF: return L"";
@@ -476,6 +564,8 @@ static wstring microphone_text(Mic m, const wstring &name) {
     }
     return tr(L"The microphone could not be used. Is another program using it?", L"Mikrofon tidak bisa dipakai. Apakah sedang dipakai program lain?");
 }
+
+#include "viewer.h"
 
 struct Engine {
     std::mutex lock;  // for the values up to the empty line
@@ -494,6 +584,10 @@ struct Engine {
     std::atomic<int> live_state{0};
     std::atomic<LONGLONG> length{0}, live_sent{0};
     std::atomic<int> computer_peak{0}, microphone_peak{0};
+    std::vector<Box> boxes;  // of the preview
+    SIZE shown{16, 9};  // the size of the video in the preview
+    std::atomic<bool> moving{false};  // something is being moved with the mouse, so the preview has to be quick
+    Viewer viewer;
     std::atomic<Mic> mic{Mic::OFF};
     wstring mic_name;
     HWND tell = nullptr;
@@ -545,7 +639,7 @@ struct Engine {
         std::vector<int> sum;
         wstring asked_for;
         ULONGLONG try_microphone = 0;
-        int since_preview = 0;
+        int since_preview = 0, since_view = 0;
         auto finished = [&](const wstring &problem) {
             wstring e = problem;
             if (writer) {
@@ -593,7 +687,7 @@ struct Engine {
                 if (record && !writer) for (auto &s : scenes) pictures.push_back(s.picture);
             }
             if (gone) finished(tr(L"The recording was too short", L"Rekamannya terlalu pendek"));
-            bool working = record || writer || show || !picture_to.empty();
+            bool working = record || writer || show || viewer.open() || !picture_to.empty();
             if (scene.camera && working && media) camera.start();
             else if (camera.thread.joinable()) camera.end();
             no_camera = scene.camera && camera.failed;
@@ -679,6 +773,12 @@ struct Engine {
                 }
                 if (quit) break;
                 if (canvas && usable && working) canvas->draw(scene, camera);
+                else if (canvas) canvas->grabs.clear();
+                if (canvas && usable && viewer.open()) {
+                    if (!writer) next = SECOND / 30;
+                    if (!writer || ++since_view >= writer->fps / 30) since_view = 0, viewer.give(canvas->pixels, canvas->w, canvas->h);
+                }
+                if (moving && !writer) next = SECOND / 30;
                 if (writer) {
                     if (live) pause = false;  // viewers would only see a stream that hangs
                     writer->pause(pause);
@@ -698,7 +798,7 @@ struct Engine {
                     length = t;
                     next = pause ? SECOND / 20 : writer->frame * SECOND / writer->fps - writer->time();
                 }
-                if (canvas && usable && show && (!writer || ++since_preview >= writer->fps / 5)) {
+                if (canvas && usable && show && (!writer || ++since_preview >= writer->fps / (moving ? 15 : 5))) {
                     since_preview = 0;
                     if (!small) small = std::make_unique<Canvas>(PREVIEW_W, PREVIEW_H);
                     double k = std::min(static_cast<double>(PREVIEW_W) / z.cx, static_cast<double>(PREVIEW_H) / z.cy);
@@ -710,6 +810,8 @@ struct Engine {
                     {
                         std::lock_guard<std::mutex> l(lock);
                         memcpy(preview.data(), small->pixels, preview.size());
+                        boxes = canvas->boxes;
+                        shown = z;
                     }
                     if (tell) PostMessage(tell, WM_APP + 1, 0, 0);
                 }
@@ -737,12 +839,12 @@ struct Engine {
 
 enum { SOURCE = 100, REFRESH, TEXT, PICTURE, NO_PICTURE, COMPUTER, MICROPHONE, RECORD, FOLDER, SCENES, ADD, REMOVE, CAMERA, GATE, COMPUTER_VOLUME,
        MICROPHONE_VOLUME, SIZES, SPEED, PAUSE, SHOT, PREVIEW,
-       GO_LIVE, MICROPHONES, SERVICE = 200, SERVER, KEY, FORGET, KEEP };
+       GO_LIVE, MICROPHONES, EXTRA, VIEWER, TEXT_SMALLER, TEXT_LARGER, SERVICE = 200, SERVER, KEY, FORGET, KEEP };
 enum { KEY_RECORD = 1, KEY_PAUSE, KEY_SHOT, KEY_SCENE = 10 };
 static const size_t MOST_SCENES = 6;
 static const COLORREF BACK = RGB(5, 8, 22), CARD = RGB(17, 24, 39), CYAN = RGB(0, 229, 255), WHITE = RGB(248, 250, 252), GREY = RGB(148, 163, 184), RED = RGB(239, 68, 68), GREEN = RGB(34, 197, 94);
 
-struct Source { wstring name; HWND window; RECT area; };
+struct Source { wstring name; HWND window; RECT area; bool stage = false; };
 static std::vector<Source> sources;
 static Engine engine;
 static HWND main_window, status_line, picture_line;
@@ -789,7 +891,7 @@ static BOOL CALLBACK add_screen(HMONITOR m, HDC, LPRECT, LPARAM) {
     int n = static_cast<int>(sources.size()) + 1;
     wchar_t name[96];
     swprintf(name, 96, L"%ls %d (%ld x %ld)", tr(L"Whole screen", L"Seluruh layar"), n, i.rcMonitor.right - i.rcMonitor.left, i.rcMonitor.bottom - i.rcMonitor.top);
-    sources.push_back({name, nullptr, i.rcMonitor});
+    sources.push_back({name, nullptr, i.rcMonitor, false});
     return TRUE;
 }
 
@@ -797,15 +899,17 @@ static BOOL CALLBACK add_window(HWND w, LPARAM) {
     wchar_t title[200];
     DWORD hidden = 0;
     DwmGetWindowAttribute(w, DWMWA_CLOAKED, &hidden, sizeof hidden);
-    if (w == main_window || !IsWindowVisible(w) || hidden || GetWindow(w, GW_OWNER) || (GetWindowLongPtr(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) return TRUE;
+    if (w == main_window || w == engine.viewer.handle_of() || !IsWindowVisible(w) || hidden || GetWindow(w, GW_OWNER) || (GetWindowLongPtr(w, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) return TRUE;
     if (w == GetShellWindow() || !GetWindowText(w, title, 200)) return TRUE;
-    sources.push_back({tr(L"Window: ", L"Jendela: ") + wstring(title), w, {}});
+    sources.push_back({tr(L"Window: ", L"Jendela: ") + wstring(title), w, {}, false});
     return TRUE;
 }
 
 static void find_sources() {
     sources.clear();
     EnumDisplayMonitors(nullptr, nullptr, add_screen, 0);
+    bool small = GetSystemMetrics(SM_CYSCREEN) < 1000;  // a laptop with a small screen is often not fast either
+    sources.push_back({tr(L"Virtual screen (viewers do not see the computer)", L"Layar virtual (isi laptop tidak terlihat)"), nullptr, small ? RECT{0, 0, 1280, 720} : RECT{0, 0, 1920, 1080}, true});
     EnumWindows(add_window, 0);
 }
 
@@ -857,6 +961,19 @@ static void save_settings() {
         put(part, L"text", s.text);
         put(part, L"picture", s.picture);
         put(part, L"camera", std::to_wstring(s.camera));
+        auto place = [](const Place &p) {
+            wchar_t v[100];
+            swprintf(v, 100, L"%d %d %d", static_cast<int>(p.x * 10000), static_cast<int>(p.y * 10000), static_cast<int>(p.size * 10000));
+            return wstring(v);
+        };
+        put(part, L"text_at", place(s.text_at));
+        put(part, L"picture_at", place(s.picture_at));
+        put(part, L"camera_at", place(s.camera_at));
+        for (size_t k = 0; k < MOST_EXTRAS; k++) {
+            bool there = k < s.extras.size();
+            put(part, (L"window" + std::to_wstring(k + 1)).c_str(), there ? s.extras[k].name : L"");
+            put(part, (L"window" + std::to_wstring(k + 1) + L"_at").c_str(), there ? place(s.extras[k].at) : L"");
+        }
     }
 }
 
@@ -892,6 +1009,19 @@ static void load_settings() {
         s.text = get(part, L"text");
         s.picture = get(part, L"picture");
         s.camera = get(part, L"camera") == L"1";
+        auto place = [&](const wstring &key) {
+            int x = 0, y = 0, size = 0;
+            if (swscanf(get(part, key.c_str()).c_str(), L"%d %d %d", &x, &y, &size) != 3 || size < 1 || size > 50000 || std::abs(x) > 50000 || std::abs(y) > 50000) return Place{};
+            return Place{x / 10000., y / 10000., size / 10000.};
+        };
+        s.text_at = place(L"text_at");
+        s.picture_at = place(L"picture_at");
+        s.camera_at = place(L"camera_at");
+        for (size_t k = 1; k <= MOST_EXTRAS; k++) {
+            wstring key = L"window" + std::to_wstring(k);
+            Extra e{nullptr, get(part, key.c_str()), place(key + L"_at")};
+            if (!e.name.empty() && e.at.size > 0) s.extras.push_back(e);
+        }
     }
 }
 
@@ -899,12 +1029,18 @@ static void load_settings() {
 static void connect_scenes() {
     std::lock_guard<std::mutex> l(engine.lock);
     for (Scene &s : engine.scenes) {
+        for (Extra &e : s.extras) {
+            if (e.window && IsWindow(e.window)) continue;
+            e.window = nullptr;
+            for (auto &x : sources) if (x.window && x.name == e.name) e.window = x.window;
+        }
         if (s.window && IsWindow(s.window)) continue;
         const Source *found = &sources[0];
         for (auto &x : sources) if (x.name == s.source) found = &x;
         s.window = found->window;
         s.area = found->area;
         s.source = found->name;
+        s.stage = found->stage;
     }
 }
 
@@ -961,7 +1097,10 @@ static void refresh() {
     fill();
 }
 
+#include "arrange.h"
+
 static void go_to(size_t scene) {
+    picked = NOTHING;
     {
         std::lock_guard<std::mutex> l(engine.lock);
         if (scene >= engine.scenes.size()) return;
@@ -1075,11 +1214,12 @@ static void build() {
     const DWORD tab = WS_TABSTOP, button = WS_TABSTOP | BS_OWNERDRAW, box = WS_TABSTOP | BS_AUTOCHECKBOX, list = WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL;
     const Options o = engine.options;
     // Left: what the video shows, the scenes and the big button.
-    add(L"STATIC", L"", SS_OWNERDRAW, PREVIEW, 20, 20, 472, 266);
+    SetWindowSubclass(add(L"STATIC", L"", SS_OWNERDRAW | WS_TABSTOP, PREVIEW, 20, 20, 472, 266), handle_preview, 1, 0);
     add(L"STATIC", tr(L"Scenes (click to switch, also while recording)", L"Adegan (klik untuk ganti, bisa saat merekam)"), 0, 0, 20, 298, 330, 20);
     add(L"LISTBOX", L"", tab | LBS_NOTIFY | WS_BORDER | WS_VSCROLL, SCENES, 20, 320, 340, 112);
     add(L"BUTTON", tr(L"Add", L"Tambah"), button, ADD, 372, 320, 120, 30);
     add(L"BUTTON", tr(L"Remove", L"Hapus"), button, REMOVE, 372, 358, 120, 30);
+    add(L"BUTTON", tr(L"Viewer screen", L"Layar penonton"), button, VIEWER, 372, 402, 120, 30);
     SendMessage(add(L"BUTTON", L"", button, RECORD, 20, 446, 240, 52), WM_SETFONT, reinterpret_cast<WPARAM>(font_big), TRUE);
     add(L"BUTTON", L"", button, PAUSE, 272, 446, 104, 52);
     add(L"BUTTON", tr(L"Screenshot", L"Tangkap"), button, SHOT, 388, 446, 104, 52);
@@ -1088,11 +1228,14 @@ static void build() {
     add(L"COMBOBOX", L"", list, SOURCE, 516, 42, 246, 320);
     add(L"BUTTON", tr(L"Refresh", L"Segarkan"), button, REFRESH, 772, 41, 84, 28);
     add(L"STATIC", tr(L"Text (optional)", L"Teks (boleh kosong)"), 0, 0, 516, 82, 300, 20);
-    SendMessage(add(L"EDIT", L"", tab | WS_BORDER | ES_AUTOHSCROLL, TEXT, 516, 104, 340, 26), EM_LIMITTEXT, 200, 0);
+    SendMessage(add(L"EDIT", L"", tab | WS_BORDER | ES_AUTOHSCROLL, TEXT, 516, 104, 252, 26), EM_LIMITTEXT, 200, 0);
+    add(L"BUTTON", L"A-", button, TEXT_SMALLER, 776, 102, 36, 30);
+    add(L"BUTTON", L"A+", button, TEXT_LARGER, 820, 102, 36, 30);
     add(L"BUTTON", tr(L"Add picture", L"Tambah gambar"), button, PICTURE, 516, 144, 120, 30);
     add(L"BUTTON", tr(L"Remove", L"Hapus"), button, NO_PICTURE, 646, 144, 70, 30);
     picture_line = add(L"STATIC", L"", SS_ENDELLIPSIS, 0, 726, 150, 130, 20);
-    add(L"BUTTON", tr(L"Show my webcam", L"Tampilkan webcam"), box, CAMERA, 516, 186, 300, 24);
+    add(L"BUTTON", tr(L"Show my webcam", L"Tampilkan webcam"), box, CAMERA, 516, 186, 170, 24);
+    add(L"BUTTON", tr(L"Add window ...", L"Tambah jendela ..."), button, EXTRA, 696, 184, 160, 30);
     add(L"STATIC", tr(L"Size", L"Ukuran"), 0, 0, 516, 228, 160, 20);
     add(L"COMBOBOX", L"", list, SIZES, 516, 250, 190, 200);
     add(L"STATIC", tr(L"Pictures per second", L"Gambar per detik"), 0, 0, 722, 228, 134, 20);
@@ -1114,8 +1257,8 @@ static void build() {
     CheckDlgButton(main_window, COMPUTER, o.computer);
     CheckDlgButton(main_window, MICROPHONE, o.microphone);
     CheckDlgButton(main_window, GATE, o.gate);
-    status_line = add(L"STATIC", tr(L"Ready. From any program: Ctrl+Shift+F9 records, F10 pauses, F8 takes a screenshot, 1 to 6 switch the scene.",
-                                    L"Siap. Dari program mana pun: Ctrl+Shift+F9 rekam, F10 jeda, F8 tangkap layar, 1 sampai 6 ganti adegan."), 0, 0, 20, 512, 836, 40);
+    status_line = add(L"STATIC", tr(L"Ready. From any program: Ctrl+Shift+F9 records, F10 pauses, F8 takes a screenshot, 1 to 6 switch the scene.\nText, pictures and windows can be moved in the preview.",
+                                    L"Siap. Dari program mana pun: Ctrl+Shift+F9 rekam, F10 jeda, F8 tangkap layar, 1 sampai 6 ganti adegan.\nTeks, gambar, dan jendela bisa digeser langsung di pratinjau."), 0, 0, 20, 512, 836, 40);
     refresh();
     show_state();
 }
@@ -1138,9 +1281,12 @@ static void paint_button(const DRAWITEMSTRUCT *d) {
     if (d->CtlID == PREVIEW) {
         BITMAPINFO b{};
         b.bmiHeader = {sizeof(BITMAPINFOHEADER), PREVIEW_W, -PREVIEW_H, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
-        std::lock_guard<std::mutex> l(engine.lock);
-        SetStretchBltMode(d->hDC, COLORONCOLOR);
-        StretchDIBits(d->hDC, 0, 0, d->rcItem.right, d->rcItem.bottom, 0, 0, PREVIEW_W, PREVIEW_H, engine.preview.data(), &b, DIB_RGB_COLORS, SRCCOPY);
+        {
+            std::lock_guard<std::mutex> l(engine.lock);
+            SetStretchBltMode(d->hDC, COLORONCOLOR);
+            StretchDIBits(d->hDC, 0, 0, d->rcItem.right, d->rcItem.bottom, 0, 0, PREVIEW_W, PREVIEW_H, engine.preview.data(), &b, DIB_RGB_COLORS, SRCCOPY);
+        }
+        paint_picked(d->hDC, d->hwndItem);
         return;
     }
     bool record = d->CtlID == RECORD || d->CtlID == IDOK, on = engine.recording, off = d->itemState & ODS_DISABLED;
@@ -1331,6 +1477,16 @@ static void command(int id, int what) {
     case SHOT: take_shot(); break;
     case GO_LIVE: open_live(); break;
     case REFRESH: refresh(); break;
+    case EXTRA: choose_extra(); break;
+    case VIEWER:
+        engine.viewer.show(main_window);
+        if (!engine.recording) say(tr(L"The viewer screen shows only the finished picture. Share this window in a meeting, or double-click it on a projector to fill the screen.",
+                                      L"Layar penonton hanya berisi hasil akhir. Bagikan jendela itu saat rapat, atau klik dua kali di proyektor supaya penuh layar."));
+        break;
+    case TEXT_SMALLER: case TEXT_LARGER:
+        nudge(WORDS, 0, 0, id == TEXT_LARGER ? 1.15 : 1 / 1.15);
+        picked = WORDS;
+        break;
     case PICTURE: choose_picture(); break;
     case NO_PICTURE:
         change_scene([](Scene &s) { s.picture.clear(); });
@@ -1349,7 +1505,10 @@ static void command(int id, int what) {
         if (what == CBN_SELCHANGE) {
             LRESULT i = SendMessage(item(SOURCE), CB_GETCURSEL, 0, 0);
             if (i >= 0 && i < static_cast<LRESULT>(sources.size()))
-                change_scene([&](Scene &s) { s.window = sources[i].window, s.area = sources[i].area, s.source = sources[i].name; });
+                change_scene([&](Scene &s) { s.window = sources[i].window, s.area = sources[i].area, s.source = sources[i].name, s.stage = sources[i].stage; });
+            if (i >= 0 && i < static_cast<LRESULT>(sources.size()) && sources[i].stage && !engine.recording)
+                say(tr(L"Viewers see only what you put here. Click \"Add window ...\" and choose a program, such as your game, video or slides.",
+                       L"Penonton hanya melihat yang Anda taruh di sini. Klik \"Tambah jendela ...\" lalu pilih program, misalnya game, video, atau presentasi."));
         }
         break;
     case SCENES:
@@ -1501,6 +1660,7 @@ static LRESULT CALLBACK handle(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_CLOSE:
     case WM_ENDSESSION:
         if (m == WM_ENDSESSION && !a) return 0;
+        engine.viewer.end();
         engine.end();  // finishes the file first, or it could not be played
         save_settings();
         DestroyWindow(w);
@@ -1511,6 +1671,7 @@ static LRESULT CALLBACK handle(HWND w, UINT m, WPARAM a, LPARAM b) {
 }
 
 // For the tests: nex-studio.exe --record FILE SECONDS [--window TITLE] [--text TEXT] [--picture FILE] [--camera] [--next-scene ...]
+// [--stage] [--add-window TITLE X Y SIZE] [--text-at X Y SIZE] [--picture-at X Y SIZE], as parts of the video
 // [--switch-every SECONDS] [--pause FROM SECONDS] [--size 720|1080] [--fps 60] [--volume PERCENT] [--microphone] [--own-format] [--raw-voice] [--no-computer] [--shot FILE]
 // [--live ADDRESS, the key is in the variable NEX_STREAM_KEY] [--no-file]
 static int record_once(int n, wchar_t **v) {
@@ -1539,6 +1700,17 @@ static int record_once(int n, wchar_t **v) {
             wchar_t key[400] = L"";
             GetEnvironmentVariable(L"NEX_STREAM_KEY", key, 400);
             engine.key = plain(key);
+        }
+        else if (k == L"--stage") {
+            for (auto &x : sources) if (x.stage) s.stage = true, s.area = x.area;
+        }
+        else if ((k == L"--text-at" || k == L"--picture-at") && i + 3 < n) (k == L"--text-at" ? s.text_at : s.picture_at) = Place{_wtof(v[i + 1]), _wtof(v[i + 2]), _wtof(v[i + 3])}, i += 3;
+        else if (k == L"--add-window" && i + 4 < n) {
+            Extra e{nullptr, value, {_wtof(v[i + 2]), _wtof(v[i + 3]), _wtof(v[i + 4])}};
+            for (auto &x : sources) if (x.window && x.name.find(value) != wstring::npos) e.window = x.window;
+            if (!e.window) return 4;
+            s.extras.push_back(e);
+            i += 4;
         }
         else if (k == L"--next-scene") scenes.push_back(first);
         else if (k == L"--text") s.text = value, i++;

@@ -141,6 +141,16 @@ def window_fills(at):
 
 fills = [window_fills(s) for s in (1, 3, 5, 7)]
 check("scenes switch while it records", fills == [True, False, True, False], fills)
+file, code, text = record("stage.mp4", 6, "--stage", "--add-window", "NEX TEST TARGET", "0.3", "0.1", "0.4", "--text", "HALO NEX", "--text-at", "0.1", "0.72", "0.2",
+                          "--picture", str(tmp / "blue.png"), "--picture-at", "0.02", "0.1", "0.2")
+p = video.frame(file, 4)
+video.show("stage", file)
+check("virtual screen: the window is where it was put", code == 0 and video.share(p, (255, 0, 0), (0.35, 0.25, 0.65, 0.5)) + video.share(p, (0, 255, 0), (0.35, 0.25, 0.65, 0.5)) > 0.95, text)
+check("virtual screen: nothing else of the computer can be seen", video.share(p, (5, 8, 22), (0.75, 0, 1, 0.7), 12) > 0.995 and video.share(p, (5, 8, 22), (0, 0, 1, 0.08), 12) > 0.995,
+      [video.share(p, (5, 8, 22), (0.75, 0, 1, 0.7), 12), video.share(p, (5, 8, 22), (0, 0, 1, 0.08), 12)])
+check("the picture has the chosen place and size", video.share(p, (0, 0, 255), (0.03, 0.12, 0.21, 0.42)) > 0.95)
+check("the text has the chosen place and size", video.share(p, (255, 255, 255), (0.1, 0.72, 0.6, 1)) > 0.08, video.share(p, (255, 255, 255), (0.1, 0.72, 0.6, 1)))
+check("virtual screen: 30 pictures per second", made(text) > 6 * 25, text)
 file, code, text = record("fast.mp4", 5, "--fps", "60")  # of a screen; a window alone is slower
 i = video.info(file)
 check("60 pictures per second", code == 0 and made(text) > 5 * 45, f"{i} {text}")
@@ -286,6 +296,37 @@ click(110)
 user.SendMessageW(user.GetDlgItem(w, 102), 0x000C, 0, ctypes.c_wchar_p("Adegan dua é"))  # WM_SETTEXT
 user.SendMessageW(w, 0x0111, 102 | 0x0300 << 16, 0)  # what the field sends when somebody types
 check("a scene can be added", scenes() == (2, 1), scenes())
+
+
+def mouse(*points):
+    """Drags in the preview, points as parts of it."""
+    c = user.GetDlgItem(w, 120)
+    r = (ctypes.c_long * 4)()
+    user.GetClientRect(c, r)
+    at = [int(x * r[2]) | int(y * r[3]) << 16 for x, y in points]
+    user.SendMessageW(c, 0x0201, 1, at[0])
+    for p in at[1:]:
+        user.SendMessageW(c, 0x0200, 1, p)
+        time.sleep(0.3)
+    user.SendMessageW(c, 0x0202, 0, at[-1])
+    time.sleep(0.5)
+
+
+mouse((0.12, 0.93), (0.3, 0.6), (0.5, 0.5))  # the screen is 4:3, so the picture begins at 0.13 of the preview
+mouse((0.16, 0.93), (0.3, 0.6), (0.5, 0.5))
+click(126)
+click(126)
+time.sleep(1)
+shot("moved")
+click(124)
+time.sleep(2)
+v = user.FindWindowW("NexStudioViewer", None)
+check("the viewer screen opens", bool(v))
+subprocess.run([video.FFMPEG, "-v", "error", "-y", "-f", "gdigrab", "-framerate", "5", "-i", "title=Viewer screen - NEX Studio", "-frames:v", "1", str(tmp / "viewer.png")])
+video.show("viewer", tmp / "viewer.png")
+user.PostMessageW(v, 0x0010, 0, 0)
+time.sleep(1)
+check("it closes, the program stays", not user.FindWindowW("NexStudioViewer", None) and user.IsWindow(w) and app.poll() is None)
 user.SetForegroundWindow(user.FindWindowW(None, "NEX TEST TARGET"))
 time.sleep(0.5)
 press(0x11, 0x10, 0x31)
@@ -326,6 +367,9 @@ user.SendMessageW(user.GetDlgItem(w, 109), 0x0186, 1, 0)  # LB_SETCURSEL
 user.SendMessageW(w, 0x0111, 109 | 1 << 16, 0)
 time.sleep(0.5)
 user.SendMessageW(user.GetDlgItem(w, 102), 0x000D, 100, buffer)  # WM_GETTEXT
+ini = (Path(os.environ["APPDATA"]) / "NEX Studio/settings.ini").read_text("utf-16")
+placed = [int(n) for n in re.findall(r'\[scene2\].*?text_at="?(\d+) (\d+) (\d+)', ini, re.S)[0]]
+check("text that was moved and made larger keeps its place", 2500 < placed[0] < 7500 and 2500 < placed[1] < 6500 and 690 < placed[2] < 780, placed)
 check("scenes are still there after a new start", scenes() == (2, 1) and buffer.value == "Adegan dua é", f"{scenes()} {buffer.value!r}")
 user.PostMessageW(w, 0x0010, 0, 0)
 try:
